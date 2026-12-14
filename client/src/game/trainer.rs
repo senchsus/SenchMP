@@ -631,7 +631,11 @@ impl World {
         unsafe {
             let hc = Handle(engine::script_handle(car));
             let max = cmd::call(&g::GET_VEHICLE_MAX_PASSENGERS, Args::new().handle(hc), 1).i32().clamp(0, 15);
-            let seat = (0..max).find(|s| cmd::call(&g::IS_VEHICLE_SEAT_FREE, Args::new().handle(hc).i32(*s), 1).bool());
+            // Concurrent passengers prefer separate seats before the first snapshot arrives.
+            let me = crate::game::LOCAL_ID.load(Relaxed);
+            let first = if max>=2 && (1..=3).contains(&me) && (1..=3).contains(&id)
+                && (1u8..=3).any(|p| p!=id && p<me) {1} else {0};
+            let seat = (0..max).map(|i|(first+i)%max).find(|s| cmd::call(&g::IS_VEHICLE_SEAT_FREE, Args::new().handle(hc).i32(*s), 1).bool());
             match seat {
                 Some(s) => {
                     cmd::invoke(n, Args::new().handle(Handle(engine::script_handle(local))).handle(hc).i32(s), 0);

@@ -237,10 +237,7 @@ pub fn vehicle_state(base: usize, player: usize) -> Option<VehicleState> {
         (mem::vec3(veh + ROW_RIGHT), mem::vec3(veh + ROW_FORWARD), mem::vec3(veh + ROW_UP), mem::packed_position(veh + POSITION))
     };
     // Model hash (low 32 bits, A70): archetype at entity +0x20, its 64-bit hash at +0x60 (VIper layout).
-    let model = unsafe {
-        let arch = mem::read::<usize>(veh + 0x20);
-        if mem::ptr_ok(arch) { mem::read::<u64>(arch + 0x60) as u32 } else { 0 }
-    };
+    let model = model_hash(veh);
     // A114/A86: the car's look. In 1.0.2.1 a vehicle's variant, paint and fitted parts are one "preset" (a
     // hash) kept on its appearance component; B102's 4 `colours` bytes carry that hash (little-endian).
     #[cfg(windows)]
@@ -293,5 +290,13 @@ mod tests {
         assert_eq!(got, Some(pool + 3 * 0x20));
         assert_eq!(unsafe { ecs_slot_ptr(0, 4, map, pools, 2) }, None, "0xffff slot");
         assert_eq!(unsafe { ecs_slot_ptr(1, 4, map, pools, 4) }, None, "component past the stride");
+    }
+}
+
+pub(super) fn model_hash(veh:usize)->u32 {
+    // SAFETY: the live car's archetype hash, guarded by the same checks as vehicle_state.
+    unsafe {
+        let arch=mem::read::<usize>(veh+0x20);
+        if mem::ptr_ok(arch) {mem::read::<u64>(arch+0x60) as u32} else {0}
     }
 }

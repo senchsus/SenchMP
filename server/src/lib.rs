@@ -8,6 +8,7 @@ pub mod combat;
 pub mod config;
 pub mod pvp;
 pub mod record;
+mod trio;
 
 /// Oldest 0.0.x client this server accepts (0.0.33: Outfit event; 0.0.35: shooter id in Shot/Hit, B98;
 /// 0.0.47: vehicle colours in PlayerState, B102; 0.0.50: aim direction in PlayerState, B117; 0.0.62: VehicleStatus health on the title's 0..1 scale, a 0.0.61
@@ -122,6 +123,7 @@ pub enum LogLine {
 }
 
 pub struct Server {
+    trio: Option<trio::World>,
     cfg: Config,
     version: [u16; 3],
     players: BTreeMap<u8, Player>,
@@ -164,6 +166,7 @@ impl Server {
         Self {
             cfg,
             version,
+            trio: None,
             players: BTreeMap::new(),
             by_addr: HashMap::new(),
             pending: Vec::new(),
@@ -771,8 +774,9 @@ impl Server {
             let minutes = self.clock_minutes(now_us);
             self.broadcast(Event::Clock { minutes }, None);
         }
-        let states: Vec<(u8, u64, PlayerState)> =
+        let mut states: Vec<(u8, u64, PlayerState)> =
             self.players.values().filter_map(|p| p.state.map(|(t, s)| (p.id, t, s))).collect();
+        if self.trio.is_some() {trio::align(&mut states,now_us);}
         let mut out = Vec::with_capacity(self.players.len());
         // B99: the host's ambient entities near each other player, at 5 Hz.
         // A118: who hosts where follows the players' places.

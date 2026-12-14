@@ -1056,9 +1056,9 @@ impl World {
             let shared = self
                 .cars
                 .iter()
-                .filter(|(k, c)| **k != id && c.live())
+                .filter(|(k, c)| **k != id && c.live() && (v.model==0 || c.model==v.model))
                 .map(|(_, c)| c.ptr)
-                .chain(mine)
+                .chain(mine.filter(|ptr| v.model==0 || super::vehicle::model_hash(*ptr)==v.model))
                 .map(|c| (unsafe { engine::position(c) }.distance(at), c))
                 .filter(|(d, _)| *d < reach)
                 .min_by(|a, b| a.0.total_cmp(&b.0));
@@ -1079,6 +1079,8 @@ impl World {
                     return;
                 }
             } else if !self.cars.contains_key(&id) {
+                // Wait for the driver instead of spawning a passenger's duplicate.
+                if std::env::var("SENCH_TRIO").as_deref()==Ok("1") {return;}
                 // Their driver's car isn't here yet: 3 s before they get one of their own.
                 let since = *self.entry_wait.entry(id).or_insert_with(Instant::now);
                 if since.elapsed() < Duration::from_secs(3) {
@@ -1094,7 +1096,8 @@ impl World {
         }
         if !self.cars.contains_key(&id) {
             // Another player's car right there (a passenger): share it.
-            let shared = self.cars.iter().find(|(_, c)| c.live() && unsafe { engine::position(c.ptr) }.distance(at) < 4.0).map(|(k, _)| *k);
+            let shared = self.cars.iter().find(|(_, c)| v.seat != 0 && v.seat != 0xff && c.live()
+                && (v.model==0 || c.model==v.model) && unsafe { engine::position(c.ptr) }.distance(at) < 4.0).map(|(k, _)| *k);
             if let Some(owner) = shared {
                 let ptr = self.cars[&owner].ptr;
                 if unsafe { engine::ped_vehicle(body) } != Some(ptr) {

@@ -15,7 +15,7 @@ use revived_net::Socket;
 use revived_server::record::{Rec, Recorder};
 use revived_server::{Config, LogLine, Server, TICK_US};
 
-const USAGE: &str = "usage: revived-server [--config FILE] [--port N] [--bind ADDR] [--password PW] [--ambient] [--record DIR] [--pvp off|opt-in|on|teams]";
+const USAGE: &str = "usage: revived-server [--trio] [--config FILE] [--port N] [--bind ADDR] [--password PW] [--ambient] [--record DIR] [--pvp off|opt-in|on|teams]";
 
 static STOP: AtomicBool = AtomicBool::new(false);
 
@@ -70,14 +70,25 @@ fn load_config(args: &[String]) -> Result<Config, String> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let cfg = match load_config(&args) {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let trio = args.first().is_some_and(|s| s == "--trio");
+    if trio { args.remove(0); }
+    let mut cfg = match load_config(&args) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("{e}");
             return ExitCode::from(2);
         }
     };
+    if trio {
+        if cfg.password.trim().is_empty() {
+            eprintln!("Private trio needs a password in the config");
+            return ExitCode::from(2);
+        }
+        cfg.max_players=3;
+        cfg.ambient=true;
+        cfg.pvp=revived_server::pvp::Rule::parse("off").unwrap();
+    }
     let addr = format!("{}:{}", cfg.bind, cfg.port);
     let mut sock = match Socket::bind(&addr) {
         Ok(s) => s,
@@ -110,6 +121,7 @@ fn main() -> ExitCode {
         log(format!("recording every player's path into {} (B107)", r.dir.display()));
     }
     let mut server = Server::new(cfg, version());
+    if trio {server.enable_trio();}
     let send = |sock: &Socket, out: Vec<(revived_net::proto::Packet, SocketAddr)>| {
         for (p, to) in out {
             if let Err(e) = sock.send(&p, to) {

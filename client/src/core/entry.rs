@@ -78,12 +78,24 @@ fn title_image() -> Option<(usize, String)> {
         return None;
     }
     let count = (needed as usize / 8).min(handles.len());
+    let trio = std::env::var("SENCH_TRIO").as_deref()==Ok("1");
     handles[..count].iter().find_map(|&h| {
         let mut name = [0u16; 260];
         // SAFETY: our buffer and its length.
         let n = unsafe { GetModuleBaseNameW(GetCurrentProcess(), h, name.as_mut_ptr(), name.len() as u32) } as usize;
         let name = String::from_utf16_lossy(&name[..n]);
-        name.to_ascii_lowercase().starts_with("larp-image-").then_some((h as usize, name))
+        let base = h as usize;
+        if !trio {
+            return name.to_ascii_lowercase().starts_with("larp-image-").then_some((base,name));
+        }
+        // VODKA may rename the mapped title. Never accept a name alone.
+        use viper_rt::layout::game as g;
+        let matched = [g::FIND_PLAYER_PED,g::CHEAT_PROCESS_PAD_INPUT,g::GET_ARCHETYPE_FROM_HASH]
+            .iter().all(|site| {
+                let mut buf=vec![0;site.bytes.len()];
+                site.is_known() && !buf.is_empty() && mem::read_into(base+site.rva as usize,&mut buf) && buf==site.bytes
+            });
+        matched.then_some((base,name))
     })
 }
 
@@ -169,13 +181,13 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
             break b;
         }
         if wait.elapsed() > Duration::from_secs(600) {
-            log.line("off: no larp-image-*.dll after 10 minutes");
+            log.line("off: supported title module not found after 10 minutes");
             return 0;
         }
         std::thread::sleep(Duration::from_millis(10));
     };
     mem::set_base(base);
-    let dedicated = cfg.puppets && std::env::var("REVIVED_DEDICATED").as_deref() == Ok("1");
+    let dedicated = cfg.puppets && (std::env::var("SENCH_TRIO").as_deref()==Ok("1") || std::env::var("REVIVED_DEDICATED").as_deref() == Ok("1"));
     let mut dedicated_ready = false;
     if dedicated {
         if let Some(path) = std::env::var_os("REVIVED_PRESETS") {
@@ -186,6 +198,10 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
             Ok(()) => { dedicated_ready = true; log.line("dedicated: validated Xbox home callback installed"); }
             Err(e) => log.line(&format!("dedicated disabled: {e}")),
         }
+    }
+    if std::env::var("SENCH_TRIO").as_deref()==Ok("1") && !dedicated_ready {
+        log.line("SenchMP: dedicated client required; refusing partial setup");
+        return 0;
     }
     // B92: frame mode (session tick from the look_pull hook) is the default; REVIVED_TICK_ON_FRAME=0 or
     // REVIVED_GAME_THREAD=0 keeps the tick on revived-main (see core::tick::hook_modes).
@@ -250,8 +266,8 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
     let mut session = Session::new();
     let game = RealGame::with_puppets(cfg.puppets && !dedicated);
     // B99: ambient sync (A80 does the game side through GameApi::ambient_*).
-    session.ambient.on = cfg.ambient;
-    if cfg.ambient {
+    session.ambient.on = cfg.ambient || std::env::var("SENCH_TRIO").as_deref()==Ok("1");
+    if session.ambient.on {
         log.line("ambient sync ON (B99): offering to host; the host's traffic and peds go to the game");
     }
     session.puppets_on = cfg.puppets && !dedicated;
