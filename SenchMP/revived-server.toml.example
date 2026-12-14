@@ -1,0 +1,7 @@
+# Change bind to the server's private network IP before connecting over VPN.
+bind = "127.0.0.1"
+port = 7777
+password = ""
+max_players = 3
+ambient = true
+pvp = "off"

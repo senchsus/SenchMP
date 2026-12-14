@@ -52,7 +52,7 @@ impl World {
         }
         if !job.leaving {return None;}
         let safe=states.len()==3 && states.iter().all(|(id,t,p)| {
-            now.saturating_sub(*t)<1_000_000 && p.health>0 && distance(p.pos,job.start)>=150.
+            now.saturating_sub(*t)<1_000_000 && p.health>0 && p.flags & revived_net::proto::flags::DEAD == 0 && distance(p.pos,job.start)>=150.
                 && !self.wanted.get(id).is_some_and(|(level,at)|*level>0 && now.saturating_sub(*at)<20_000_000)
         });
         if !safe {self.clear_since=None;return None;}

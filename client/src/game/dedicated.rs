@@ -1080,7 +1080,7 @@ impl World {
                 }
             } else if !self.cars.contains_key(&id) {
                 // Wait for the driver instead of spawning a passenger's duplicate.
-                if std::env::var("SENCH_TRIO").as_deref()==Ok("1") {return;}
+                if super::trio() {return;}
                 // Their driver's car isn't here yet: 3 s before they get one of their own.
                 let since = *self.entry_wait.entry(id).or_insert_with(Instant::now);
                 if since.elapsed() < Duration::from_secs(3) {
@@ -7950,7 +7950,7 @@ pub fn set_ambient_host(host: u8, is_me: bool) {
 /// A80: apply the host's peds too (`REVIVED_AMBIENT_PEDS=1`; off by default until outfits are on the wire).
 fn ambient_peds_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_AMBIENT_PEDS").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var("REVIVED_AMBIENT_PEDS").map_or_else(|_| super::trio(), |v| v=="1"))
 }
 
 /// A80: clear our own traffic while another player hosts; `REVIVED_AMBIENT_CLEAR=0` turns it off.

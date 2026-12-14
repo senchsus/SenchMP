@@ -78,7 +78,7 @@ fn title_image() -> Option<(usize, String)> {
         return None;
     }
     let count = (needed as usize / 8).min(handles.len());
-    let trio = std::env::var("SENCH_TRIO").as_deref()==Ok("1");
+    let trio = crate::game::trio();
     handles[..count].iter().find_map(|&h| {
         let mut name = [0u16; 260];
         // SAFETY: our buffer and its length.
@@ -113,7 +113,11 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
 
     let mut config_note: String;
     let cfg = {
-        let file = dir.join("revived.toml");
+        let trio = dir.join("sench-trio.toml");
+        let file = if trio.is_file() {
+            crate::game::TRIO.store(true,Ordering::Release);
+            trio
+        } else { dir.join("revived.toml") };
         let mut c = match std::fs::read_to_string(&file) {
             Ok(text) => match Config::parse(&text) {
                 Ok(c) => {
@@ -131,7 +135,7 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
             }
         };
         if let Some(cc) = c.as_mut() {
-            if let Err(e) = cc.apply_env(|k| std::env::var(k).ok()) {
+            if let Err(e) = cc.apply_env(|k| if crate::game::trio() {None} else {std::env::var(k).ok()}) {
                 config_note = format!("{e}: ReVIved stays off");
                 c = None;
             }
@@ -146,6 +150,10 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
     log.line(&format!("larp exe {exe} SHA-256 {}", exe_hash.map(|h| hex(&h)).unwrap_or("unreadable".into())));
     log.line(&config_note);
     let Some(cfg) = cfg else { return 0 };
+    if crate::game::trio() && (cfg.password.trim().is_empty() || cfg.server.is_empty() || !cfg.puppets) {
+        log.line("SenchMP: configure server, password and puppets in sench-trio.toml");
+        return 0;
+    }
     // A121: split screen's one controller per game, before the title starts reading pads.
     if let Some(pad) = cfg.pad {
         log.line(&match super::pads::install(pad) {
@@ -187,7 +195,7 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
         std::thread::sleep(Duration::from_millis(10));
     };
     mem::set_base(base);
-    let dedicated = cfg.puppets && (std::env::var("SENCH_TRIO").as_deref()==Ok("1") || std::env::var("REVIVED_DEDICATED").as_deref() == Ok("1"));
+    let dedicated = cfg.puppets && (crate::game::trio() || std::env::var("REVIVED_DEDICATED").as_deref() == Ok("1"));
     let mut dedicated_ready = false;
     if dedicated {
         if let Some(path) = std::env::var_os("REVIVED_PRESETS") {
@@ -199,7 +207,7 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
             Err(e) => log.line(&format!("dedicated disabled: {e}")),
         }
     }
-    if std::env::var("SENCH_TRIO").as_deref()==Ok("1") && !dedicated_ready {
+    if crate::game::trio() && !dedicated_ready {
         log.line("SenchMP: dedicated client required; refusing partial setup");
         return 0;
     }
@@ -266,7 +274,7 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
     let mut session = Session::new();
     let game = RealGame::with_puppets(cfg.puppets && !dedicated);
     // B99: ambient sync (A80 does the game side through GameApi::ambient_*).
-    session.ambient.on = cfg.ambient || std::env::var("SENCH_TRIO").as_deref()==Ok("1");
+    session.ambient.on = cfg.ambient || crate::game::trio();
     if session.ambient.on {
         log.line("ambient sync ON (B99): offering to host; the host's traffic and peds go to the game");
     }

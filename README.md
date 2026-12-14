@@ -1,3 +1,11 @@
+# SenchMP
+
+[Общий мир для трёх игроков на VODKA — настройка, тесты и ограничения](SenchMP/README.md)
+
+Экспериментальная версия. Ниже сохранена документация исходного ReVIvedMP. Проценты готовности относятся к исходному проекту.
+
+---
+
 <p align="center">
   <img src="docs/branding/banner.png" alt="ReVIvedMP: multiplayer in one shared world for GTA VI on PC" width="100%">
 </p>

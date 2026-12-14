@@ -515,6 +515,14 @@ impl Server {
                     pl.roster = roster;
                     pl.backlog = backlog;
                     pl.pvp_known.clear();
+                    if let Some(world)=self.trio.as_mut() {
+                        pl.state=None;
+                        world.wanted.remove(&id);
+                        world.clear_since=None;
+                        if let Some(text)=world.status() {
+                            pl.conn.send_event(Event::Chat{id:0,text});
+                        }
+                    }
                 }
                 let pl = self.players.get_mut(&id).unwrap();
                 pl.salt = joined_salt;

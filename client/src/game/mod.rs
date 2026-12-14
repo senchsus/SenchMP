@@ -16,6 +16,10 @@ pub mod menu;
 pub mod mem;
 pub mod puppet;
 pub mod real;
+
+/// Set once from the separate trio config, before any game callbacks run.
+pub static TRIO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn trio() -> bool { TRIO.load(std::sync::atomic::Ordering::Acquire) }
 pub mod trace;
 pub mod vehicle;
 
