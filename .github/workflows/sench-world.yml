@@ -1,0 +1,27 @@
+name: SenchMP shared world
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test --locked -p revived-server --lib trio
+      - run: cargo test --locked -p revived-server --test session
+      - run: cargo build --locked --release -p revived -p revived-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SenchMP-test-windows-x64
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            target/release/revived.dll
+            target/release/revived-server.exe
+            SenchMP/

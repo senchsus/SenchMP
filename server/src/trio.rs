@@ -2,7 +2,83 @@
 use super::{Server,PlayerState};
 
 #[derive(Default)]
-pub(super) struct World {}
+pub(super) struct World {
+    pub(super) wanted: std::collections::BTreeMap<u8,(u8,u64)>,
+    pub(super) clear_since: Option<u64>,
+    loot:u32,
+    completed:u32,
+    job: Option<Job>,
+}
+
+struct Job {
+    start:[f64;3],
+    count:u32,
+    started:u64,
+    leaving:bool,
+}
+
+fn distance(a:[f64;3],b:[f64;3])->f64 {
+    (a[0]-b[0]).hypot(a[1]-b[1]).hypot(a[2]-b[2])
+}
+
+impl World {
+    pub(super) fn status(&self)->Option<String>{
+        if let Some(j)=&self.job {
+            Some(if j.leaving {
+                "Mission: leave the area (150 m) and lose the wanted level together".into()
+            } else {
+                format!("Mission: loot two nearby objects ({}/2)",j.count)
+            })
+        } else if self.loot>0 {
+            Some(format!("Crew loot: {} | Jobs completed: {}",self.loot,self.completed))
+        } else {None}
+    }
+
+    fn loot_object(&mut self, pos:[f64;3], now:u64)->Option<String>{
+        self.loot=self.loot.saturating_add(1);
+        let job=self.job.get_or_insert(Job{start:pos,count:0,started:now,leaving:false});
+        if distance(job.start,pos)>65. || job.leaving {return None;}
+        job.count+=1;
+        job.leaving=job.count>=2;
+        self.status()
+    }
+
+    fn advance(&mut self, states:&[(u8,u64,PlayerState)], now:u64)->Option<String>{
+        let job=self.job.as_ref()?;
+        if now.saturating_sub(job.started)>=900_000_000 {
+            self.job=None;
+            self.clear_since=None;
+            return Some("Mission: time expired".into());
+        }
+        if !job.leaving {return None;}
+        let safe=states.len()==3 && states.iter().all(|(id,t,p)| {
+            now.saturating_sub(*t)<1_000_000 && p.health>0 && distance(p.pos,job.start)>=150.
+                && !self.wanted.get(id).is_some_and(|(level,at)|*level>0 && now.saturating_sub(*at)<20_000_000)
+        });
+        if !safe {self.clear_since=None;return None;}
+        if now.saturating_sub(*self.clear_since.get_or_insert(now))<5_000_000 {return None;}
+        self.completed=self.completed.saturating_add(1);
+        self.job=None;
+        self.clear_since=None;
+        Some(format!("Mission: complete! Crew jobs: {} | Loot: {}",self.completed,self.loot))
+    }
+}
+
+impl Server {
+    pub(super) fn on_loot(&mut self,id:u8,pos:[f32;3],now:u64){
+        let at=pos.map(f64::from);
+        if !self.players.get(&id).and_then(|p|p.state).is_some_and(|(t,p)|now.saturating_sub(t)<2_000_000 && distance(p.pos,at)<30.) {return;}
+        if let Some(text)=self.trio.as_mut().and_then(|w|w.loot_object(at,now)){
+            self.broadcast(super::Event::Chat{id:0,text},None);
+        }
+    }
+
+    pub(super) fn mission_tick(&mut self,states:&[(u8,u64,PlayerState)],now:u64){
+        if let Some(text)=self.trio.as_mut().and_then(|w|w.advance(states,now)){
+            self.broadcast(super::Event::Chat{id:0,text},None);
+        }
+    }
+}
 
 impl Server {
     pub fn enable_trio(&mut self) {

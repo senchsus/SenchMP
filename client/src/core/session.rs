@@ -316,6 +316,10 @@ impl Session {
                 Some(format!("pvp #{id}: flags={flags:#04x} team={team}"))
             }
             FromNet::Event(Event::Chat { id, text }) => {
+                #[cfg(windows)]
+                if id==0 && (text.starts_with("Crew loot:") || text.starts_with("Mission:")) {
+                    crate::game::dedicated::announce(std::iter::once(text.clone()));
+                }
                 let line = format!("chat #{id}: {text}");
                 if let Ok(mut q) = crate::game::CHAT_LINES.lock() {
                     q.push_back((id, text.clone()));

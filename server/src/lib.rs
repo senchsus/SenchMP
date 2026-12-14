@@ -339,6 +339,9 @@ impl Server {
                     use combat::{WANTED_BURST, WANTED_RATE};
                     // B121: a player's wanted level changes a few times a minute; WANTED_RATE caps a looping client.
                     if self.players.get_mut(&id).is_some_and(|p| p.wanted.take(now_us, WANTED_RATE, WANTED_BURST)) {
+                        if let Some(world)=&mut self.trio {
+                            world.wanted.insert(id,(level.min(6),now_us));
+                        }
                         self.broadcast(Event::Wanted { id, level: level.min(6) }, Some(id));
                         // A116: a wanted player hosts its area (see Ambient::set_wanted).
                         if self.cfg.ambient {
@@ -352,10 +355,22 @@ impl Server {
                 // A123: a world object broke or was looted on a player's game: to everyone else, and kept.
                 Event::WorldObject { model, pos, state, .. } => {
                     if pos.iter().all(|c| c.is_finite()) && self.players.get_mut(&id).is_some_and(|p| p.objects.take(now_us, combat::OBJECT_RATE, combat::OBJECT_BURST)) {
-                        let key = (model, [pos[0].to_bits(), pos[1].to_bits(), pos[2].to_bits()]);
+                        let key = (model, pos.map(f32::to_bits));
+                        let key = if self.trio.is_some() {
+                            // Match the client's 12 cm tolerance without merging adjacent cases.
+                            self.objects.range((model,[0;3])..=(model,[u32::MAX;3]))
+                                .filter_map(|(k,(at,_,_))| {
+                                    let d=(at[0]-pos[0]).powi(2)+(at[1]-pos[1]).powi(2)+(at[2]-pos[2]).powi(2);
+                                    (d<0.12*0.12).then_some((*k,d))
+                                }).min_by(|a,b|a.1.total_cmp(&b.1)).map_or(key,|x|x.0)
+                        } else {key};
                         self.objects_seq += 1;
                         let s = self.objects.entry(key).or_insert((pos, 0, 0));
+                        let old=s.1;
                         s.1 |= state & 3;
+                        let merged=s.1;
+                        let canonical=s.0;
+                        if self.trio.is_some() && old==merged {continue;}
                         s.2 = self.objects_seq;
                         // B124: drop the least recently reported (the map's own order is by model hash, so its
                         // first entry could be the one just added).
@@ -364,7 +379,14 @@ impl Server {
                                 self.objects.remove(&old);
                             }
                         }
-                        self.broadcast(Event::WorldObject { id, model, pos, state: state & 3 }, Some(id));
+                        if self.trio.is_some() {
+                            self.broadcast(Event::WorldObject {id,model,pos:canonical,state:merged},None);
+                            if old & 2 == 0 && merged & 2 != 0 {
+                                self.on_loot(id, canonical, now_us);
+                            }
+                        } else {
+                            self.broadcast(Event::WorldObject { id, model, pos, state: state & 3 }, Some(id));
+                        }
                     } else {
                         self.dropped_events += 1;
                     }
@@ -553,6 +575,11 @@ impl Server {
         let roster = self.roster_for(id);
         self.players.insert(id, Player { id, name: name.clone(), addr: from, conn, salt: joined_salt, last_heard_us: now_us, state: None, shots: combat::Bucket::new(combat::SHOT_BURST), hits: combat::Bucket::new(combat::HIT_BURST), outfit: None, roster, backlog, ambient_combat: combat::Bucket::new(combat::AMBIENT_COMBAT_BURST), wanted: combat::Bucket::new(combat::WANTED_BURST), objects: combat::Bucket::new(combat::OBJECT_BURST), version, pvp_known: BTreeMap::new() });
         self.by_addr.insert(from, id);
+        if let Some(world)=&self.trio {
+            if let Some(text)=world.status() {
+                self.players.get_mut(&id).unwrap().conn.send_event(Event::Chat{id:0,text});
+            }
+        }
         self.pvp.join(&name, now_us);
         self.log.push(LogLine::Joined { id, name, addr: from });
         out.push(self.welcome(id, now_us));
@@ -714,6 +741,10 @@ impl Server {
 
     fn remove(&mut self, id: u8, why: &'static str, now_us: u64) {
         if let Some(p) = self.players.remove(&id) {
+            if let Some(world)=&mut self.trio {
+                world.wanted.remove(&id);
+                world.clear_since=None;
+            }
             self.by_addr.remove(&p.addr);
             self.pvp.leave(&p.name, now_us);
             self.log.push(LogLine::Left { id, name: p.name, why });
@@ -776,7 +807,10 @@ impl Server {
         }
         let mut states: Vec<(u8, u64, PlayerState)> =
             self.players.values().filter_map(|p| p.state.map(|(t, s)| (p.id, t, s))).collect();
-        if self.trio.is_some() {trio::align(&mut states,now_us);}
+        if self.trio.is_some() {
+            trio::align(&mut states,now_us);
+            self.mission_tick(&states,now_us);
+        }
         let mut out = Vec::with_capacity(self.players.len());
         // B99: the host's ambient entities near each other player, at 5 Hz.
         // A118: who hosts where follows the players' places.

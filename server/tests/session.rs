@@ -1054,3 +1054,28 @@ fn ambient_combat_and_wanted_are_rate_limited() {
     assert_eq!(s.ambient_combat_dropped as usize, 301 - combat);
     assert_eq!(s.wanted_dropped as usize, 50 - wanted);
 }
+
+#[test]
+fn shared_loot_is_idempotent_and_escape_needs_three_live_players() {
+    let mut w=World::new(Config {password:"test".into(),..Config::default()});
+    w.server.enable_trio();
+    let a=w.add(cfg("alice","test"));
+    let b=w.add(cfg("bob","test"));
+    let c=w.add(cfg("carol","test"));
+    let at=|x| Some(PlayerState{pos:[x,0.,10.],health:100,..Default::default()});
+    for _ in 0..15 {w.step(|_,_|at(1.));}
+    for (who,x,state) in [(a,1.0,1),(b,1.01,2),(a,1.02,2),(c,1.21,2)] {
+        w.clients[who].link.send_event(Event::WorldObject{id:0,model:22,pos:[x,0.,10.],state});
+        for _ in 0..6 {w.step(|_,_|at(1.));}
+    }
+    assert_eq!(w.server.objects.len(),2);
+    assert!(w.server.objects.values().any(|o|o.1==3));
+    let done=|w:&World,i:usize|chat(&w.clients[i]).iter().filter(|(id,t)|*id==0 && t.starts_with("Mission: complete!")).count();
+    for _ in 0..110 {w.step(|i,_|at(if i==c {1.} else {200.}));}
+    assert_eq!(done(&w,a),0);
+    for _ in 0..125 {w.step(|_,_|at(200.));}
+    for i in [a,b,c] {
+        assert_eq!(done(&w,i),1);
+        assert!(chat(&w.clients[i]).iter().any(|(_,t)|t.ends_with("Loot: 2")));
+    }
+}
