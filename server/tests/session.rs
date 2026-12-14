@@ -1079,3 +1079,22 @@ fn shared_loot_is_idempotent_and_escape_needs_three_live_players() {
         assert!(chat(&w.clients[i]).iter().any(|(_,t)|t.ends_with("Loot: 2")));
     }
 }
+
+#[test]
+fn shared_story_uses_real_sender_and_replays_to_third_client(){
+    let mut w=World::new(Config::default());
+    w.server.enable_trio();
+    let a=w.add(cfg("alice",""));
+    w.run(5);
+    let b=w.add(cfg("bob",""));
+    w.run(5);
+    let signal=|id|Event::Mission{id,active:true,scene:false,points:vec![[1.,2.,3.]]};
+    w.clients[b].link.send_event(signal(1));
+    w.run(6);
+    let c=w.add(cfg("carol",""));
+    w.run(10);
+    for i in [a,c] {
+        assert!(w.clients[i].events.iter().any(|e|matches!(e,LinkEvent::Event(ev) if ev==&signal(2))));
+    }
+    assert!(!w.clients[b].events.iter().any(|e|matches!(e,LinkEvent::Event(Event::Mission{..}))));
+}

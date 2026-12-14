@@ -5,6 +5,7 @@ use super::{Server,PlayerState};
 pub(super) struct World {
     pub(super) wanted: std::collections::BTreeMap<u8,(u8,u64)>,
     pub(super) clear_since: Option<u64>,
+    pub(super) signals: std::collections::BTreeMap<u8,(u64,super::Event)>,
     loot:u32,
     completed:u32,
     job: Option<Job>,

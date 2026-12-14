@@ -21,6 +21,8 @@ mod record;
 mod objects;
 #[path = "trainer.rs"]
 mod trainer;
+#[path="mission_map.rs"]
+mod mission_map;
 use viper_rt::{
     command::{self as cmd, Args, Handle},
     engine,
@@ -545,6 +547,7 @@ fn road_registry_count() -> u32 {
 
 #[derive(Default)]
 struct World {
+    mission_probe: mission_map::Probe,
     actors: BTreeMap<u8, Actor>,
     labels: BTreeSet<u8>,
     retry: BTreeMap<u8, Instant>,
@@ -1366,6 +1369,7 @@ impl World {
         let local_ok =
             engine::Pool::Peds.slot_of(local).is_some() && super::puppet::human_ped(local);
         if local_ok {
+            if super::trio() {self.observe_mission();}
             // SAFETY: a live human ped (checked above); both sites validated in install.
             let (h, max) = unsafe { engine::health_and_max(local) };
             let dead = unsafe { engine::death_state(local) } >= g::death_state::DYING || h <= 0.0;
@@ -1461,7 +1465,8 @@ impl World {
             // A80: when another player hosts ambient sync, our own traffic and pedestrians stop spawning
             // (the host's arrive through ambient_apply). Back to normal when hosting ends.
             let host = AMBIENT_HOST.load(Relaxed);
-            let suppress = self.test_suppress || (host & 0xff != 0 && host & 0x100 == 0);
+            // Never clear local mission actors to make room for traffic copies.
+            let suppress = !self.mission_probe.protect() && (self.test_suppress || (host & 0xff != 0 && host & 0x100 == 0));
             // A118: the host changed. We followed another player and now host our own area (that player went
             // away, or left): the copies stay, as our own NPCs. We follow a different host than before: its keys
             // are its own, so the old copies go and the new host's arrive.
@@ -2493,7 +2498,7 @@ impl World {
         if local_ok {
             self.trainer_tick(local, peers);
         }
-        let marks: Vec<super::blips::BlipPeer<'_>> = peers
+        let mut marks: Vec<super::blips::BlipPeer<'_>> = peers
             .iter()
             .map(|p| super::blips::BlipPeer {
                 id: p.id,
@@ -2503,6 +2508,12 @@ impl World {
                 in_vehicle: p.vehicle.is_some(),
             })
             .collect();
+        if super::trio() {
+            for (id,[x,y,z]) in super::mission::remote_points(self.mission_probe.local_points()) {
+                let name=["Objective P1","Objective P2","Objective P3"][usize::from((id-200)/4)];
+                marks.push(super::blips::BlipPeer{id,name,at:Vec3::new(x,y,z),dead:false,in_vehicle:false});
+            }
+        }
         self.blips.sync(&marks);
         self.tags(peers);
     }

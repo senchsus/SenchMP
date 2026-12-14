@@ -249,6 +249,16 @@ impl Server {
         }
         for ev in r.events {
             match ev {
+                Event::Mission {active,scene,points,..} if self.trio.is_some() => {
+                    let world=self.trio.as_mut().unwrap();
+                    if world.signals.get(&id).is_some_and(|(t,_)|now_us.saturating_sub(*t)<200_000) {
+                        self.dropped_events+=1;
+                        continue;
+                    }
+                    let event=Event::Mission{id,active,scene,points};
+                    world.signals.insert(id,(now_us,event.clone()));
+                    self.broadcast(event,Some(id));
+                }
                 Event::Chat { text, .. } => {
                     // B129: /passive, /pvp, /team are for the server, not the chat.
                     if text.starts_with('/') {
@@ -517,6 +527,10 @@ impl Server {
                     pl.pvp_known.clear();
                     if let Some(world)=self.trio.as_mut() {
                         pl.state=None;
+                        world.signals.remove(&id);
+                        for (t,ev) in world.signals.values() {
+                            if now_us.saturating_sub(*t)<4_000_000 {pl.conn.send_event(ev.clone());}
+                        }
                         world.wanted.remove(&id);
                         world.clear_since=None;
                         if let Some(text)=world.status() {
@@ -584,6 +598,11 @@ impl Server {
         self.players.insert(id, Player { id, name: name.clone(), addr: from, conn, salt: joined_salt, last_heard_us: now_us, state: None, shots: combat::Bucket::new(combat::SHOT_BURST), hits: combat::Bucket::new(combat::HIT_BURST), outfit: None, roster, backlog, ambient_combat: combat::Bucket::new(combat::AMBIENT_COMBAT_BURST), wanted: combat::Bucket::new(combat::WANTED_BURST), objects: combat::Bucket::new(combat::OBJECT_BURST), version, pvp_known: BTreeMap::new() });
         self.by_addr.insert(from, id);
         if let Some(world)=&self.trio {
+            for (t,ev) in world.signals.values() {
+                if now_us.saturating_sub(*t)<4_000_000 {
+                    self.players.get_mut(&id).unwrap().conn.send_event(ev.clone());
+                }
+            }
             if let Some(text)=world.status() {
                 self.players.get_mut(&id).unwrap().conn.send_event(Event::Chat{id:0,text});
             }
@@ -750,6 +769,7 @@ impl Server {
     fn remove(&mut self, id: u8, why: &'static str, now_us: u64) {
         if let Some(p) = self.players.remove(&id) {
             if let Some(world)=&mut self.trio {
+                world.signals.remove(&id);
                 world.wanted.remove(&id);
                 world.clear_since=None;
             }

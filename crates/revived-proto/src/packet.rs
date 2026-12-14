@@ -273,6 +273,8 @@ pub enum Event {
     /// (bits in [`pvp_flags`]; `team` 0 = none). Sent on every change and to a joiner for everyone (itself
     /// included). The server sends it only to clients 0.0.79 or newer: older decoders refuse unknown events.
     PvpState { id: u8, flags: u8, team: u8 },
+    /// Complete replacement, not a delta. Sender id assigned by server.
+    Mission { id: u8, scene: bool, active: bool, points: Vec<[f32;3]> },
 }
 
 /// Bits of [`Event::PvpState`]'s `flags`.
@@ -341,6 +343,7 @@ impl Event {
             Event::WorldObject { .. } => 20,
             Event::VehicleLook { .. } => 19,
             Event::PvpState { .. } => 21,
+            Event::Mission { .. } => 22,
         }
     }
 
@@ -427,6 +430,12 @@ impl Event {
                     w.u32(*i);
                 }
             }
+            Event::Mission {id,scene,active,points} => {
+                w.u8(*id);
+                w.u8(u8::from(*active) | (u8::from(*scene)<<1));
+                w.u8(points.len().min(4) as u8);
+                for point in points.iter().take(4) {w.f32s(point);}
+            }
             Event::PvpState { id, flags, team } => {
                 w.u8(*id);
                 w.u8(*flags);
@@ -468,6 +477,19 @@ impl Event {
             }
             20 => Event::WorldObject { id: r.u8()?, model: r.u32()?, pos: r.f32s()?, state: r.u8()? },
             21 => Event::PvpState { id: r.u8()?, flags: r.u8()?, team: r.u8()? },
+            22 => {
+                let id=r.u8()?;
+                let bits=r.u8()?;
+                let n=r.u8()?;
+                if bits>3 || n>4 || (bits&1==0 && n!=0) {return Err(Error::BadValue("mission header"));}
+                let mut points=Vec::new();
+                for _ in 0..n {
+                    let p=r.f32s::<3>()?;
+                    if !p.iter().all(|v|v.is_finite() && v.abs()<=50000.) {return Err(Error::BadValue("mission position"));}
+                    points.push(p);
+                }
+                Event::Mission{id,active:bits&1!=0,scene:bits&2!=0,points}
+            }
             t => return Err(Error::UnknownEvent(t)),
         })
     }
@@ -637,6 +659,7 @@ mod tests {
             Event::WorldWeather { prev: 0xAAAA_0001, next: 0xBBBB_0002, blend: 0.25 },
             Event::VehicleStatus { id: 3, key: 0x1234, doors_open: 0b101, doors_broken: 1, tyres: 2, windows: 0x80, body: 200, engine: 250 },
             Event::AmbientCombat { key: 0x0102, weapon: 0x7F02_43FE, target: 3, flags: 0b101, shots: 250 },
+            Event::Mission{id:2,active:true,scene:false,points:vec![[1.,-2.,3.],[4.,5.,6.]]},
             Event::Wanted { id: 2, level: 3 },
             Event::WorldObject { id: 2, model: 0x9614_E598, pos: [-920.5, -1043.0, 7.5], state: 3 },
             Event::VehicleLook { id: 0, key: 0x0018, items: vec![0xAABB_CCDD, 1, 2, 3] },

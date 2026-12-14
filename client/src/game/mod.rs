@@ -14,6 +14,7 @@ pub mod dedicated;
 #[cfg(windows)]
 pub mod menu;
 pub mod mem;
+pub mod mission;
 pub mod puppet;
 pub mod real;
 

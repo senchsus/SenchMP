@@ -137,6 +137,7 @@ pub fn run(
                         send(&sock, &p);
                     }
                 }
+                Ok(ToNet::Mission(ev)) => link.send_event(ev),
                 Ok(ToNet::Chat(text)) => link.send_event(Event::Chat { id: 0, text }),
                 Ok(ToNet::Outfit(items)) => link.send_event(Event::Outfit { id: 0, items }),
                 Ok(ToNet::Shot { origin, dir, weapon }) => link.send_event(Event::Shot { id: 0, origin, dir, weapon }),

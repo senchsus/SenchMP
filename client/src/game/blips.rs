@@ -145,6 +145,8 @@ pub struct Blips {
 
 impl Blips {
     /// Brings the map in line with `peers`: one blip each, created, moved, restyled or removed.
+    pub(super) fn own_handles(&self)->Vec<u32>{ self.marks.values().map(|m|m.blip).collect() }
+
     pub fn sync(&mut self, peers: &[BlipPeer<'_>]) {
         if *self.off.get_or_insert_with(|| std::env::var("REVIVED_BLIPS").is_ok_and(|v| v == "0")) {
             return;

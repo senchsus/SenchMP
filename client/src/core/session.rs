@@ -40,6 +40,7 @@ pub enum FromNet {
 pub enum ToNet {
     State(PlayerState),
     Chat(String),
+    Mission(Event),
     /// The local outfit (A77).
     Outfit(Vec<[u32; 2]>),
     /// A shot the local player fired (B103/A78).
@@ -235,6 +236,7 @@ impl Session {
     pub fn on_net(&mut self, m: FromNet) -> Option<String> {
         match m {
             FromNet::Joined { player_id, players } => {
+                crate::game::mission::reset();
                 self.phase = Phase::Joined;
                 self.player_id = Some(player_id);
                 crate::game::LOCAL_ID.store(player_id, std::sync::atomic::Ordering::Relaxed);
@@ -300,6 +302,7 @@ impl Session {
                 Some(format!("hit by #{id} for {damage}"))
             }
             FromNet::Event(Event::Leave { id }) => {
+                crate::game::mission::remove(id);
                 self.buffers.remove(&id);
                 if let Ok(mut m) = crate::game::PVP_IN.lock() {
                     m.remove(&id);
@@ -314,6 +317,12 @@ impl Session {
                     m.insert(id, (flags, team));
                 }
                 Some(format!("pvp #{id}: flags={flags:#04x} team={team}"))
+            }
+            FromNet::Event(Event::Mission{id,active,scene,points}) => {
+                let note=crate::game::mission::receive(id,crate::game::mission::View{active,scene,points});
+                #[cfg(windows)]
+                if let Some(line)=&note {crate::game::dedicated::announce(std::iter::once(line.clone()));}
+                note
             }
             FromNet::Event(Event::Chat { id, text }) => {
                 #[cfg(windows)]
@@ -440,6 +449,7 @@ impl Session {
                 None
             }
             FromNet::Closed => {
+                crate::game::mission::reset();
                 self.phase = Phase::Closed;
                 crate::game::LOCAL_ID.store(0, std::sync::atomic::Ordering::Relaxed);
                 self.set_ambient_host(0);
@@ -536,6 +546,9 @@ impl Session {
                 for (key, weapon, target, flags, shots) in q.drain(..n) {
                     out.push(ToNet::AmbientCombat { key, weapon, target, flags, shots });
                 }
+            }
+            if crate::game::trio() {
+                if let Some(ev)=crate::game::mission::take(){out.push(ToNet::Mission(ev));}
             }
             // A137: chat and server commands from the F8 menu (a few per tick).
             if let Ok(mut q) = crate::game::CHAT_OUT.lock() {
