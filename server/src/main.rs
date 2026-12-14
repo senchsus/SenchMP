@@ -15,7 +15,7 @@ use revived_net::Socket;
 use revived_server::record::{Rec, Recorder};
 use revived_server::{Config, LogLine, Server, TICK_US};
 
-const USAGE: &str = "usage: revived-server [--config FILE] [--port N] [--bind ADDR] [--password PW] [--ambient] [--record DIR] [--pvp off|opt-in|on|teams]";
+const USAGE: &str = "usage: revived-server [--config FILE] [--port N] [--bind ADDR] [--password PW] [--ambient] [--story] [--record DIR] [--pvp off|opt-in|on|teams]";
 
 static STOP: AtomicBool = AtomicBool::new(false);
 
@@ -34,7 +34,7 @@ fn load_config(args: &[String]) -> Result<Config, String> {
         match flag {
             "--config" => path = Some(val()?.to_string()),
             // B99: switch ambient sync on (takes no value).
-            "--ambient" => {
+            "--story" | "--ambient" => {
                 over.push((flag, "true"));
                 i += 1;
                 continue;
@@ -63,8 +63,18 @@ fn load_config(args: &[String]) -> Result<Config, String> {
             "--record" => cfg.record = v.to_string(),
             "--pvp" => cfg.pvp = revived_server::pvp::Rule::parse(v).ok_or(format!("--pvp: {v:?} is not off, opt-in, on or teams"))?,
             "--ambient" => cfg.ambient = true,
+            "--story" => cfg.story = true,
             _ => unreachable!(),
         }
+    }
+    if cfg.story {
+        if cfg.password.trim().is_empty() {
+            return Err("--story requires a private password".into());
+        }
+        cfg.max_players = 3;
+        cfg.pvp = revived_server::pvp::Rule::parse("off").unwrap();
+        // Keep local mission actors and traffic intact.
+        cfg.ambient = false;
     }
     Ok(cfg)
 }

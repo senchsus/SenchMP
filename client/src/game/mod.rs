@@ -16,6 +16,7 @@ pub mod menu;
 pub mod mem;
 pub mod puppet;
 pub mod real;
+pub mod story;
 pub mod trace;
 pub mod vehicle;
 

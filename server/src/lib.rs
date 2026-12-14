@@ -8,6 +8,7 @@ pub mod combat;
 pub mod config;
 pub mod pvp;
 pub mod record;
+mod story;
 
 /// Oldest 0.0.x client this server accepts (0.0.33: Outfit event; 0.0.35: shooter id in Shot/Hit, B98;
 /// 0.0.47: vehicle colours in PlayerState, B102; 0.0.50: aim direction in PlayerState, B117; 0.0.62: VehicleStatus health on the title's 0..1 scale, a 0.0.61
@@ -122,6 +123,7 @@ pub enum LogLine {
 }
 
 pub struct Server {
+    story: story::Trio,
     cfg: Config,
     version: [u16; 3],
     players: BTreeMap<u8, Player>,
@@ -164,6 +166,7 @@ impl Server {
         Self {
             cfg,
             version,
+            story: story::Trio::default(),
             players: BTreeMap::new(),
             by_addr: HashMap::new(),
             pending: Vec::new(),
@@ -247,6 +250,9 @@ impl Server {
         for ev in r.events {
             match ev {
                 Event::Chat { text, .. } => {
+                    if self.cfg.story && self.story_command(id, &text, now_us) {
+                        continue;
+                    }
                     // B129: /passive, /pvp, /team are for the server, not the chat.
                     if text.starts_with('/') {
                         let name = self.players.get(&id).map(|p| p.name.clone()).unwrap_or_default();
@@ -550,6 +556,9 @@ impl Server {
         let roster = self.roster_for(id);
         self.players.insert(id, Player { id, name: name.clone(), addr: from, conn, salt: joined_salt, last_heard_us: now_us, state: None, shots: combat::Bucket::new(combat::SHOT_BURST), hits: combat::Bucket::new(combat::HIT_BURST), outfit: None, roster, backlog, ambient_combat: combat::Bucket::new(combat::AMBIENT_COMBAT_BURST), wanted: combat::Bucket::new(combat::WANTED_BURST), objects: combat::Bucket::new(combat::OBJECT_BURST), version, pvp_known: BTreeMap::new() });
         self.by_addr.insert(from, id);
+        if self.cfg.story && self.players.len()==3 {
+            self.story_notice("Trio connected. Load the same save point, then /ready (all).");
+        }
         self.pvp.join(&name, now_us);
         self.log.push(LogLine::Joined { id, name, addr: from });
         out.push(self.welcome(id, now_us));
@@ -711,6 +720,11 @@ impl Server {
 
     fn remove(&mut self, id: u8, why: &'static str, now_us: u64) {
         if let Some(p) = self.players.remove(&id) {
+            if self.cfg.story {
+                self.story = story::Trio::default();
+                self.story_notice("off");
+                self.story_notice("Player left. Regroup and send /ready again.");
+            }
             self.by_addr.remove(&p.addr);
             self.pvp.leave(&p.name, now_us);
             self.log.push(LogLine::Left { id, name: p.name, why });

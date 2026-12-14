@@ -1,0 +1,18 @@
+name: SenchMP trio
+on:
+  push:
+    branches: [sench-story-trio]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test --locked -p revived-server --test session
+      - run: cargo test --locked -p revived --lib game::story
+      - run: cargo build --locked --release -p revived -p revived-server

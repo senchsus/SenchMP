@@ -1054,3 +1054,33 @@ fn ambient_combat_and_wanted_are_rate_limited() {
     assert_eq!(s.ambient_combat_dropped as usize, 301 - combat);
     assert_eq!(s.wanted_dropped as usize, 50 - wanted);
 }
+
+#[test]
+fn sench_trio_requires_three_votes_and_ignores_forged_leader() {
+    let mut w=World::new(Config {story:true,max_players:3,password:"test".into(),..Config::default()});
+    let a=w.add(cfg("alice","test"));
+    w.run(5);
+    let b=w.add(cfg("bob","test"));
+    let c=w.add(cfg("carol","test"));
+    w.run(10);
+    let send=|w:&mut World,i:usize,msg:&str|{
+        w.clients[i].link.send_event(Event::Chat{id:1,text:msg.into()});
+        w.run(6);
+    };
+    let seen=|w:&World,i:usize,msg:&str|chat(&w.clients[i]).iter().any(|(id,t)| *id==0 && t==msg);
+    send(&mut w,a,"/ready");
+    send(&mut w,b,"/ready");
+    send(&mut w,b,"/ready");
+    assert!(!seen(&w,c,"[Story] on"));
+    send(&mut w,c,"/ready");
+    for i in [a,b,c] {assert!(seen(&w,i,"[Story] on"));}
+    send(&mut w,b,"/sench-phase 2");
+    assert!(!seen(&w,c,"[Story] Host: cutscene"));
+    send(&mut w,a,"/sench-phase 2");
+    assert!(seen(&w,c,"[Story] Host: cutscene"));
+    send(&mut w,a,"/next");
+    send(&mut w,a,"/next");
+    assert!(seen(&w,b,"[Story] All three must send /ready before advancing."));
+    send(&mut w,b,"/stopstory");
+    assert!(seen(&w,a,"[Story] off"));
+}

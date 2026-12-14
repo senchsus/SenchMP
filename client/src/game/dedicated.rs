@@ -545,6 +545,8 @@ fn road_registry_count() -> u32 {
 
 #[derive(Default)]
 struct World {
+    story_sample: Option<Instant>,
+    story_previous: Option<u8>,
     actors: BTreeMap<u8, Actor>,
     labels: BTreeSet<u8>,
     retry: BTreeMap<u8, Instant>,
@@ -1339,7 +1341,33 @@ impl World {
         car.params_cleanup();
     }
 
+    fn story_tick(&mut self) {
+        if !super::story::active() || super::LOCAL_ID.load(Relaxed)!=1 {
+            self.story_previous=None;
+            return;
+        }
+        if self.story_sample.is_some_and(|t| t.elapsed()<Duration::from_millis(500)) {return;}
+        self.story_sample=Some(Instant::now());
+        let Some(scene)=self.native(0x5729033625EDA6F2) else {return;};
+        let Some(hud)=self.native(0x2500C6A2BC6DF401) else {return;};
+        // SAFETY: two zero-argument bool queries on the validated game thread.
+        let phase=unsafe {
+            if cmd::invoke(scene,&Args::new(),1).bool() {2}
+            else if cmd::invoke(hud,&Args::new(),1).bool() {1}
+            else {0}
+        };
+        if self.story_previous!=Some(phase) {
+            if let Ok(mut q)=super::CHAT_OUT.lock() {
+                if q.len()<8 {
+                    q.push(format!("/sench-phase {phase}"));
+                    self.story_previous=Some(phase);
+                }
+            }
+        }
+    }
+
     fn tick(&mut self, peers: &mut [Peer]) {
+        if super::story::enabled() {self.story_tick();}
         // Death announcer (other players): "<name> died", or "You killed <name>" when our hit landed in the
         // last 3 s (shooter decides, A79). Edges only; a player first seen dead isn't announced.
         if death_alerts() {
@@ -2490,7 +2518,7 @@ impl World {
         if local_ok {
             self.trainer_tick(local, peers);
         }
-        let marks: Vec<super::blips::BlipPeer<'_>> = peers
+        let mut marks: Vec<super::blips::BlipPeer<'_>> = peers
             .iter()
             .map(|p| super::blips::BlipPeer {
                 id: p.id,
@@ -2500,6 +2528,9 @@ impl World {
                 in_vehicle: p.vehicle.is_some(),
             })
             .collect();
+        if let Some([x,y,z])=super::story::point() {
+            marks.push(super::blips::BlipPeer {id:0,name:"Story rally",at:Vec3::new(x,y,z),dead:false,in_vehicle:false});
+        }
         self.blips.sync(&marks);
         self.tags(peers);
     }

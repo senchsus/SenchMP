@@ -236,6 +236,7 @@ impl Session {
         match m {
             FromNet::Joined { player_id, players } => {
                 self.phase = Phase::Joined;
+                crate::game::story::reset();
                 self.player_id = Some(player_id);
                 crate::game::LOCAL_ID.store(player_id, std::sync::atomic::Ordering::Relaxed);
                 // A137: a new session: PvP states come again from this server.
@@ -253,6 +254,7 @@ impl Session {
             }
             FromNet::Refused { reason, text } => {
                 self.phase = Phase::Refused;
+                crate::game::story::reset();
                 self.refused = Some(format!("{reason:?}: {text}"));
                 Some(format!("refused by the server: {reason:?}: {text}"))
             }
@@ -316,6 +318,7 @@ impl Session {
                 Some(format!("pvp #{id}: flags={flags:#04x} team={team}"))
             }
             FromNet::Event(Event::Chat { id, text }) => {
+                if id==0 { crate::game::story::receive(&text); }
                 let line = format!("chat #{id}: {text}");
                 if let Ok(mut q) = crate::game::CHAT_LINES.lock() {
                     q.push_back((id, text.clone()));
@@ -437,6 +440,7 @@ impl Session {
             }
             FromNet::Closed => {
                 self.phase = Phase::Closed;
+                crate::game::story::reset();
                 crate::game::LOCAL_ID.store(0, std::sync::atomic::Ordering::Relaxed);
                 self.set_ambient_host(0);
                 self.join_alerts.clear();
