@@ -19,6 +19,7 @@ pub struct Settings {
     pub larp_root: Option<PathBuf>,
     pub console: Console,
     pub name: String,
+    pub tag_rgb: [u8;3],
     pub host: String,
     pub port: u16,
     /// Newest first, at most 8.
@@ -56,6 +57,7 @@ impl Default for Settings {
             larp_root: None,
             console: Console::SeriesS,
             name: String::new(),
+            tag_rgb: [42,244,255],
             host: String::new(),
             port: crate::join::DEFAULT_PORT,
             recent: Vec::new(),
