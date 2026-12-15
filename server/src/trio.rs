@@ -35,8 +35,6 @@ impl World {
             } else {
                 format!("Mission: loot two nearby objects ({}/2)",j.count)
             })
-        } else if let Some([x,y,z])=self.checkpoint {
-            Some(format!("Crew rally: {x:.0}, {y:.0}, {z:.0} | Loot: {} | Jobs: {}",self.loot,self.completed))
         } else if self.loot>0 {
             Some(format!("Crew loot: {} | Jobs completed: {}",self.loot,self.completed))
         } else {None}
@@ -215,6 +213,11 @@ fn escape_requires_five_uninterrupted_seconds_for_everyone() {
 
 // Only records a rendezvous. A disappearing marker cannot prove story success.
 impl World {
+    pub(super) fn rally_status(&self) -> Option<String> {
+        let [x,y,z] = self.checkpoint?;
+        Some(format!("Crew rally 3/3: {x:.2} {y:.2} {z:.2}"))
+    }
+
     fn rally(&mut self, states: &[(u8,u64,PlayerState)], now: u64) -> Option<String> {
         let pending = self.gathering.take();
         if states.len() != 3 || states.iter().any(|(_,t,p)| {
@@ -251,7 +254,7 @@ impl World {
             return None;
         }
         self.checkpoint = Some(goal);
-        Some(format!("Crew rally 3/3 at player #{id}'s objective"))
+        self.rally_status()
     }
 }
 
