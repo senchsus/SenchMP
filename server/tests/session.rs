@@ -1206,3 +1206,32 @@ fn trio_log_needs_three_distinct_votes_and_rejects_replayed_stage() {
     send(&mut w,2,"/story");
     assert_eq!(latest(&w,2),"Story log: 1 2 0");
 }
+
+#[test]
+fn duo_caps_at_two_and_shares_cutscenes_rally_progress_and_escape() {
+    let mut w=World::new(Config{password:"crew".into(),..Config::default()});
+    w.server.enable_duo();
+    let at=|x|Some(PlayerState{pos:[x,0.,10.],health:100,..Default::default()});
+    for name in ["Alice","Bob","Charlie"] {
+        w.add(cfg(name,"crew"));
+        for _ in 0..12 {w.step(|_,_|at(1.));}
+    }
+    assert!(matches!(w.clients[2].link.state(),LinkState::Refused{reason:RefuseReason::Full,..}));
+    let signal=|scene|Event::Mission{id:0,active:true,scene,points:vec![[1.,0.,10.]]};
+    w.clients[1].link.send_event(signal(true));
+    for _ in 0..12 {w.step(|_,_|at(1.));}
+    w.clients[1].link.send_event(signal(false));
+    for _ in 0..55 {w.step(|_,_|at(1.));}
+    for i in 0..2 {
+        w.clients[i].link.send_event(Event::Chat{id:0,text:"/story confirm 1".into()});
+        w.clients[i].link.send_event(Event::WorldObject{id:0,model:22+i as u32,pos:[1.,0.,10.],state:2});
+        for _ in 0..10 {w.step(|_,_|at(1.));}
+    }
+    for _ in 0..130 {w.step(|_,_|at(200.));}
+    for i in 0..2 {
+        let messages=chat(&w.clients[i]);
+        for prefix in ["Crew scene: 1/2","Crew scene: timer released","Crew rally 2/2","Duo log: 1 2 0","Mission: complete!"] {
+            assert!(messages.iter().any(|(id,t)|*id==0 && t.starts_with(prefix)),"{prefix} missing: {messages:?}");
+        }
+    }
+}
