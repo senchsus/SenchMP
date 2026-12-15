@@ -29,8 +29,8 @@ impl Control {
 
     pub fn label(self) -> String {
         match self {
-            Control::MouseKeyboard => "Mouse & keyboard".into(),
-            Control::Controller(n) => format!("Controller {n}"),
+            Control::MouseKeyboard => "Мышь и клавиатура".into(),
+            Control::Controller(n) => format!("Геймпад {n}"),
         }
     }
 
@@ -63,8 +63,8 @@ impl Layout {
 
     pub fn label(self) -> &'static str {
         match self {
-            Layout::SideBySide => "Side by side",
-            Layout::TopBottom => "Top and bottom",
+            Layout::SideBySide => "Рядом",
+            Layout::TopBottom => "Сверху и снизу",
         }
     }
 
@@ -111,13 +111,13 @@ impl SplitSettings {
     /// Why this can't start, if it can't.
     pub fn problem(&self, name1: &str) -> Option<String> {
         if self.control1 == self.control2 {
-            return Some(format!("Both games are set to {}: give each its own.", self.control1.label()));
+            return Some(format!("Оба окна используют {}. Задай разные устройства.", self.control1.label()));
         }
         if let Err(e) = crate::join::check_name(&self.name2_or(name1)) {
-            return Some(format!("Player 2's name: {e}"));
+            return Some(format!("Ник второго игрока — {e}"));
         }
         if self.name2_or(name1).trim() == name1.trim() {
-            return Some("The two players need different names.".into());
+            return Some("Нужны разные ники.".into());
         }
         None
     }
@@ -200,7 +200,7 @@ impl Running {
             started: Instant::now(),
             layout,
             placed: [0; 2],
-            notes: vec!["Game 1 is starting: at its title screen, click into it and press Enter (or A on its controller). Game 2 starts when game 1 is in the world.".into()],
+            notes: vec!["Нажми Enter или A в первом окне. Второе откроется после загрузки мира.".into()],
         })
     }
 
@@ -210,7 +210,7 @@ impl Running {
         if self.pending.is_some() {
             if one_done {
                 self.pending = None;
-                self.notes.push("Game 1 closed before game 2 started.".into());
+                self.notes.push("Первое окно закрыто до запуска второго.".into());
                 return true;
             }
             let ready = in_world(&crate::sessions::status_path(&self.session, 1));
@@ -219,11 +219,11 @@ impl Running {
                 match crate::larp::start_direct(&self.root, &g2) {
                     Ok(c) => {
                         self.game2 = Some(c);
-                        let why = if ready { "Game 1 is in the world: game 2 is starting." } else { "Game 2 is starting (game 1 took over 3 minutes)." };
-                        self.notes.push(format!("{why} With a controller it gets past its title screen by itself (Sench MP presses A on that controller until it's in the world); with mouse & keyboard, click into it and press Enter."));
+                        let why = if ready { "Мир загружен. Запуск второго окна." } else { "Запуск второго окна спустя три минуты." };
+                        self.notes.push(format!("{why} Для клавиатуры нажми Enter в окне. На геймпаде вход автоматический."));
                     }
                     Err(e) => {
-                        self.notes.push(format!("Couldn't start game 2: {e}"));
+                        self.notes.push(format!("Ошибка запуска второго окна. {e}"));
                     }
                 }
             }
@@ -341,10 +341,10 @@ mod tests {
         assert_eq!(s.name2_or("Choccy"), "Choccy 2");
         assert_eq!(s.problem("Choccy"), None);
         s.control2 = Control::MouseKeyboard;
-        assert!(s.problem("Choccy").unwrap().contains("Both games"));
+        assert!(s.problem("Choccy").unwrap().contains("Оба окна"));
         s.control2 = Control::Controller(2);
         s.name2 = "Choccy".into();
-        assert!(s.problem("Choccy").unwrap().contains("different"));
+        assert!(s.problem("Choccy").unwrap().contains("разные"));
         assert_eq!(SplitSettings { name2: String::new(), ..Default::default() }.name2_or("abcdefghijklmnopqrstuvwx"), "abcdefghijklmnopqrstuv 2");
     }
 
