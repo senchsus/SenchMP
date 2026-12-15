@@ -326,6 +326,11 @@ impl Session {
             }
             FromNet::Event(Event::Chat { id, text }) => {
                 if id==0 && crate::game::trio() {
+                    if text.starts_with("Crew scene: ") {
+                        #[cfg(windows)]
+                        crate::game::dedicated::announce(std::iter::once(text.clone()));
+                        return Some(text);
+                    }
                     if let Some(summary)=crate::game::mission::receive_story(&text) {
                         #[cfg(windows)]
                         crate::game::dedicated::announce(std::iter::once(summary.clone()));
@@ -334,7 +339,7 @@ impl Session {
                 }
                 if id==0 && crate::game::trio() && crate::game::mission::receive_rally(&text) {
                     #[cfg(windows)]
-                    crate::game::dedicated::announce(std::iter::once("Crew rally 3/3 - GPS in Crew Missions".to_owned()));
+                    crate::game::dedicated::announce(std::iter::once("Crew rally complete - GPS in Crew Missions".to_owned()));
                 }
                 if id==0 && (text.starts_with("Crew loot:") || text.starts_with("Mission:")) {
                     crate::game::mission::set_job(&text);
