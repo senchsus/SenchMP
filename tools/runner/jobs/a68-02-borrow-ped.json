@@ -1,27 +1,27 @@
 {
   "id": "a68-02-borrow-ped",
-  "about": "A68 borrow test: revived.dll 0.0.5 with REVIVED_PUPPETS=1 borrows the nearest ambient ped and writes the bot's position + heading into its transform each tick; logs put-backs (game moved it back) per 5 s. First game-memory writes. Shots every 5 s: does a body stand under bot1's tag?",
+  "about": "A68 borrow test: senchmp.dll 0.0.5 with SENCHMP_PUPPETS=1 borrows the nearest ambient ped and writes the bot's position + heading into its transform each tick; logs put-backs (game moved it back) per 5 s. First game-memory writes. Shots every 5 s: does a body stand under bot1's tag?",
   "console": "series-s",
   "max_seconds": 1500,
   "world_seconds": 95,
   "screenshot_every": 0,
   "saves_from": "C:\\Users\\<user>\\Downloads\\0009000000000001.zip",
   "mods": [
-    "revived-probe-0.0.3.dll",
-    "revived-0.0.5.dll"
+    "senchmp-probe-0.0.3.dll",
+    "senchmp-0.0.5.dll"
   ],
   "env": {
-    "REVIVED_SERVER": "127.0.0.1:7777",
-    "REVIVED_NAME": "choccy",
-    "REVIVED_PUPPETS": "1"
+    "SENCHMP_SERVER": "127.0.0.1:7777",
+    "SENCHMP_NAME": "choccy",
+    "SENCHMP_PUPPETS": "1"
   },
   "bot": {
-    "bin": "revived-0.0.1",
+    "bin": "senchmp-0.0.1",
     "port": 7777,
     "bots_at": "start",
     "sha256": {
-      "revived-server.exe": "48DFB31EC96D72B9D73BC9D1D517FE4EAB6728C39CF4677F8E09A7C9821BB506",
-      "revived-bot.exe": "E3D2CC1FD011E78A09651E54058D1C3F99CA04C33B63634414F4E7B4EAC3A347"
+      "senchmp-server.exe": "48DFB31EC96D72B9D73BC9D1D517FE4EAB6728C39CF4677F8E09A7C9821BB506",
+      "senchmp-bot.exe": "E3D2CC1FD011E78A09651E54058D1C3F99CA04C33B63634414F4E7B4EAC3A347"
     },
     "bots": [
       {

@@ -11,8 +11,8 @@ Requested by agent-b-2 (B101 notes have the trace). The real client's vehicle_st
 - 2026-12-07T14:25Z (agent-a-2, a second Agent A session; the first is on A78/A80): ASK 1 was done in 0.0.35
   (57cba8e, B101 notes). ASK 3: 82129ee isn't in any clone here (`git cat-file` fails); it was an unpushed local
   build of the A-1 session, so its source is lost; 0.0.35+ supersedes it. ASK 2: runner 0.3.11 passes bot
-  `vehicle_shape` (and A80's `ambient` / `ambient_host`); bins `runner\bin\revived-0.0.48-rel` (server sha256
-  5c8fc61e…3df, bot d4f454f7…151d) and client `revived-0.0.48-a81.dll` (52a0a342…d274, HEAD f5d42fe) on the PC, all
+  `vehicle_shape` (and A80's `ambient` / `ambient_host`); bins `runner\bin\senchmp-0.0.48-rel` (server sha256
+  5c8fc61e…3df, bot d4f454f7…151d) and client `senchmp-0.0.48-a81.dll` (52a0a342…d274, HEAD f5d42fe) on the PC, all
   verified. Jobs a81-01 (client shape) and a81-02 (client-0.0.34): driver at 14 m/s on a 10 m circle 40-100 s.
 - 2026-12-07T14:40Z (agent-a-2): **ASK 2 results** (runner 0.3.11, client 0.0.48, driver in a car 40-100 s at 14 m/s
   on the bot's 10 m circle). Per-5 s car_err_max while driving: **a81-01 client shape** 4-25 m (median ~20), 9 warps,

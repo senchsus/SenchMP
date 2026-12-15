@@ -8,8 +8,8 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use revived_net::proto::{Event, Packet};
-use revived_net::{ClientConfig, ClientLink, LinkEvent, Socket};
+use senchmp_net::proto::{Event, Packet};
+use senchmp_net::{ClientConfig, ClientLink, LinkEvent, Socket};
 
 use super::session::{FromNet, ToNet};
 
@@ -172,7 +172,7 @@ mod tests {
     use super::*;
     use crate::core::mock::MockGame;
     use crate::core::session::{Phase, Session};
-    use revived_net::proto::PlayerState;
+    use senchmp_net::proto::PlayerState;
     use std::sync::mpsc::channel;
 
     /// The client (mock game + session + net thread) against Agent B's real server and a bot-like
@@ -182,7 +182,7 @@ mod tests {
     fn mock_game_sees_a_second_player_through_the_real_server() {
         let mut srv_sock = Socket::bind("127.0.0.1:0").unwrap();
         let addr = srv_sock.local_addr().unwrap();
-        let mut server = revived_server::Server::new(revived_server::Config::default(), [0, 0, 1]);
+        let mut server = senchmp_server::Server::new(senchmp_server::Config::default(), [0, 0, 1]);
         let stop = Arc::new(AtomicBool::new(false));
         let srv_stop = stop.clone();
         let srv = std::thread::spawn(move || {
@@ -197,7 +197,7 @@ mod tests {
                     }
                 }
                 if t >= next_tick {
-                    next_tick = t + revived_server::TICK_US;
+                    next_tick = t + senchmp_server::TICK_US;
                     for (q, to) in server.tick(t) {
                         let _ = srv_sock.send(&q, to);
                     }
@@ -255,7 +255,7 @@ mod tests {
         crate::core::parting::disarm();
         let mut srv_sock = Socket::bind("127.0.0.1:0").unwrap();
         let addr = srv_sock.local_addr().unwrap();
-        let mut server = revived_server::Server::new(revived_server::Config::default(), [0, 0, 1]);
+        let mut server = senchmp_server::Server::new(senchmp_server::Config::default(), [0, 0, 1]);
         let stop = Arc::new(AtomicBool::new(false));
         let srv_stop = stop.clone();
         let srv = std::thread::spawn(move || {
@@ -270,13 +270,13 @@ mod tests {
                     }
                 }
                 if t >= next_tick {
-                    next_tick = t + revived_server::TICK_US;
+                    next_tick = t + senchmp_server::TICK_US;
                     for (q, to) in server.tick(t) {
                         let _ = srv_sock.send(&q, to);
                     }
                 }
                 for l in server.log.drain(..) {
-                    if let revived_server::LogLine::Left { name, why, .. } = l {
+                    if let senchmp_server::LogLine::Left { name, why, .. } = l {
                         left.push(format!("{name} {why}"));
                     }
                 }

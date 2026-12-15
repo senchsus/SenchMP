@@ -5,7 +5,7 @@ running. How it works, what the first six runs showed, and what broke along the 
 
 ## The viewer step
 One game is the **viewer**. Bots (or, later, a replayed recording) are the other players. Two pieces:
-- `REVIVED_TEST_WATCH="name@from-to,name@from-to"` (client, `client/src/game/grey.rs`, off by default): keeps the
+- `SENCHMP_TEST_WATCH="name@from-to,name@from-to"` (client, `client/src/game/grey.rs`, off by default): keeps the
   local player 4.5 m from that player's body, facing it, for that span of probe time. The normal gameplay camera
   then has the body in frame, with its name tag.
 - Runner actions: a screenshot every 8 s, small mouse moves every 5 s (keeps the idle camera off).
@@ -46,7 +46,7 @@ before spawning. With A80 ambient sync on, the host's cars replace local ones an
 - **Fixture path `adopt-car.txt` is stale:** it assumes 45737bdd parked at (-967.3, -1835.9); this run's car there
   was 3fef4c16. Parked cars change between loads, so a world-car test must read the near list first, in the same run.
 - **Two Agent A sessions at once** (this chat and the scheduled run) both queued `a93-04` and both wrote
-  `revived-0.0.49-a93view4.dll`. The scheduled run's copy (940c1466…3b20) is what ran in a93-05 and a93-06.
+  `senchmp-0.0.49-a93view4.dll`. The scheduled run's copy (940c1466…3b20) is what ran in a93-05 and a93-06.
   Chat sessions now use the `c93-` prefix.
 
 ## Not done yet
@@ -69,7 +69,7 @@ taken of both (`…​.jpg` and `…-p2.jpg`). Actions take `"to": "second"`. Ne
 moves (weapon wheel), and `aim` (right button held, left clicks). The action clock starts `settle` s (45) after
 game 2 is in the world.
 
-**What the first two runs showed (c93-02, c93-03; DLL revived-0.0.49-c931, 285bee76…ae37):**
+**What the first two runs showed (c93-02, c93-03; DLL senchmp-0.0.49-c931, 285bee76…ae37):**
 | Point | Result |
 |---|---|
 | Two larp instances at once | Works: second game in the world 108-114 s after start; game 1 drops to 13-20 fps, game 2 5-17 fps |
@@ -123,7 +123,7 @@ world car with the slim-jim drag; A95 and paint once fixed.
 
 ## Live two-game sessions with the command driver (c93-07, c93-09; 2026-12-07 19:47-20:07Z)
 **Method (replaces fake keyboard and mouse):** both games load once and stay up to 25 minutes. Each reads a
-command file (`REVIVED_CMD_FILE`, `client/src/game/cmd.rs`): `leave_car`, `enter_car`, `drive`, `walk`, `weapon`,
+command file (`SENCHMP_CMD_FILE`, `client/src/game/cmd.rs`): `leave_car`, `enter_car`, `drive`, `walk`, `weapon`,
 `unarm`, `aim`/`aim2`, `clock`, `wait`, `report`. `report` writes one line per game with its own state (`me`) and,
 per other player, what the network says (`net_*`) and what the body in this game is doing (`body_*`), stamped with
 the wall clock so the two logs line up. The agent appends commands while the job runs; `live.txt` takes `shot NAME`
@@ -149,7 +149,7 @@ and `end` (runner 0.4.5). A whole batch takes seconds instead of a 7-minute relo
    `in_world` beside each report.
 2. **No gun on a body that is in a vehicle.** By design today (`p.vehicle.is_none()` guards `arm()` in
    dedicated.rs): `net_weapon` set, `body_shown=0` for the whole in-car phase, both directions.
-3. **No aim pose.** `net_aiming=true` but the body's gun task stays off (A91; `REVIVED_AIM_TASK` was not on here).
+3. **No aim pose.** `net_aiming=true` but the body's gun task stays off (A91; `SENCHMP_AIM_TASK` was not on here).
 4. **Body off by 3.6 m while the player aims standing still** (net -954.5,-1845.6; body -954.6,-1849.2 at 72301.18).
 5. **Body went back into the car after its player got out**: at 72244.79 body on foot; at 72248.03 `net_vehicle=none`
    but `body_vehicle=bc7992d1` and the body back at the car.
@@ -166,7 +166,7 @@ and `end` (runner 0.4.5). A whole batch takes seconds instead of a 7-minute relo
 Shots, damage, death and respawn between two games; world car with the slim-jim; a third vehicle type. The command
 driver needs `shoot` and `hurt` commands for those.
 
-### Third live session: c93-10 (DLL revived-0.0.49-c934, 20:13-20:17Z)
+### Third live session: c93-10 (DLL senchmp-0.0.49-c934, 20:13-20:17Z)
 | Thing | Sender (game 1) | Other game | Verdict |
 |---|---|---|---|
 | Pistol drawn while standing | held df1f5308 at 72887.35 | `net_weapon=0xdf1f5308`, `body_shown=0x7f0243fe` at 72892.59 | verified (within 5 s; no finer sample) |
@@ -185,12 +185,12 @@ it stays **unverified** until a run shows `in_world=false` under `strict on` and
 Command notes: `enter_car` (SET_PED_INTO_VEHICLE) seated the player from 8.7 m in c93-09 and not from 7.2 m here;
 `kill` works; `strict on|off` switches the old and new in_world rule at run time.
 
-### A99: on-foot body correction, checked in c93-11 (DLL revived-0.0.49-c935, 20:27-20:29Z)
+### A99: on-foot body correction, checked in c93-11 (DLL senchmp-0.0.49-c935, 20:27-20:29Z)
 The tester's clue: pausing and unpausing "resyncs", and a standing player is seen walking around. Cause in the code:
 an on-foot body was only ever given a nav task when more than 0.45 m from its goal. Nothing put a stuck body back,
 and a body close to its goal had no task, so the game's ped AI moved it. Pausing rebuilds the bodies, hence the resync.
 
-Fix (`dedicated.rs`, on by default, `REVIVED_FOOT_SYNC=0` turns it off): snap the body to its player when it stays
+Fix (`dedicated.rs`, on by default, `SENCHMP_FOOT_SYNC=0` turns it off): snap the body to its player when it stays
 too far for too long, hold a standing player's body with `TASK_STAND_STILL` and the player's heading, and force the
 aim heading only when the body is within 1 m.
 
@@ -228,7 +228,7 @@ guns fails); binoculars arrive as item 362c337e and are shown as whatever that i
 stars, then killed). `shots_sent=144` in game 1 and `shots_played=144` in game 2; `net_dead=true` arrived. Shot
 detection only started working with the item hash: it looks the ammo up by item, and the old HUD value found
 none, so **no shot was ever sent from a real game before this build**. One screenshot shows the body with the
-gun raised (aim task on, `REVIVED_AIM_TASK=1`) and one shows a tracer from the zero-damage bullet.
+gun raised (aim task on, `SENCHMP_AIM_TASK=1`) and one shows a tracer from the zero-damage bullet.
 
 **Parked cars (A101) — verified in the inner area, one crash on the way.**
 - Baseline, no sync (c93-12, both players within 6 m of each other): parked cars differ between the two games.
@@ -326,7 +326,7 @@ is moved there with ambient off, then parts are switched on (`ambient`, `amb par
   standing for 5 s instead of deleting it at once. c948: a player's car is never made within 3 m of the local
   player or 3.5 m of their car, and cars waiting for deletion are lifted 300 m up. Loads are fine again
   (c93-24, c93-25).
-- Ambient sync stays off by default (REVIVED_AMBIENT), so ordinary sessions are not exposed to this.
+- Ambient sync stays off by default (SENCHMP_AMBIENT), so ordinary sessions are not exposed to this.
 
 ## 2026-12-07 night 2: shots and aim follow the camera (A105; c93-26, c93-27, c93-28; DLLs c950-c952)
 
@@ -336,7 +336,7 @@ opt-in and aimed flat along the heading.
 
 **Now.** While aiming, `heading` carries the camera yaw and the unused `armor` byte the camera pitch (B117 asks
 for a proper field). A shot's direction is from the shooter's chest to the point 60 m along the camera's view.
-The body's aim task is on by default (`REVIVED_AIM_TASK=0` turns it off) and aims at that point.
+The body's aim task is on by default (`SENCHMP_AIM_TASK=0` turns it off) and aims at that point.
 
 **Measured between two real games.**
 - Aim: host camera yaw 55, pitch 3 -> other game yaw 55, pitch 4, body heading 55 (c93-26); yaw -66/-11 ->
@@ -364,7 +364,7 @@ and timed both players out. Server and bot rebuilt.)
 | Check | Result |
 |---|---|
 | Parked cars, at the start | within 30 m 10/10, 45 m 18/18, 60 m 24/25, 90 m 52/60 host cars present with the same model at the same spot |
-| Ped copies, quiet spot (REVIVED_AMBIENT_PEDS=1 both) | 16-17 copies, mean 0.07-0.14 m from the host's peds, worst 1.2 m |
+| Ped copies, quiet spot (SENCHMP_AMBIENT_PEDS=1 both) | 16-17 copies, mean 0.07-0.14 m from the host's peds, worst 1.2 m |
 | Ped copies, busy road | 5-16 copies, mean 0.4-1.9 m, worst 7.7 m |
 | Scripted shots | 3 + 3 sent, 6 played, same end point in both games; bodies did not really fire (`bodies_fired_real=0`) |
 | Walking error | 0.4-1.0 m at 1.4-1.5 m/s |
@@ -533,7 +533,7 @@ Clothing through these runs: copies wear 65-90 % of the original's items at any 
   `#3 hosts its own area`. The swap itself works as designed.
 - **Game 1 went down less than a second later**: first-chance 0xC0000005 at larp image+0x44F41A4, read of
   address 0xE5D; caller image+0x44C0729 (inside native IS_PED_IN_WRITHE, rva 0x44C06E0), called from
-  revived-0.0.64-c976.dll. The title's worker (fn 0x44F4190) does `call 0x4FA1860; mov al, [rax+0xE5D]`: the
+  senchmp-0.0.64-c976.dll. The title's worker (fn 0x44F4190) does `call 0x4FA1860; mov al, [rax+0xE5D]`: the
   component lookup's result is used unchecked. Some ped of game 1 that had just become a copy has no such
   component (a far, simplified ped). The same lookup is null-checked by IS_PED_SHOOTING (fn 0x2144960).
 - Fix (c977): the three writhe queries ask only peds that have the component (`ped_has_writhe`), and a ped
@@ -611,7 +611,7 @@ Clothing through these runs: copies wear 65-90 % of the original's items at any 
 - c979 wrote the reference and the float into the copy's own outfit, as the capture does. **Game 2 went down
   about ten seconds after it entered the world** (12 copies dressed): 0xC0000005 at image+0x50B42E7 (the A107 address, seen before without this change), read of
   address 0, in a title worker thread (stack 0xC207E6, 0xC205C5, 0xC204D2, 0x256FB83). That way of passing
-  the reference is off again (opt-in `REVIVED_OUTFIT_REFS=1`).
+  the reference is off again (opt-in `SENCHMP_OUTFIT_REFS=1`).
 - **Officers' shots are seen now.** Game 1 alone, wanted 4, fired at the police at t=80: between t=80 and
   t=90 the ammo of 5 officers dropped by 53 rounds in all (28, 16, 4, 3, 2), all counted (`by_ammo=53`).
   The player was down ten seconds later.
@@ -665,7 +665,7 @@ Release check, same script as c93-58; ran to the end (`live_end`).
   1006, 1091 and 1313 items, all shared); no copy with under 10 items.
 - Police: 99 officers' shots counted on the host, 94 played on game 2 (the rest fell after game 2's copies
   were gone), 61 fire tasks; the watcher stayed at wanted level 0.
-- Release ZIP: `Downloads\revived\release-0.0.64\ReVIved-0.0.64-Multiplayer-Windows.zip`, sha256
+- Release ZIP: `Downloads\senchmp\release-0.0.64\SenchMP-0.0.64-Multiplayer-Windows.zip`, sha256
   `62dd4f729141e37321af1df08c84691f6a415dc0b6fd13cd65a75700f5075f48` (verified on the PC); client DLL
   `5dd44a31…e39d`, server `6bd50f59…69f3`.
 
@@ -687,7 +687,7 @@ Game 2 (follower) gets wanted level 3 and becomes the host; game 1 stops hosting
 - **Top bar:** a fourth part shows the area: green disc and "Your area" on the player who hosts, blue ring
   and "<name>'s area" on a follower (screenshots of both games after the swap: game 2 "Your area", game 1
   "viewer's area"). The movie (tags.gfx) was rebuilt from Main.hx.
-- c93-62 ran to the end (`live_end`). Release ZIP `Downloads\revived\release-0.0.65\`, sha256
+- c93-62 ran to the end (`live_end`). Release ZIP `Downloads\senchmp\release-0.0.65\`, sha256
   `4f754aa351a5181c3b4472f896ed1eb61b9860aace25930f4ab3346506d7390a`; client DLL `c70c16bb…968d`, server
   `86bba648…edde`.
 - Not covered: cars in the same situation (2 claimed), the other direction measured separately (a host
@@ -713,7 +713,7 @@ The tester: a client shoots an NPC it sees; on the host that NPC stands a little
 - Not shown by these runs: a hit that does not change the copy's health (a copy without a health component
   that the title does not give one on that hit); which player the ped turns on with two shooters.
 - Versions: 0.0.66 and 0.0.67 were used by A121 (split screen) in a parallel session; this is 0.0.68.
-  ZIP `Downloads\revived\release-0.0.68\`, sha256 `da76d3ad564c7986eab80b88a53b321dc09a9804cfcbedaf14f7a020d4fe7a8b`
+  ZIP `Downloads\senchmp\release-0.0.68\`, sha256 `da76d3ad564c7986eab80b88a53b321dc09a9804cfcbedaf14f7a020d4fe7a8b`
   (with the launcher).
 
 ## c93-68..71-play: hand-played recording sessions (A123, 2026-12-08)
@@ -806,7 +806,7 @@ own description; the numbers are from the two command logs.
   and a real grab read the same on the receiving game as the two commands do. A joiner arriving later (the
   server keeps the states; not run). The till. Objects knocked over by cars (they move, so they do not match
   by place and their reports wait out their 30 minutes).
-- Release ZIP 0.0.69 on the PC: `Downloads\revived\release-0.0.69\`, sha256
+- Release ZIP 0.0.69 on the PC: `Downloads\senchmp\release-0.0.69\`, sha256
   `5bbb28a447987d4a6f08207e4f2f47d5a3cde9877c2286edf67a2c00a05b8d12` (client DLL = c997,
   `b11611030a700fea1096565e5959c96a79535d9c38c36ad1eb88c8305411f6ba`; with launcher 2.1.1).
 
@@ -851,7 +851,7 @@ All two-game runs nobody played; client builds c998..c1007 (0.0.69 line), server
   car park: c93-77, c93-88). Why game 2 has no body of a player standing 2 m away in the store is not looked
   into (its window still shows the car park after `goto`; in the tester's own takes the watcher saw him in
   the store).
-- Release ZIP 0.0.70 on the PC: `Downloads\revived\release-0.0.70\`, sha256
+- Release ZIP 0.0.70 on the PC: `Downloads\senchmp\release-0.0.70\`, sha256
   `7c9988939e2b388638f394a73967311f6e29adc7f9ca54b56b0fb0f3db3b9b93` (client DLL
   `5f62396ed688a9a114e0f2cc4e54ce53710e37844dc32caddcaffade456ceefa`, server `ec1e76b1…a6d7`, launcher
   2.1.1). Server floor stays 0.0.69 (no protocol change).
@@ -866,7 +866,7 @@ All two-game runs nobody played; client builds c998..c1007 (0.0.69 line), server
   memory read, both cases broken and looted on game 2, 1 of 1 killed NPC dead there; ended by its script
   (`live_end`, 239 s), no exception in either game's log. Not yet shown: a long walk or drive without the
   trap (c93-102-play is the first).
-- Release ZIP 0.0.71 on the PC: `Downloads\revived\release-0.0.71\`, sha256
+- Release ZIP 0.0.71 on the PC: `Downloads\senchmp\release-0.0.71\`, sha256
   `551045efea336265fc07301002bb0099b76114ec4dcccd010d832138dbcbdf03` (client DLL `9f528d79…fb01`, server
   `73a47181…fbf6`). 0.0.69 and 0.0.70 must not be published or used.
 - c93-102-play (0.0.71, c1010; 457 s, about 390 s in the world, both games played by the tester; ended when a
@@ -874,7 +874,7 @@ All two-game runs nobody played; client builds c998..c1007 (0.0.69 line), server
   - Stash bag: host got it at 22:12:07 (`refs=[38c6b1c7.673ddfc2.ff0f0401]`, cloth bodies 1 -> 2); 9.7 s later
     game 2's body of him went `48 -> 0 items`, and the screenshots of markers 1 to 4 show the other player on
     each screen as the bag's straps in the air with no body (`body_extra`: the asset applied to a dressed body
-    replaces everything it wears). Off by default from 0.0.72 (`REVIVED_BODY_REFS=1` turns it on).
+    replaces everything it wears). Off by default from 0.0.72 (`SENCHMP_BODY_REFS=1` turns it on).
   - Objects, both ways: looted 940112bd at (-921,-1042,8) host -> client, and 940112bd at (-920,-1039,8)
     client -> host 2.5 s later (the tester: a case he emptied as host could not be emptied as client).
     Broken: 4d1c6342 host -> client after 1.2 s; 2ef90805 after 10.8 s; 0bf59581 (the display case's glass:
@@ -885,7 +885,7 @@ All two-game runs nobody played; client builds c998..c1007 (0.0.69 line), server
     NPCs' cower animations are not shown on the other screen.
   - Task types seen on the players (rec: tasks): 12+152 with aiming; 118 short bursts; 89+8b+120 for about
     1.2 s at each melee smash of a case; d+14a+15d (+12a once) at each grab; 154 for 2 to 3 s (not identified).
-- Release ZIP 0.0.72 on the PC: `Downloads\revived\release-0.0.72\`, sha256
+- Release ZIP 0.0.72 on the PC: `Downloads\senchmp\release-0.0.72\`, sha256
   `cc9ac0fe662d7537572a8146e272fbb67d0ea6b86c1f0c7ec91a00ff48d17dd2` (client DLL `7c4bb91f…fa51`).
   0.0.69, 0.0.70 and 0.0.71 must not be published or used.
 
@@ -930,10 +930,10 @@ All two-game runs nobody played; client builds c998..c1007 (0.0.69 line), server
   b24ea25d) missed twice and cowered (130). Object reports 2 of 2 applied in 0.6 s. Fragment damage 0..96
   leaves ed86c391 at 98 on the host as well: the player's smash (88) is not reproduced by that command.
   Bag: reference on the body with its 45 items kept (the camera missed the body in that shot).
-- Release ZIP 0.0.73 on the PC: `Downloads\revived\release-0.0.73\`, sha256
+- Release ZIP 0.0.73 on the PC: `Downloads\senchmp\release-0.0.73\`, sha256
   `6e5d9499428ed77701bdbcdcfad3cbfcc017029575a2d9fc5406661b3ec84401` (client DLL `703bd687…97db`, the bytes
   c93-107 ran; server `c3e1d86b…be5d`; bot `d356157a…a66f`; server and bot also in
-  `runner\bin\revived-0.0.73-c1015\`). Launcher and Host-Server.cmd / Join-Larp.cmd are both in it.
+  `runner\bin\senchmp-0.0.73-c1015\`). Launcher and Host-Server.cmd / Join-Larp.cmd are both in it.
 - Open after 0.0.73: a joiner's own store NPCs beside the copies; staff confronting a player (task types
   18, 338, 343, 398, 402 seen on such peds, not identified); the counter case's glass top and the visible
   jewels of emptied wall displays; other players' guns firing (`_SHOOT_TRIGGER_AT_COORDS` not yet run on a
@@ -941,9 +941,9 @@ All two-game runs nobody played; client builds c998..c1007 (0.0.69 line), server
   after a death (A122).
 - 0.0.74 (2026-12-08 late night; the game code is 0.0.73's): the tester's multi-player test with 0.0.73 had
   two crashes with no logs handed in (the client log is replaced at every start) and "a car per player" when
-  several players rode in one car (A125, queued). Join-Larp remembers its answers (`%APPDATA%\ReVIved\join.json`,
-  no password) and keeps the last ten sessions' logs in `Larp\revived-logs\`; `Send-Logs.cmd` zips them to the
+  several players rode in one car (A125, queued). Join-Larp remembers its answers (`%APPDATA%\SenchMP\join.json`,
+  no password) and keeps the last ten sessions' logs in `Larp\senchmp-logs\`; `Send-Logs.cmd` zips them to the
   Desktop; `docs/CRASH-REPORT.md` and `tools/diagnose/log_digest.py` for the players' agents (A126). The
   PowerShell changes have not been run: no PowerShell in this session. ZIP 0.0.74:
-  `Downloads\revived\release-0.0.74\`, sha256 `37b0fc02e1efecac483d7137e82d6d29b67548845eb599fa21983a81dc30ba88`
+  `Downloads\senchmp\release-0.0.74\`, sha256 `37b0fc02e1efecac483d7137e82d6d29b67548845eb599fa21983a81dc30ba88`
   (client DLL `7fd14ecb…6956`, server `35275dc6…d549`).

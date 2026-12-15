@@ -60,7 +60,7 @@ What exists instead:
 | 11-12 | entity GUID, may be zero | if set, the walk target is relative to this entity |
 
 It differs from GTA V's 15-argument version (no `shoot`, `useNavMesh`, `instantBlendToAim`). With cells
-7-10 zero it walks and aims without firing. This fits ReVIved: bodies already move by a nav task, so an
+7-10 zero it walks and aims without firing. This fits SenchMP: bodies already move by a nav task, so an
 aiming player's body takes this task with the same goal and the player's aim point.
 
 **Runner result:** see "Runner results" below.
@@ -192,8 +192,8 @@ three as behaviour-verified. Weather: `GET_PREV_WEATHER_TYPE_HASH_NAME` `0x4358C
   crash was induced to watch it live.
 - larp v1.2.0: not checked. It needs a second larp folder on the PC, which is the tester's call.
 
-## Runner results (2026-12-07, larp v1.1.6 Series S, probe `client/src/game/grey.rs`, `REVIVED_GREY=...`)
-Test builds on the PC, each verified by SHA-256 against the local build: `revived-0.0.49-a92grey.dll`
+## Runner results (2026-12-07, larp v1.1.6 Series S, probe `client/src/game/grey.rs`, `SENCHMP_GREY=...`)
+Test builds on the PC, each verified by SHA-256 against the local build: `senchmp-0.0.49-a92grey.dll`
 (`474e471b…9c06`), `-a92grey2` (`8a8fff8c…5b4e`), `-a92grey3` (`04935de9…51f9`). Raw logs and screenshots
 stay on the PC.
 
@@ -218,7 +218,7 @@ line per 5 s, so probes must sample no faster than that.
   (the body holds the pistol), so they don't tell aiming from not aiming.
 - **Not seen with eyes yet:** the game sat in its idle cinematic camera on the local player, so no
   screenshot shows the body. The raised-gun pose still needs a look (two-PC session or A93's viewer job).
-- **In the client now, off by default:** `REVIVED_AIM_TASK=1` gives an aiming player's body this task
+- **In the client now, off by default:** `SENCHMP_AIM_TASK=1` gives an aiming player's body this task
   toward its normal goal, aimed 20 m along the player's heading (pitch isn't on the wire, so the aim is
   level). Things to watch when someone looks: the task is re-issued once a second (may restart the aim
   intro), and A78's heading-facing still runs beside it.
@@ -252,7 +252,7 @@ viewer jobs.
 ## What changed in the README's grey list
 | Area | Before | Now |
 |---|---|---|
-| Aim task | unknown native | **Found and working by task state** (`0xC7A4753FEECEA54C`, full cell layout); pose to be seen; opt-in `REVIVED_AIM_TASK=1` |
+| Aim task | unknown native | **Found and working by task state** (`0xC7A4753FEECEA54C`, full cell layout); pose to be seen; opt-in `SENCHMP_AIM_TASK=1` |
 | Density natives | wrong signature or ignored? | **Answered:** signature right, values wiped every frame before the game uses them; two of the ped ones have no reader; not worth pursuing for cars |
 | Bullet owner | cause unknown | Native accepts any ped owner; the drop is later. Lead: the bodies' relationship group (untested) |
 | Vehicle paint | unknown | Still open. Ruled out: `GET_VEHICLE_COLOURS` (misnamed), customization-by-small-key. Lead: vehicle presets, one u32 per car |

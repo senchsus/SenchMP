@@ -1,28 +1,28 @@
-//! revived-probe.dll (A65): a throwaway probe for larp's `mods\` loader. It answers the open items of
+//! senchmp-probe.dll (A65): a throwaway probe for larp's `mods\` loader. It answers the open items of
 //! docs/blueprint.md §3 on the tester's PC and writes words, addresses and numbers to a log of its own.
 //!
 //! It **never writes** to the title and **installs no hook**. Every read of title memory goes through
 //! `ReadProcessMemory` on our own process, so a page that isn't there is a failed call, not a crash
 //! (as xVIce's teleport.rs does).
 //!
-//! What it logs (to `<Larp>\logs\revived-probe-<unix time>.log`, or beside the DLL):
+//! What it logs (to `<Larp>\logs\senchmp-probe-<unix time>.log`, or beside the DLL):
 //! - its own load: time, process, larp.exe path and SHA-256;
 //! - every thread that starts after it (first 300): time, stack reserve, start address and module,
 //!   to find the title's main thread (larp starts it after all of its own hooks);
 //! - when the title image (`larp-image-<hash>.dll`) is mapped: base, size, stack reserve in its header;
-//! - the bytes at the hook sites ReVIved may use, at map time, when the title's main thread starts and
+//! - the bytes at the hook sites SenchMP may use, at map time, when the title's main thread starts and
 //!   60 s later: still original, or patched (by larp's own hooks);
 //! - the RVA of the player-ped global found by the position function's pattern (game-facts.md),
 //!   compared with larp's `LOCAL_PLAYER`;
 //! - once a second (a line when something changes, at least every 5 s): the player ped, its world
 //!   position, the pause and UI flags, engine time, and the dominant camera director's render state.
 //!
-//! `REVIVED_PROBE_SECONDS` (default 900) is how long it keeps reading after the image is mapped.
+//! `SENCHMP_PROBE_SECONDS` (default 900) is how long it keeps reading after the image is mapped.
 //!
-//! 0.0.2 (A66, for the ReVIved runner, tools/runner):
-//! - `REVIVED_STATUS_FILE`: rewritten every second with `key=value` lines (`phase=loading|in_world`,
+//! 0.0.2 (A66, for the SenchMP runner, tools/runner):
+//! - `SENCHMP_STATUS_FILE`: rewritten every second with `key=value` lines (`phase=loading|in_world`,
 //!   engine time, ped, position, flags), so the runner knows when the world is reached.
-//! - `REVIVED_SNAP_DIR`: while in the world, every 250 ms a record of the player ped's first 0x800 bytes and
+//! - `SENCHMP_SNAP_DIR`: while in the world, every 250 ms a record of the player ped's first 0x800 bytes and
 //!   the dominant and gameplay camera directors' first 0x600 bytes goes to `snapshots.bin` there (raw
 //!   memory: it stays on the PC; only the offsets found from it go in git). Format: see `SNAP_*`.
 //! - title-main: start address inside larp.exe and a 1 MiB reserve (probe run 1: reserve alone matched driver
@@ -59,7 +59,7 @@ use windows_sys::Win32::System::Threading::{
     CreateThread, GetCurrentProcess, GetCurrentProcessId, GetCurrentThread, GetCurrentThreadId,
 };
 
-const VERSION: &str = "revived-probe 0.0.4 (A65/A66/A68, read-only, no hooks)";
+const VERSION: &str = "senchmp-probe 0.0.4 (A65/A66/A68, read-only, no hooks)";
 
 /// RVAs at the preferred base 0x140000000 (docs/game-facts.md; larp's mousehook.rs, vehicle.rs, mapmouse.rs).
 const LOCAL_PLAYER: usize = 0x0ab5_6e38;
@@ -87,7 +87,7 @@ enum Expect {
     Call(usize),
 }
 
-/// Sites ReVIved might hook, with what larp does to them (docs/findings/a65-larp-deep-dive.md).
+/// Sites SenchMP might hook, with what larp does to them (docs/findings/a65-larp-deep-dive.md).
 const SITES: &[(&str, usize, Expect)] = &[
     ("look_pull entry (larp hooks it only with LARP_MOUSE_CAMERA=direct)", 0x00e4_e3d0, Expect::Entry(&[0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53])),
     ("pause-map update entry (larp map mouse, on with M&K)", 0x0232_2ea0, Expect::Entry(&[0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54])),
@@ -417,10 +417,10 @@ fn flush(file: &mut Option<std::fs::File>) {
 fn open_log() -> Option<std::fs::File> {
     let dll = module_path(OUR_MODULE.load(Ordering::Relaxed) as HMODULE);
     let dll_dir = std::path::Path::new(&dll).parent()?.to_path_buf();
-    // <Larp>\mods\revived-probe.dll -> <Larp>\logs, if it exists.
+    // <Larp>\mods\senchmp-probe.dll -> <Larp>\logs, if it exists.
     let logs = dll_dir.parent().map(|p| p.join("logs")).filter(|p| p.is_dir()).unwrap_or(dll_dir);
     let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    std::fs::File::create(logs.join(format!("revived-probe-{unix}.log"))).ok()
+    std::fs::File::create(logs.join(format!("senchmp-probe-{unix}.log"))).ok()
 }
 
 fn sha256_file(path: &str) -> String {
@@ -450,7 +450,7 @@ unsafe extern "system" fn probe_thread(_: *mut c_void) -> u32 {
     ));
     flush(&mut file);
 
-    let seconds: u64 = std::env::var("REVIVED_PROBE_SECONDS").ok().and_then(|v| v.parse().ok()).unwrap_or(900);
+    let seconds: u64 = std::env::var("SENCHMP_PROBE_SECONDS").ok().and_then(|v| v.parse().ok()).unwrap_or(900);
 
     // 1. Wait for the title image (polled every millisecond; up to 10 minutes).
     let wait_start = Instant::now();
@@ -494,8 +494,8 @@ unsafe extern "system" fn probe_thread(_: *mut c_void) -> u32 {
     flush(&mut file);
 
     // 3. Reads once a second (and snapshots every 250 ms in the world).
-    let status_path = std::env::var("REVIVED_STATUS_FILE").ok();
-    let mut snaps = std::env::var("REVIVED_SNAP_DIR").ok().and_then(|d| {
+    let status_path = std::env::var("SENCHMP_STATUS_FILE").ok();
+    let mut snaps = std::env::var("SENCHMP_SNAP_DIR").ok().and_then(|d| {
         let _ = std::fs::create_dir_all(&d);
         std::fs::File::create(std::path::Path::new(&d).join("snapshots.bin")).ok()
     });
@@ -600,7 +600,7 @@ unsafe extern "system" fn probe_thread(_: *mut c_void) -> u32 {
             std::thread::sleep(Duration::from_secs(1));
         }
     }
-    log(format!("done after {seconds} s (REVIVED_PROBE_SECONDS); threads seen {}", THREADS_SEEN.load(Ordering::Relaxed)));
+    log(format!("done after {seconds} s (SENCHMP_PROBE_SECONDS); threads seen {}", THREADS_SEEN.load(Ordering::Relaxed)));
     flush(&mut file);
     0
 }

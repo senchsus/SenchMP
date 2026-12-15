@@ -9,7 +9,7 @@
 //! - over several steps of its walk, keep the f32/f64 triples that moved exactly as the ped did.
 //!
 //! Paths like `comp12+0x30` or `[ped+0x28]+0x40` that turn up for every traced ped are the
-//! candidates for the puppet's real position. `REVIVED_TRACE_PEDS=1` runs it on its own thread;
+//! candidates for the puppet's real position. `SENCHMP_TRACE_PEDS=1` runs it on its own thread;
 //! it only reads, through ReadProcessMemory.
 
 use std::collections::{BTreeMap, HashSet};

@@ -1,4 +1,4 @@
-//! revived.dll, the ReVIved client mod, loaded by larp's `mods\` loader.
+//! senchmp.dll, the SenchMP client mod, loaded by larp's `mods\` loader.
 //!
 //! - `core/`    DLL entry under larp, hooks, game-thread tick, mailboxes, config, log  (Agent B, B92)
 //! - `game/`    the real `GameApi`: addresses, readers, puppets, vehicles             (Agent A; trait owned by B)

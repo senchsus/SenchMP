@@ -6,7 +6,7 @@
 //! drawable's shader parameters. This probe logs both for the nearest car, and (mode 2) tries a write, so a
 //! runner job can tell which items are paint and whether the tint is the body colour.
 //!
-//! `REVIVED_PAINT_PROBE`: unset/0 = off (default, nothing runs); 1 = read only; 2 = read, then once per car:
+//! `SENCHMP_PAINT_PROBE`: unset/0 = off (default, nothing runs); 1 = read only; 2 = read, then once per car:
 //! set the tint to (255, 32, 32) and install the first allowed item that isn't installed, through VIper's
 //! `ADD_VEHICLE_CUSTOM_ITEM` hash (`0xBAF45734DD937C4E`), then read back 3 s later. VIper and the SDK disagree
 //! on that hash: the SDK calls `0xBAF4…` REMOVE_VEHICLE_RECIPE and `0xF8D9…` ADD_VEHICLE_RECIPE, VIper the
@@ -33,10 +33,10 @@ pub struct PaintProbe {
     /// Mode 2: the verdict for the current car, once read back.
     verdict: String,
     note: String,
-    /// REVIVED_PAINT_ADD=sdk: install with 0xF8D9720AB9633C40 (the SDK's ADD_VEHICLE_RECIPE; a86-01 showed
+    /// SENCHMP_PAINT_ADD=sdk: install with 0xF8D9720AB9633C40 (the SDK's ADD_VEHICLE_RECIPE; a86-01 showed
     /// VIper's ADD hash 0xBAF4… removes an allowed item instead). Default: VIper's.
     add_sdk: bool,
-    /// REVIVED_PAINT_TARGET=parked: skip the local player's own car.
+    /// SENCHMP_PAINT_TARGET=parked: skip the local player's own car.
     parked_only: bool,
     /// Mode 3: cars whose shader parameters were dumped already.
     dumped: Vec<usize>,
@@ -48,9 +48,9 @@ pub struct PaintProbe {
 
 impl PaintProbe {
     pub fn from_env() -> Self {
-        let mode = std::env::var("REVIVED_PAINT_PROBE").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+        let mode = std::env::var("SENCHMP_PAINT_PROBE").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
         let var = |k: &str| std::env::var(k).unwrap_or_default();
-        PaintProbe { mode, add_sdk: var("REVIVED_PAINT_ADD") == "sdk", parked_only: var("REVIVED_PAINT_TARGET") == "parked", ..Default::default() }
+        PaintProbe { mode, add_sdk: var("SENCHMP_PAINT_ADD") == "sdk", parked_only: var("SENCHMP_PAINT_TARGET") == "parked", ..Default::default() }
     }
 
     pub fn on(&self) -> bool {
@@ -122,7 +122,7 @@ impl PaintProbe {
             let since = self.car.map_or(Duration::ZERO, |(_, t)| t.elapsed());
             match self.wrote {
                 None if since >= Duration::from_secs(4) => {
-                    let want_slot: u32 = std::env::var("REVIVED_PAINT_SLOT").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
+                    let want_slot: u32 = std::env::var("SENCHMP_PAINT_SLOT").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
                     let pick = allowed
                         .iter()
                         .filter(|(h, s)| *s == want_slot && !installed.contains(h))
@@ -228,7 +228,7 @@ impl PaintProbe {
     }
 
     /// Mode 4 (a86-04): 8 s after the local player is in a car, write the two RGB triples at
-    /// +0x1e4 and +0x1f0 of its shader parameters (REVIVED_PAINT_WRITE "r,g,b,r,g,b", 0..1; default red
+    /// +0x1e4 and +0x1f0 of its shader parameters (SENCHMP_PAINT_WRITE "r,g,b,r,g,b", 0..1; default red
     /// then blue), keep writing every 2 s, and log what was there and what reads back before each write.
     fn write_own(&mut self, local: usize) {
         // SAFETY: a live ped.
@@ -255,7 +255,7 @@ impl PaintProbe {
             self.note = format!("car in {:.0}s: +0x1e4..0x1f8 = {:.3?}", since.as_secs_f32(), now);
             return;
         }
-        let want: Vec<f32> = std::env::var("REVIVED_PAINT_WRITE")
+        let want: Vec<f32> = std::env::var("SENCHMP_PAINT_WRITE")
             .ok()
             .map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect())
             .filter(|v: &Vec<f32>| v.len() == 6)

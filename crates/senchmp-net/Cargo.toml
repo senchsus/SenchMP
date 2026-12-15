@@ -1,5 +1,5 @@
 [package]
-name = "revived-net"
+name = "senchmp-net"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -7,4 +7,4 @@ publish.workspace = true
 description = "UDP transport, reliable events, clock sync, interpolation"
 
 [dependencies]
-revived-proto = { path = "../revived-proto" }
+senchmp-proto = { path = "../senchmp-proto" }

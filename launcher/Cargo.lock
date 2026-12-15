@@ -1849,14 +1849,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
-name = "revived-launcher"
+name = "senchmp-launcher"
 version = "3.0.1"
 dependencies = [
  "chrono",
  "eframe",
  "if-addrs",
  "image",
- "revived-proto",
+ "senchmp-proto",
  "rfd",
  "serde",
  "serde_json",
@@ -1869,7 +1869,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "revived-proto"
+name = "senchmp-proto"
 version = "0.2.0"
 dependencies = [
  "sha2",

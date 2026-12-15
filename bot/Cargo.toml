@@ -1,5 +1,5 @@
 [package]
-name = "revived-bot"
+name = "senchmp-bot"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -7,4 +7,4 @@ publish.workspace = true
 description = "Fake player that replays a recorded path, for one-PC tests"
 
 [dependencies]
-revived-net = { path = "../crates/revived-net" }
+senchmp-net = { path = "../crates/senchmp-net" }

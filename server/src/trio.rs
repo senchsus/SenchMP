@@ -90,7 +90,7 @@ impl World {
         }
         if !job.leaving {return None;}
         let safe=states.len()==required && states.iter().all(|(id,t,p)| {
-            now.saturating_sub(*t)<1_000_000 && p.health>0 && p.flags & revived_net::proto::flags::DEAD == 0 && distance(p.pos,job.start)>=150.
+            now.saturating_sub(*t)<1_000_000 && p.health>0 && p.flags & senchmp_net::proto::flags::DEAD == 0 && distance(p.pos,job.start)>=150.
                 && !self.wanted.get(id).is_some_and(|(level,_)|*level>0)
         });
         if !safe {self.clear_since=None;return None;}
@@ -185,7 +185,7 @@ pub(super) fn align(states:&mut [(u8,u64,PlayerState)],now:u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use revived_net::proto::VehicleState;
+    use senchmp_net::proto::VehicleState;
     fn rider(id:u8,seat:u8,x:f64)->(u8,u64,PlayerState){
         let mut p=PlayerState::default();
         p.pos=[x,0.,0.];
@@ -265,7 +265,7 @@ impl World {
     fn rally(&mut self, states: &[(u8,u64,PlayerState)], now: u64) -> Option<String> {
         let pending = self.gathering.take();
         if states.len() != self.size() || states.iter().any(|(_,t,p)| {
-            now.saturating_sub(*t) >= 1_000_000 || p.health == 0 || p.flags & revived_net::proto::flags::DEAD != 0
+            now.saturating_sub(*t) >= 1_000_000 || p.health == 0 || p.flags & senchmp_net::proto::flags::DEAD != 0
         }) {
             return None;
         }
@@ -327,7 +327,7 @@ fn rally_requires_three_fresh_players_and_resets_on_scene() {
 
 // These are voluntary crew milestones, never native game completion events.
 fn profile(name: &str) -> [u8;32] {
-    revived_net::proto::sha256(name.to_ascii_lowercase().as_bytes())
+    senchmp_net::proto::sha256(name.to_ascii_lowercase().as_bytes())
 }
 
 impl World {

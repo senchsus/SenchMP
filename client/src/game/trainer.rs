@@ -649,7 +649,7 @@ impl World {
 
     /// PvP page text from the server's states, and the newest chat lines.
     fn pvp_view(&mut self, peers: &[Peer]) {
-        use revived_proto::pvp_flags as f;
+        use senchmp_proto::pvp_flags as f;
         const RULES: [&str; 4] = ["off", "opt-in", "on", "teams"];
         let states = crate::game::PVP_IN.lock().map(|m| m.clone()).unwrap_or_default();
         let me = crate::game::LOCAL_ID.load(Relaxed);
@@ -697,7 +697,7 @@ impl World {
     /// Whether our shots may hurt player `id` now, as the server's PvP states say (no states: an older server,
     /// which checks nothing: yes).
     pub(super) fn pvp_allows(id: u8) -> bool {
-        use revived_proto::pvp_flags as f;
+        use senchmp_proto::pvp_flags as f;
         let Ok(states) = crate::game::PVP_IN.lock() else { return true };
         if states.is_empty() {
             return true;

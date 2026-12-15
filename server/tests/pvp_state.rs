@@ -3,9 +3,9 @@
 
 use std::net::SocketAddr;
 
-use revived_net::proto::{pvp_flags as f, Event, Packet, PlayerState};
-use revived_net::{ClientConfig, ClientLink, LinkEvent};
-use revived_server::{Config, Server, TICK_US};
+use senchmp_net::proto::{pvp_flags as f, Event, Packet, PlayerState};
+use senchmp_net::{ClientConfig, ClientLink, LinkEvent};
+use senchmp_server::{Config, Server, TICK_US};
 
 const V: [u16; 3] = [0, 0, 79];
 
@@ -198,6 +198,6 @@ fn status_answer_lists_the_server() {
     let now = w.now;
     let info = w.server.info(now);
     assert_eq!((info.name.as_str(), info.players, info.max_players, info.password, info.pvp), ("Test nights", 0, 16, true, 2));
-    let (nonce, back) = revived_net::proto::info::ServerInfo::parse(&info.answer(42)).unwrap();
+    let (nonce, back) = senchmp_net::proto::info::ServerInfo::parse(&info.answer(42)).unwrap();
     assert_eq!((nonce, back), (42, info));
 }

@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
-# What you typed last time is offered again (Enter takes it): %APPDATA%\ReVIved\join.json.
+# What you typed last time is offered again (Enter takes it): %APPDATA%\SenchMP\join.json.
 # The password is never saved.
-$settingsFile = Join-Path $env:APPDATA 'ReVIved\join.json'
+$settingsFile = Join-Path $env:APPDATA 'SenchMP\join.json'
 $saved = @{}
 if (Test-Path -LiteralPath $settingsFile) {
     try { (Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $saved[$_.Name] = [string]$_.Value } } catch { $saved = @{} }
@@ -19,7 +19,7 @@ function Save-Answers {
 $larp = Ask 'Path to your Larp folder' 'larp'
 $launch = Join-Path $larp 'series-s.cmd'
 $mods = Join-Path $larp 'mods'
-$source = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'mods') -Filter 'revived-*.dll' | Select-Object -First 1 -ExpandProperty FullName
+$source = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'mods') -Filter 'senchmp-*.dll' | Select-Object -First 1 -ExpandProperty FullName
 if (!$source) { throw 'Extract the whole tester ZIP before starting.' }
 $presets = Join-Path $PSScriptRoot 'presets\locations.tsv'
 $destination = Join-Path $mods (Split-Path -Leaf $source)
@@ -30,10 +30,10 @@ $saved['larp'] = $larp; Save-Answers
 if (Get-Process larp -ErrorAction SilentlyContinue) { throw 'Close larp before starting the tester client.' }
 if (!(Test-Path -LiteralPath $source)) { throw 'Extract the whole tester ZIP before starting.' }
 if (!(Test-Path -LiteralPath $mods)) { New-Item -ItemType Directory -Path $mods | Out-Null }
-# Other ReVIved client DLLs are moved (never deleted) to Larp\mods-off so only this build loads.
+# Other SenchMP client DLLs are moved (never deleted) to Larp\mods-off so only this build loads.
 $off = Join-Path $larp 'mods-off'
 foreach ($old in @(Get-ChildItem -LiteralPath $mods -File -Filter '*.dll' | Where-Object {
-    $_.Name -match '^revived(?:\.|-)' -and $_.Name -notlike 'revived-probe-*' -and $_.FullName -ne $destination
+    $_.Name -match '^senchmp(?:\.|-)' -and $_.Name -notlike 'senchmp-probe-*' -and $_.FullName -ne $destination
 })) {
     if (!(Test-Path -LiteralPath $off)) { New-Item -ItemType Directory -Path $off | Out-Null }
     Move-Item -LiteralPath $old.FullName -Destination (Join-Path $off $old.Name) -Force
@@ -46,7 +46,7 @@ if ((Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $des
 # Optional: start from a free-roam save (the story prologue locks the player into scripted scenes).
 # larp's launch.ps1 always uses Larp\data, so the chosen save is copied into Larp\data\7952987A\saves;
 # the current one is copied to Larp\save-backups\<time> first (nothing is deleted).
-$suggest = Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE 'Downloads\revived\saves') -Directory -ErrorAction SilentlyContinue |
+$suggest = Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE 'Downloads\senchmp\saves') -Directory -ErrorAction SilentlyContinue |
     Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '0009000000000001') } | Select-Object -First 1 -ExpandProperty FullName
 $prompt = 'Free-roam save to use: folder or .zip holding 0009000000000001 (Enter = keep your current save)'
 if ($suggest) { $prompt = "Free-roam save to use (Enter = $suggest, '-' = keep your current save)" }
@@ -60,7 +60,7 @@ if ($saveIn -and $saveIn -ne '-') {
     $tmp = $null
     if ($saveIn -match '\.zip$') {
         if (!(Test-Path -LiteralPath $saveIn -PathType Leaf)) { throw "No such file: $saveIn" }
-        $tmp = Join-Path $env:TEMP ("revived-save-" + [Guid]::NewGuid().ToString('N'))
+        $tmp = Join-Path $env:TEMP ("senchmp-save-" + [Guid]::NewGuid().ToString('N'))
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::ExtractToDirectory($saveIn, $tmp)
         $saveIn = $tmp
@@ -91,24 +91,24 @@ if (![Net.IPAddress]::TryParse($hostAddress, [ref]$parsed) -or $parsed.AddressFa
 $player = Ask 'Your player name' 'name'
 if (!$player -or [Text.Encoding]::UTF8.GetByteCount($player) -gt 24 -or $player -match '[\p{Cc}]') { throw 'Player name must be 1 to 24 UTF-8 bytes.' }
 $saved['host'] = $hostAddress; $saved['name'] = $player; Save-Answers
-$secret = Read-Host 'ReVIved server password (Enter when none)' -AsSecureString
-$env:REVIVED_PASSWORD = [Net.NetworkCredential]::new('', $secret).Password
-$env:REVIVED_SERVER = "${hostAddress}:7777"
-$env:REVIVED_NAME = $player
-$env:REVIVED_ENABLED = '1'
-$env:REVIVED_PUPPETS = '1'
-$env:REVIVED_DEDICATED = '1'
-$env:REVIVED_OVERLAY = '0'
-$env:REVIVED_GAME_THREAD = '0'
+$secret = Read-Host 'SenchMP server password (Enter when none)' -AsSecureString
+$env:SENCHMP_PASSWORD = [Net.NetworkCredential]::new('', $secret).Password
+$env:SENCHMP_SERVER = "${hostAddress}:7777"
+$env:SENCHMP_NAME = $player
+$env:SENCHMP_ENABLED = '1'
+$env:SENCHMP_PUPPETS = '1'
+$env:SENCHMP_DEDICATED = '1'
+$env:SENCHMP_OVERLAY = '0'
+$env:SENCHMP_GAME_THREAD = '0'
 # World sync: on here always; it only does anything when the host's server has it switched on.
-$env:REVIVED_AMBIENT = '1'
-$env:REVIVED_AMBIENT_PEDS = '1'
-if (Test-Path -LiteralPath $presets) { $env:REVIVED_PRESETS = $presets }
-$env:REVIVED_LOG = Join-Path $mods 'revived-lan-client.log'
+$env:SENCHMP_AMBIENT = '1'
+$env:SENCHMP_AMBIENT_PEDS = '1'
+if (Test-Path -LiteralPath $presets) { $env:SENCHMP_PRESETS = $presets }
+$env:SENCHMP_LOG = Join-Path $mods 'senchmp-lan-client.log'
 # The game replaces its logs at every start. The last session's are kept first (a crash is in them):
-# Larp\revived-logs\<when that session ended>, the ten newest. Send-Logs.cmd zips them for the host.
-$keep = Join-Path $larp 'revived-logs'
-$last = @($env:REVIVED_LOG, (Join-Path $larp 'logs\play.log'), (Join-Path $larp 'logs\play.log.err'), (Join-Path $mods 'revived-lan-status.json')) |
+# Larp\senchmp-logs\<when that session ended>, the ten newest. Send-Logs.cmd zips them for the host.
+$keep = Join-Path $larp 'senchmp-logs'
+$last = @($env:SENCHMP_LOG, (Join-Path $larp 'logs\play.log'), (Join-Path $larp 'logs\play.log.err'), (Join-Path $mods 'senchmp-lan-status.json')) |
     Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
 if ($last) {
     $when = ($last | ForEach-Object { (Get-Item -LiteralPath $_).LastWriteTime } | Sort-Object | Select-Object -Last 1)
@@ -119,6 +119,6 @@ if ($last) {
     }
     Get-ChildItem -LiteralPath $keep -Directory | Sort-Object Name -Descending | Select-Object -Skip 10 | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force }
 }
-$env:REVIVED_CLIENT_STATUS = Join-Path $mods 'revived-lan-status.json'
-Write-Host "Starting larp (Series S) as $player -> ${hostAddress}:7777. Client log: $env:REVIVED_LOG"
-try { & $launch } finally { Remove-Item Env:REVIVED_PASSWORD -ErrorAction SilentlyContinue }
+$env:SENCHMP_CLIENT_STATUS = Join-Path $mods 'senchmp-lan-status.json'
+Write-Host "Starting larp (Series S) as $player -> ${hostAddress}:7777. Client log: $env:SENCHMP_LOG"
+try { & $launch } finally { Remove-Item Env:SENCHMP_PASSWORD -ErrorAction SilentlyContinue }

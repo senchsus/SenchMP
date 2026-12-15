@@ -1,6 +1,6 @@
 //! B129 (ROADMAP P3.2): the server's PvP rule and each player's passive mode, checked in the hit path.
 //!
-//! - The rule (`pvp = "..."` in revived-server.toml, `--pvp RULE`):
+//! - The rule (`pvp = "..."` in senchmp-server.toml, `--pvp RULE`):
 //!   - `off`: no player hurts another, ever.
 //!   - `opt-in`: players join passive and turn PvP on with `/pvp`.
 //!   - `on` (default, what every server did before B129): players join PvP-active and may go passive.
@@ -162,9 +162,9 @@ impl Pvp {
         self.rule != Rule::Off && !self.state(name, now_us).passive
     }
 
-    /// A137: `name`'s state for [`revived_proto::Event::PvpState`]: (flags, team).
+    /// A137: `name`'s state for [`senchmp_proto::Event::PvpState`]: (flags, team).
     pub fn flags(&mut self, name: &str, now_us: u64) -> (u8, u8) {
-        use revived_net::proto::pvp_flags as f;
+        use senchmp_net::proto::pvp_flags as f;
         let rule = match self.rule {
             Rule::Off => 0,
             Rule::OptIn => 1,

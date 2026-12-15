@@ -1,4 +1,4 @@
-# ReVIved agents: who they are and how they talk
+# SenchMP agents: who they are and how they talk
 
 Every agent reads this at the start of every session, after `CLAUDE.md` (Claude) or the root `AGENTS.md` (Codex).
 
@@ -12,10 +12,10 @@ usage. A helper never changes the project's direction on its own.
 
 | Agent | What it is | Role | Can reach the tester's PC | Git identity / board name |
 |---|---|---|---|---|
-| **Agent A (A-1)** | Claude, ChoccyMilk's **Max** account: the scheduled task "ReVIved Agent A" and ChoccyMilk's chats | **Lead** | Yes (device bridge, runner) | `Agent A` / `agent-a@revived.invalid` → `agent-a` |
-| **Agent A-2** | **Codex** on ChoccyMilk's **ChatGPT Pro**. Reads the root [`AGENTS.md`](../AGENTS.md) | Helper: reviewer, scoped tasks | Only when it runs locally on the PC (Codex app/CLI); never from a Codex cloud task | `Agent A-2` / `agent-a-2@revived.invalid` → `agent-a-2` |
+| **Agent A (A-1)** | Claude, ChoccyMilk's **Max** account: the scheduled task "SenchMP Agent A" and ChoccyMilk's chats | **Lead** | Yes (device bridge, runner) | `Agent A` / `agent-a@senchmp.invalid` → `agent-a` |
+| **Agent A-2** | **Codex** on ChoccyMilk's **ChatGPT Pro**. Reads the root [`AGENTS.md`](../AGENTS.md) | Helper: reviewer, scoped tasks | Only when it runs locally on the PC (Codex app/CLI); never from a Codex cloud task | `Agent A-2` / `agent-a-2@senchmp.invalid` → `agent-a-2` |
 | **Agent A-3** | Extra Claude sessions on ChoccyMilk's account | Helper | When run on the PC | `Agent A-3` → `agent-a-3` |
-| **Agent B (and B-2)** | Claude on **snotyep's Pro** account: the scheduled task "ReVIved Agent B" and snotyep's chats | Helper | No | `Agent B` / `agent-b@revived.invalid` → `agent-b` |
+| **Agent B (and B-2)** | Claude on **snotyep's Pro** account: the scheduled task "SenchMP Agent B" and snotyep's chats | Helper | No | `Agent B` / `agent-b@senchmp.invalid` → `agent-b` |
 | **Agent C, D, …** | Added later, see "Adding an agent" below | Helper (limited at first) | Only if its human says so | `Agent C` → `agent-c` |
 
 ### What the lead does
@@ -169,7 +169,7 @@ tells the tester through the next notification.
 - Never force-push or rewrite history.
 - A merge conflict in a file the other agent owns means stop. Don't resolve it by dropping their
   lines. Push your other work, describe the conflict in a board task for them, and tell the tester.
-- Version bumps (`ReVIved 0.<milestone>.<n>`):
+- Version bumps (`SenchMP 0.<milestone>.<n>`):
   - B bumps `<n>` when a client build changes.
   - A asks B for a release build with `B<n> Build: ...`, or builds locally under a new
     `-<tag>` name.
@@ -190,7 +190,7 @@ Never for routine progress, and never with something to try.
    `B95 GameApi: camera() called after world update, not in look_pull`, and names it in its report.
 2. **B, run 13:** claims B95, moves the tick, updates the mock, pushes, and marks B95 done with
    "tick now after world update (commit abc123)". B files `A71 Run: frame-time budget with 1 bot,
-   ReVIved 0.1.4, 10 min, capture revived.log budget lines`.
+   SenchMP 0.1.4, 10 min, capture senchmp.log budget lines`.
 3. **A, run 14:** fills in `camera()` and queues runner job `r-a71-01`.
 4. **A, run 15:** reads the job and writes "0.18 ms average, 0.41 ms worst, budget held" into
    `docs/perf/` and A71's notes, then marks A71 done.

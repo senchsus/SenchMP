@@ -1,6 +1,6 @@
 //! Puppets on foot, step 1 (Agent A, A68): **borrow** an ambient ped and drive its transform.
 //!
-//! Behind `puppets = true` / `REVIVED_PUPPETS=1` (off by default): the only place ReVIved writes game
+//! Behind `puppets = true` / `SENCHMP_PUPPETS=1` (off by default): the only place SenchMP writes game
 //! memory, through `mem::write_bytes` (WriteProcessMemory, no faults).
 //!
 //! This is also an experiment. xVIce's teleport found that the game puts the *player* back within a
@@ -212,7 +212,7 @@ pub struct Target {
     pub copies: Vec<usize>,
 }
 
-/// On when `REVIVED_GAME_THREAD=1` and puppets are on: `drive_with_copies` publishes, the hook writes.
+/// On when `SENCHMP_GAME_THREAD=1` and puppets are on: `drive_with_copies` publishes, the hook writes.
 pub static FRAME_WRITES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static TARGETS: std::sync::Mutex<Vec<Target>> = std::sync::Mutex::new(Vec::new());
 pub static FRAME_APPLIED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

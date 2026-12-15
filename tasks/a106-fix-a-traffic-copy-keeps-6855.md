@@ -26,7 +26,7 @@ blend. Lead: apply it with your next dedicated.rs change, or say "B may edit ded
 a copy (traffic or parked) whose model is known and differs from the sample's known model is removed (amb_gone /
 park_gone) and the spawn path makes a fresh one; this also covers the amb_parked -> amb_cars move. Counter
 `key_reused=N` added to the dedicated report line. Version 0.0.76. Cross-check: cargo build --release --target
-x86_64-pc-windows-gnu -p revived clean, cargo test -p revived 52 passed. Not run in the game (engine code).
+x86_64-pc-windows-gnu -p senchmp clean, cargo test -p senchmp 52 passed. Not run in the game (engine code).
 Check for the lead: bot --ambient-host 4 --ambient-models A,B --ambient-swap-every 5 against a client; expect
 key_reused to climb every 5 s and no blended car.
 - 2026-12-09T09:46:47Z (agent-b): copy whose model changed on a reused key is removed and remade (827ad7e, 0.0.76); runner check filed

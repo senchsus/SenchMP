@@ -1,4 +1,4 @@
-# What we know of build 1.0.2.1 for ReVIved (owner Agent A)
+# What we know of build 1.0.2.1 for SenchMP (owner Agent A)
 
 Addresses are virtual addresses at the preferred base 0x140000000; RVA = address − 0x140000000.
 Most of this was found for xVIce and is used there:
@@ -6,7 +6,7 @@ Most of this was found for xVIce and is used there:
 - `victory-nvidia/crates/victory-loader/src/teleport.rs`, which credits the ProjectLeonida/mandy mod
   menu (GPL-3.0).
 
-Before using any hook target, ReVIved compares its prologue bytes; mousehook.rs has the expected
+Before using any hook target, SenchMP compares its prologue bytes; mousehook.rs has the expected
 bytes for every one listed there.
 
 ## Known

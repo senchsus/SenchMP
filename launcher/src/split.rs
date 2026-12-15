@@ -4,8 +4,8 @@
 //! in the world (its status file says so), or after 3 minutes, as the runner does (A93): two games compiling
 //! shaders into one cache at once is slow. Each window gets half the screen.
 //!
-//! Controllers: `LARP_CONTROLS=mnk` + `REVIVED_PAD=none` for the mouse & keyboard game; `LARP_CONTROLS=pad`
-//! (no mouse capture) + `REVIVED_PAD=<slot>` for a controller game. `LARP_DUALSENSE=0` in both: larp reads
+//! Controllers: `LARP_CONTROLS=mnk` + `SENCHMP_PAD=none` for the mouse & keyboard game; `LARP_CONTROLS=pad`
+//! (no mouse capture) + `SENCHMP_PAD=<slot>` for a controller game. `LARP_DUALSENSE=0` in both: larp reads
 //! PlayStation pads over HID in every game, which the DLL's XInput filter can't split.
 
 use std::path::{Path, PathBuf};
@@ -43,7 +43,7 @@ impl Control {
         vec![
             ("LARP_CONTROLS".into(), controls.into()),
             ("LARP_DUALSENSE".into(), "0".into()),
-            ("REVIVED_PAD".into(), pad),
+            ("SENCHMP_PAD".into(), pad),
         ]
     }
 }
@@ -149,12 +149,12 @@ pub fn games(root: &Path, console: Console, env: &[(String, String)], name1: &st
     let one = |n: u8, name: String, control: Control, data: PathBuf| {
         let mut e: Vec<(String, String)> = env
             .iter()
-            .filter(|(k, _)| !matches!(k.as_str(), "REVIVED_NAME" | "REVIVED_LOG" | "REVIVED_CLIENT_STATUS"))
+            .filter(|(k, _)| !matches!(k.as_str(), "SENCHMP_NAME" | "SENCHMP_LOG" | "SENCHMP_CLIENT_STATUS"))
             .cloned()
             .collect();
-        e.push(("REVIVED_NAME".into(), name));
-        e.push(("REVIVED_LOG".into(), crate::sessions::log_path(session, n).to_string_lossy().into_owned()));
-        e.push(("REVIVED_CLIENT_STATUS".into(), crate::sessions::status_path(session, n).to_string_lossy().into_owned()));
+        e.push(("SENCHMP_NAME".into(), name));
+        e.push(("SENCHMP_LOG".into(), crate::sessions::log_path(session, n).to_string_lossy().into_owned()));
+        e.push(("SENCHMP_CLIENT_STATUS".into(), crate::sessions::status_path(session, n).to_string_lossy().into_owned()));
         e.extend(control.env());
         Direct { console, data_dir: data, log_name: if n == 1 { "play.log".into() } else { format!("play-{n}.log") }, env: e }
     };
@@ -315,9 +315,9 @@ mod tests {
     #[test]
     fn controls() {
         let mk = Control::MouseKeyboard.env();
-        assert!(mk.contains(&("LARP_CONTROLS".into(), "mnk".into())) && mk.contains(&("REVIVED_PAD".into(), "none".into())));
+        assert!(mk.contains(&("LARP_CONTROLS".into(), "mnk".into())) && mk.contains(&("SENCHMP_PAD".into(), "none".into())));
         let p3 = Control::Controller(3).env();
-        assert!(p3.contains(&("LARP_CONTROLS".into(), "pad".into())) && p3.contains(&("REVIVED_PAD".into(), "2".into())));
+        assert!(p3.contains(&("LARP_CONTROLS".into(), "pad".into())) && p3.contains(&("SENCHMP_PAD".into(), "2".into())));
         assert!(p3.contains(&("LARP_DUALSENSE".into(), "0".into())));
     }
 
@@ -354,19 +354,19 @@ mod tests {
         let root = t.path().join("Larp");
         let session = t.path().join("s");
         let env = vec![
-            ("REVIVED_SERVER".to_string(), "127.0.0.1:7777".to_string()),
-            ("REVIVED_NAME".to_string(), "old".to_string()),
-            ("REVIVED_LOG".to_string(), "x".to_string()),
+            ("SENCHMP_SERVER".to_string(), "127.0.0.1:7777".to_string()),
+            ("SENCHMP_NAME".to_string(), "old".to_string()),
+            ("SENCHMP_LOG".to_string(), "x".to_string()),
         ];
         let s = SplitSettings::default();
         let [a, b] = games(&root, Console::SeriesS, &env, "Choccy", &s, &session);
         let get = |d: &Direct, k: &str| d.env.iter().filter(|(e, _)| e == k).map(|(_, v)| v.clone()).collect::<Vec<_>>();
-        assert_eq!(get(&a, "REVIVED_NAME"), ["Choccy"]);
-        assert_eq!(get(&b, "REVIVED_NAME"), ["Choccy 2"]);
-        assert_eq!(get(&a, "REVIVED_SERVER"), get(&b, "REVIVED_SERVER"));
-        assert!(get(&a, "REVIVED_LOG")[0].ends_with("client.log") && get(&b, "REVIVED_LOG")[0].ends_with("client-2.log"));
-        assert!(get(&b, "REVIVED_CLIENT_STATUS")[0].ends_with("status-2.json"));
-        assert_eq!((get(&a, "REVIVED_PAD"), get(&b, "REVIVED_PAD")), (vec!["none".to_string()], vec!["0".to_string()]));
+        assert_eq!(get(&a, "SENCHMP_NAME"), ["Choccy"]);
+        assert_eq!(get(&b, "SENCHMP_NAME"), ["Choccy 2"]);
+        assert_eq!(get(&a, "SENCHMP_SERVER"), get(&b, "SENCHMP_SERVER"));
+        assert!(get(&a, "SENCHMP_LOG")[0].ends_with("client.log") && get(&b, "SENCHMP_LOG")[0].ends_with("client-2.log"));
+        assert!(get(&b, "SENCHMP_CLIENT_STATUS")[0].ends_with("status-2.json"));
+        assert_eq!((get(&a, "SENCHMP_PAD"), get(&b, "SENCHMP_PAD")), (vec!["none".to_string()], vec!["0".to_string()]));
         assert_eq!((a.data_dir.clone(), b.data_dir.clone()), (root.join("data"), root.join("data-p2")));
         assert_eq!((a.log_name.as_str(), b.log_name.as_str()), ("play.log", "play-2.log"));
     }
@@ -389,9 +389,9 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let p = t.path().join("status.json");
         assert!(!in_world(&p));
-        std::fs::write(&p, r#"{"revived":"0.0.66","phase":"joined","in_world":false}"#).unwrap();
+        std::fs::write(&p, r#"{"senchmp":"0.0.66","phase":"joined","in_world":false}"#).unwrap();
         assert!(!in_world(&p));
-        std::fs::write(&p, r#"{"revived":"0.0.66","phase":"joined","in_world":true}"#).unwrap();
+        std::fs::write(&p, r#"{"senchmp":"0.0.66","phase":"joined","in_world":true}"#).unwrap();
         assert!(in_world(&p));
     }
 }

@@ -1,5 +1,5 @@
 [package]
-name = "revived-launcher"
+name = "senchmp-launcher"
 version = "3.0.1"        # the launcher's own version (separate from the mod's 0.<m>.<n>)
 edition = "2021"
 license = "GPL-3.0-or-later"
@@ -10,11 +10,11 @@ description = "Sench MP Launcher: set up larp (the CNF build), join or host a Se
 [workspace]
 
 [lib]
-name = "revived_launcher"
+name = "senchmp_launcher"
 path = "src/lib.rs"
 
 [[bin]]
-name = "revived-launcher"
+name = "senchmp-launcher"
 path = "src/main.rs"
 
 [features]
@@ -28,7 +28,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 toml = "1.2.3"
-revived-proto = { path = "../crates/revived-proto" }
+senchmp-proto = { path = "../crates/senchmp-proto" }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]

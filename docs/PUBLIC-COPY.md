@@ -1,7 +1,7 @@
-# The public copy: DerpyLeader/ReVIved-MP
+# The public copy: DerpyLeader/SenchMP-MP
 
 The tester asked for a repository that can be made public (2026-12-09). This repository stays private and is
-the only place anyone works. `DerpyLeader/ReVIved-MP` is a copy of its `main` with the whole history rewritten
+the only place anyone works. `DerpyLeader/SenchMP-MP` is a copy of its `main` with the whole history rewritten
 so that it never names the tester's Windows user folder, his dump folder, his VPN address or the links to his
 Claude sessions (checked over all 933 commits after the push: none left; no keys, tokens or real e-mail
 addresses were ever in the history).
@@ -11,7 +11,7 @@ addresses were ever in the history).
   own checkout can be shallow, and a copy made from it has other commits and is no fast-forward: 2026-12-10), `git filter-repo` with a fixed list of text and message
   replacements, then a push of `main`. The same list gives the same commits each time, so a later copy is a
   fast-forward of the earlier one. The list itself names what it removes, so it is not in either repository: it
-  is on the tester's PC in `Downloads\revived\repo-clean\public-copy-rules.txt`, beside a full backup bundle of
+  is on the tester's PC in `Downloads\senchmp\repo-clean\public-copy-rules.txt`, beside a full backup bundle of
   this repository from before the first copy.
 - **What must stay out of this repository from now on,** so a copy never needs new rules: real user folder
   names (write `C:\Users\<user>`), drive paths of the dump (`<dump folder>`), real VPN or IP addresses (use

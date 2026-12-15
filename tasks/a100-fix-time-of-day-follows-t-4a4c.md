@@ -5,7 +5,7 @@ created_by: agent-a
 updated: 2026-12-07T21:07:01Z
 
 ## Details
-Requested by ChoccyMilk (chat, 2026-12-07): time sync. The server already broadcasts Event::Clock { minutes } every 30 s; the client dropped it. Game side: clock_sync() in dedicated.rs sets the title's clock (SET_CLOCK_TIME 0x04D21127C5AD3A60) when it is 2+ minutes from the server's, running the server clock on between events at the measured rate. REVIVED_CLOCK_SYNC=0 turns it off. Verify: two-game reports' clock= on both games match srv_clock.
+Requested by ChoccyMilk (chat, 2026-12-07): time sync. The server already broadcasts Event::Clock { minutes } every 30 s; the client dropped it. Game side: clock_sync() in dedicated.rs sets the title's clock (SET_CLOCK_TIME 0x04D21127C5AD3A60) when it is 2+ minutes from the server's, running the server clock on between events at the measured rate. SENCHMP_CLOCK_SYNC=0 turns it off. Verify: two-game reports' clock= on both games match srv_clock.
 
 ## Notes
 

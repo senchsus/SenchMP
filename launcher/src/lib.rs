@@ -1,9 +1,9 @@
-//! ReVIved Launcher: the logic behind the window (no UI here, so it is tested on any OS).
+//! SenchMP Launcher: the logic behind the window (no UI here, so it is tested on any OS).
 //!
 //! What the launcher does is what `tools/tester-release/Join-Larp.ps1` and `Host-Server.ps1` do, in a window:
-//! find larp (the CNF build), put the ReVIved client DLL in its `mods\`, optionally start from a chosen save,
-//! and start larp with the `REVIVED_*` settings (larp's `bin\launch.ps1` clears only `LARP_*` ones), or write the
-//! server's config and run `revived-server.exe`.
+//! find larp (the CNF build), put the SenchMP client DLL in its `mods\`, optionally start from a chosen save,
+//! and start larp with the `SENCHMP_*` settings (larp's `bin\launch.ps1` clears only `LARP_*` ones), or write the
+//! server's config and run `senchmp-server.exe`.
 
 pub mod config;
 pub mod host;

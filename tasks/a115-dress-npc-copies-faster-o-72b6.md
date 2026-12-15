@@ -26,13 +26,13 @@ Requested by the tester 2026-12-07 ('do they have names?'). Now: the host captur
 - 2026-12-07 night (Agent A): see docs/findings/a93-viewer-tests.md "c93-48 / c93-49". ADD_ITEM refuses the
   model's own items; a direct fill puts them in the outfit but they still do not end up on the copy. Lead: the
   key the title resolves a ped's items under (clothing component, fn 0x50A16E0 / fn 0x537E320). Direct fill is
-  in the code behind REVIVED_OUTFIT_FILL=1 (off).
+  in the code behind SENCHMP_OUTFIT_FILL=1 (off).
 - 2026-12-08 morning (Agent A, 0.0.64 c977-c981, jobs c93-54..58; docs/findings/a93-viewer-tests.md):
   the tester's screenshot of 07:32 showed a bare NPC on the client. Tried and measured, in order:
   keeping the outfit request 8 s (no change); the title's body allow list (not it: 3 items bound);
   the asset references written into the copy's own outfit (game 2 down at 0x50B42E7, the A107 address;
   opt-in now); **the asset streamed and applied on its own, the title's way: 22 of 23 copies exact, 737 of
-  738 items** (c93-57). That is the default from c981 (`REVIVED_OUTFIT_PRESET`, 3). The outfit list on the
+  738 items** (c93-57). That is the default from c981 (`SENCHMP_OUTFIT_PRESET`, 3). The outfit list on the
   wire now ends with the asset reference(s) and the ped's scale (docs/protocol.md "Outfit asset
   references"); the server is unchanged.
   Also in c981: the host sends a ped's outfit again when it changes; a copy the host has nothing for gets

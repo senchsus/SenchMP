@@ -69,43 +69,43 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 
 [[package]]
-name = "revived"
+name = "senchmp"
 version = "0.2.0"
 dependencies = [
- "revived-net",
- "revived-proto",
- "revived-server",
+ "senchmp-net",
+ "senchmp-proto",
+ "senchmp-server",
  "sha2",
  "viper-rt",
  "windows-sys",
 ]
 
 [[package]]
-name = "revived-bot"
+name = "senchmp-bot"
 version = "0.2.0"
 dependencies = [
- "revived-net",
+ "senchmp-net",
 ]
 
 [[package]]
-name = "revived-net"
+name = "senchmp-net"
 version = "0.2.0"
 dependencies = [
- "revived-proto",
+ "senchmp-proto",
 ]
 
 [[package]]
-name = "revived-proto"
+name = "senchmp-proto"
 version = "0.2.0"
 dependencies = [
  "sha2",
 ]
 
 [[package]]
-name = "revived-server"
+name = "senchmp-server"
 version = "0.2.0"
 dependencies = [
- "revived-net",
+ "senchmp-net",
 ]
 
 [[package]]

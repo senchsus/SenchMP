@@ -11,15 +11,15 @@ From the two-PC test: drawing a gun isn't seen; shots aren't seen or heard. Send
 - 2026-12-07T14:10Z (agent-a): SDK signatures read (ScripthookVI folder now approved). Remote shots now also fire a
   real zero-damage bullet: SHOOT_SINGLE_BULLET_BETWEEN_COORDS_IGNORE_ENTITY 0xF485D0741C588BD1 (Vec3 from, Vec3 to,
   i32 damage, bool, i32 weapon, ped owner, bool audible, f32 speed, bool invisible, ignore1, ignore2), from 0.7 m in
-  front of the body along the shot. `REVIVED_SHOT_BULLET=0` turns it off.
-- a78-02-bullets (DLL revived-0.0.48-a78a80.dll sha256 a1b29d9a…76d1): 21 bullets fired, no crash, no damage to
+  front of the body along the shot. `SENCHMP_SHOT_BULLET=0` turns it off.
+- a78-02-bullets (DLL senchmp-0.0.48-a78a80.dll sha256 a1b29d9a…76d1): 21 bullets fired, no crash, no damage to
   anyone (hits_ignored 0, our life stayed 100). Tracers not visible from the camera angle; proof job a78-03 aims them
-  at us with damage 15 (REVIVED_TEST_BULLET_AT_ME).
-- a78-03 (from the gunner's spot), a78-04 (straight down at us, revived-main) and a78-05 (same, frame mode): bullets
+  at us with damage 15 (SENCHMP_TEST_BULLET_AT_ME).
+- a78-03 (from the gunner's spot), a78-04 (straight down at us, senchmp-main) and a78-05 (same, frame mode): bullets
   called (13-21 each) but **no damage**: the game drops them. **a78-06 (variant 1: no owner and no ignore entity):
   works**, life 100% -> 38% -> 19% -> dead from damage-40 bullets. So the game rejects one of our bodies as the
   bullet's owner (likely why SET_PED_SHOOTS_AT_COORD did nothing too). Default is now no owner (DLL
-  revived-0.0.48-a78shots.dll sha256 e62c47a1…6356); the bullet starts 0.7 m in front of the body, so it can't hit it.
+  senchmp-0.0.48-a78shots.dll sha256 e62c47a1…6356); the bullet starts 0.7 m in front of the body, so it can't hit it.
   a78-09 checks damage 0 really does nothing.
 - a78-07 (variant 3) and a78-08 (variant 7) also hurt us (life -> dead): only the owner handle matters.
   **a78-09-zero-damage (default build): passed**, 10 bullets at us with damage 0, life stayed 100%.

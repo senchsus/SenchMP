@@ -24,7 +24,7 @@ Requested by the tester 2026-12-08 14:34: he plays, the mod records what the tit
   not exercised. Next: object broken/looted relay; dead NPCs staying down; crouch state; holstered weapon.
 - 2026-12-08 0.0.69 (c997): broken / looted objects shared (event 20 WorldObject, objects.rs): c93-82-dry
   8 of 8 on the second game in 0.6-1.8 s, by the title's own states; not looked at by eye. Urgent events jump
-  queued bulk events (revived-net conn.rs). Recorder logs active task types, holstered, action mode.
+  queued bulk events (senchmp-net conn.rs). Recorder logs active task types, holstered, action mode.
   ZIP 0.0.69 on the PC. Job c93-83-play prepared in tools/runner/jobs (not queued: the tester is away).
 
 HANDOFF (2026-12-08 evening, Agent A)

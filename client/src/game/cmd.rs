@@ -1,4 +1,4 @@
-//! A93: test driver. `REVIVED_CMD_FILE=<path>` (runner jobs only): the client reads that text file twice
+//! A93: test driver. `SENCHMP_CMD_FILE=<path>` (runner jobs only): the client reads that text file twice
 //! a second and runs each new line once, on the game thread, with the game's own commands. This replaces
 //! fake keyboard and mouse input in tests (focus, the weapon wheel and cutscenes made those unreliable).
 //!
@@ -70,7 +70,7 @@ pub(super) struct Cmd {
 
 fn path() -> Option<&'static str> {
     static P: OnceLock<Option<String>> = OnceLock::new();
-    P.get_or_init(|| std::env::var("REVIVED_CMD_FILE").ok().filter(|p| !p.is_empty())).as_deref()
+    P.get_or_init(|| std::env::var("SENCHMP_CMD_FILE").ok().filter(|p| !p.is_empty())).as_deref()
 }
 
 impl Cmd {
@@ -679,7 +679,7 @@ impl World {
                         let mut near: Vec<(f32, u16)> = self
                             .amb_peds
                             .iter()
-                            .filter(|(_, (c, e, _, _))| c.live() && engine::ped_vehicle(c.ptr).is_none() && e.flags & revived_proto::ambient_flags::DEAD == 0 && ped_has_tasks(c.ptr))
+                            .filter(|(_, (c, e, _, _))| c.live() && engine::ped_vehicle(c.ptr).is_none() && e.flags & senchmp_proto::ambient_flags::DEAD == 0 && ped_has_tasks(c.ptr))
                             .map(|(key, (c, _, _, _))| (engine::position(c.ptr).distance(me_at), *key))
                             .collect();
                         near.sort_by(|x, y| x.0.total_cmp(&y.0));
@@ -828,7 +828,7 @@ impl World {
                     // killcopy [N]: kill our N nearest copies of the host's peds (A110: the host's must die too).
                     let n = a.and_then(|v| v.parse::<usize>().ok()).unwrap_or(1);
                     let me = engine::position(local);
-                    let mut near: Vec<(f32, u16, usize)> = self.amb_peds.iter().filter(|(_, (c, e, _, _))| c.live() && e.flags & revived_proto::ambient_flags::DEAD == 0 && engine::death_state(c.ptr) < g::death_state::DYING && engine::ped_vehicle(c.ptr).is_none() && ped_has_health(c.ptr)).map(|(k, (c, _, _, _))| (engine::position(c.ptr).distance(me), *k, c.ptr)).collect();
+                    let mut near: Vec<(f32, u16, usize)> = self.amb_peds.iter().filter(|(_, (c, e, _, _))| c.live() && e.flags & senchmp_proto::ambient_flags::DEAD == 0 && engine::death_state(c.ptr) < g::death_state::DYING && engine::ped_vehicle(c.ptr).is_none() && ped_has_health(c.ptr)).map(|(k, (c, _, _, _))| (engine::position(c.ptr).distance(me), *k, c.ptr)).collect();
                     near.sort_by(|x, y| x.0.total_cmp(&y.0));
                     let n_force = self.native(N_FORCE_PED_DEATH);
                     let done: Vec<String> = near.iter().take(n).map(|(d, k, p)| { let was = engine::death_state(*p); kill_npc(*p, n_force); format!("#{k:04x}@{d:.0}m(state {was})") }).collect();
@@ -859,7 +859,7 @@ impl World {
                     }
                 }
                 "ownpeds" => {
-                    // A117 `ownpeds R LABEL`: our own peds (not made by ReVIved) within R m: model, distance, ambient
+                    // A117 `ownpeds R LABEL`: our own peds (not made by SenchMP) within R m: model, distance, ambient
                     // or script-owned, deletable so far, hidden, and the nearest copy of the host's (same model / any).
                     let r: f32 = a.and_then(|v| v.parse().ok()).unwrap_or(25.0);
                     let here = engine::position(local);
@@ -899,7 +899,7 @@ impl World {
                         if !c.live() { continue; }
                         let act = ped_act(e);
                         let d_here = engine::death_state(c.ptr) >= g::death_state::DYING;
-                        dead_host += (e.flags & revived_proto::ambient_flags::DEAD != 0) as u32;
+                        dead_host += (e.flags & senchmp_proto::ambient_flags::DEAD != 0) as u32;
                         dead_here += d_here as u32;
                         in_scn += (act.scenario != 0) as u32;
                         phone += (act.flags & act::PHONE != 0) as u32;

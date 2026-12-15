@@ -3,7 +3,7 @@
 use std::io;
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 
-use revived_proto::{Packet, MAX_PACKET};
+use senchmp_proto::{Packet, MAX_PACKET};
 
 pub struct Socket {
     inner: UdpSocket,
@@ -49,7 +49,7 @@ impl Socket {
             match self.inner.recv_from(&mut self.buf[..]) {
                 Ok((n, from)) => match Packet::decode(&self.buf[..n]) {
                     Ok(p) => return Ok(Some((p, from))),
-                    Err(_) => match revived_proto::info::parse_query(&self.buf[..n]) {
+                    Err(_) => match senchmp_proto::info::parse_query(&self.buf[..n]) {
                         Some(nonce) => {
                             if self.queries.len() >= 64 {
                                 self.queries.remove(0);
@@ -71,7 +71,7 @@ impl Socket {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use revived_proto::{Header, Message};
+    use senchmp_proto::{Header, Message};
 
     #[test]
     fn loopback_round_trip_and_garbage_is_skipped() {

@@ -1,31 +1,31 @@
 {
  "id": "a92-06-paint",
- "about": "A92 grey area 'vehicle paint': REVIVED_GREY=paint logs _GET_VEHICLE_CUSTOMIZATION_VALUE_BY_KEY (0x5F92584040AFFA8B) for keys 0..119 on the three nearest cars (spawned test car + parked ones). Re-run: small alternating mouse moves every 3 s keep the idle cinematic away (the first run sat in 'cutscene' on the cpt3 save, so the probe never started).",
+ "about": "A92 grey area 'vehicle paint': SENCHMP_GREY=paint logs _GET_VEHICLE_CUSTOMIZATION_VALUE_BY_KEY (0x5F92584040AFFA8B) for keys 0..119 on the three nearest cars (spawned test car + parked ones). Re-run: small alternating mouse moves every 3 s keep the idle cinematic away (the first run sat in 'cutscene' on the cpt3 save, so the probe never started).",
  "console": "series-s",
  "max_seconds": 275,
  "world_seconds": 35,
  "screenshot_every": 0,
- "saves_from": "C:\\Users\\<user>\\Downloads\\revived\\saves\\vice city cpt3",
+ "saves_from": "C:\\Users\\<user>\\Downloads\\senchmp\\saves\\vice city cpt3",
  "mods": [
-  "revived-probe-0.0.3.dll",
-  "revived-0.0.49-a92grey2.dll"
+  "senchmp-probe-0.0.3.dll",
+  "senchmp-0.0.49-a92grey2.dll"
  ],
  "env": {
-  "REVIVED_SERVER": "127.0.0.1:52783",
-  "REVIVED_NAME": "choccy",
-  "REVIVED_PUPPETS": "1",
-  "REVIVED_OVERLAY": "0",
-  "REVIVED_DEDICATED": "1",
-  "REVIVED_GREY": "paint",
-  "REVIVED_TEST_SPAWN_CAR": "bc7992d1,-967.3,-1835.9,2.3,2.72,6"
+  "SENCHMP_SERVER": "127.0.0.1:52783",
+  "SENCHMP_NAME": "choccy",
+  "SENCHMP_PUPPETS": "1",
+  "SENCHMP_OVERLAY": "0",
+  "SENCHMP_DEDICATED": "1",
+  "SENCHMP_GREY": "paint",
+  "SENCHMP_TEST_SPAWN_CAR": "bc7992d1,-967.3,-1835.9,2.3,2.72,6"
  },
  "bot": {
-  "bin": "revived-0.0.49-a90",
+  "bin": "senchmp-0.0.49-a90",
   "port": 52783,
   "bots_at": "world",
   "sha256": {
-   "revived-server.exe": "A76664D3A0378799F2EAF412188AA858E582D7498C8BB80F183D084F25655192",
-   "revived-bot.exe": "15D819590B79DC484D1F27709BF031EA59FB346D083CA4054B89E0FD47E54510"
+   "senchmp-server.exe": "A76664D3A0378799F2EAF412188AA858E582D7498C8BB80F183D084F25655192",
+   "senchmp-bot.exe": "15D819590B79DC484D1F27709BF031EA59FB346D083CA4054B89E0FD47E54510"
   },
   "bots": [
    {

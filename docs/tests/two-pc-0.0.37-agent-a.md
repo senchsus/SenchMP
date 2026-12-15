@@ -5,7 +5,7 @@
 | Test | Result | What was seen |
 |---|---|---|
 | T1 characters/outfits | **pass** | snotyep switched to **Jason**, ChoccyMilk stayed **Lucia**; each saw the other's real character (first two-client proof of A77). |
-| T2 driving | partly | "When a player hops in a car it'll spawn a new car under them": the observer gets a ReVIved-spawned car even when the same parked car exists on both PCs. Ambient parked cars look shared by position but differ in model/colour. |
+| T2 driving | partly | "When a player hops in a car it'll spawn a new car under them": the observer gets a SenchMP-spawned car even when the same parked car exists on both PCs. Ambient parked cars look shared by position but differ in model/colour. |
 | Weapons | fail (not built) | Drawn guns not seen by the other player. |
 | NPCs / police | fail (not built) | One player's wanted level / police aren't seen by the other. |
 

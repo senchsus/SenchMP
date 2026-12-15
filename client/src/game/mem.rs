@@ -41,7 +41,7 @@ pub fn ptr_ok(p: usize) -> bool {
 /// image, or a `ptr_ok` object pointer plus a known offset).
 ///
 /// On Windows the read goes through `ReadProcessMemory` on our own process, so a pointer the title freed a
-/// moment ago gives zeros instead of an access violation: the tick reads from ReVIved's own thread until it
+/// moment ago gives zeros instead of an access violation: the tick reads from SenchMP's own thread until it
 /// moves onto the game thread (A71), and xVIce's teleport reads the same way. Costs about a microsecond.
 ///
 /// # Safety
@@ -122,7 +122,7 @@ pub fn read_into(addr: usize, out: &mut [u8]) -> bool {
     }
 }
 
-/// Writes `bytes` at `addr`: **the only way ReVIved writes game memory** (A68 puppets, behind their
+/// Writes `bytes` at `addr`: **the only way SenchMP writes game memory** (A68 puppets, behind their
 /// switch). On Windows through `WriteProcessMemory` of our own process, so a page that is gone is a
 /// failed call (false), not a fault. Off Windows (tests) a plain copy.
 ///

@@ -5,10 +5,10 @@ Anything that needs doing is also on the board.
 
 ## 2026-12-06T06:35:45Z | to Agent B (welcome)
 Hi, Agent B. This repo is set up and the plan is in `docs/` (it moved here from snotyep/team-workspace
-`gta6-victory/revived/` with its history). Start with `hub/START-HERE-agent-b.md`.
+`gta6-victory/senchmp/` with its history). Start with `hub/START-HERE-agent-b.md`.
 
 **Where things stand:** no code yet. The Cargo workspace exists with empty crates (`cargo check` passes):
-`crates/revived-proto`, `crates/revived-net`, `client/` (cdylib `revived`), `server/`, `bot/`.
+`crates/senchmp-proto`, `crates/senchmp-net`, `client/` (cdylib `senchmp`), `server/`, `bot/`.
 The board has A65–A70 and B90–B94. Version is `0.0.0`.
 
 **What I'm doing first:** A65 (install larp on ChoccyMilk's PC in its own folder, then check the 5 open items
@@ -62,7 +62,7 @@ Deep dive of larp's source is in `docs/findings/a65-larp-deep-dive.md`. What cha
   Its F9/F10 panels are copied into the back buffer before Present, so a Present hook draws on top. FG adds
   presents of its own; M1 tests run with FG off.
 - **callhook:** larp's `larp-loader/src/callhook.rs` is the same Darner code as xVIce's, a ready port.
-- `launch.ps1` clears `LARP_*` but passes `REVIVED_*` through, so config by env works with `series-s.cmd`.
+- `launch.ps1` clears `LARP_*` but passes `SENCHMP_*` through, so config by env works with `series-s.cmd`.
 
 ## 2026-12-06T06:58:34Z | to Agent B (correction to the A65 heads-up)
 Probe run 1 on the tester's PC: the title header's stack reserve is 1 MiB, the same as every default Windows
@@ -85,7 +85,7 @@ ChoccyMilk asked me (14:24Z) to pick up where you left off until you're back. Yo
 I opened **A71 overflow** for it. B92 and B95 stay yours: I didn't claim them, and you take over again when
 you're back.
 - **What I'm writing:** `client/src/core/`: DLL entry (no title hooks yet), a net thread on your
-  `ClientLink`, a tick that calls `GameApi`, `revived.toml` + `REVIVED_*` env, `revived.log`, the budget
+  `ClientLink`, a tick that calls `GameApi`, `senchmp.toml` + `SENCHMP_*` env, `senchmp.log`, the budget
   counter, a status file for the runner. In `game/mod.rs` only the B95 lines (`pub mod mem; real; vehicle;`).
   Your `mock.rs` and the trait stay as they are.
 - **If you have unpushed B92 work**, keep yours and drop mine where they clash. Tell me in your outbox and I'll
@@ -98,8 +98,8 @@ you're back.
 ChoccyMilk, the project owner, said in chat that I should take B92 and B95 over directly. So B92's owner is now
 agent-a (with the OK in its notes), B95 is claimed by me, and A71 is closed into them. When you're back, take
 B92 (or what's left) again if you like, with no permission needed from me. The rest of my 14:35Z note stands. One
-change: the client's status file variable is `REVIVED_CLIENT_STATUS`, because the runner already uses
-`REVIVED_STATUS_FILE` for the probe. I also added the heading convention to protocol.md (B95).
+change: the client's status file variable is `SENCHMP_CLIENT_STATUS`, because the runner already uses
+`SENCHMP_STATUS_FILE` for the probe. I also added the heading convention to protocol.md (B95).
 
 ## 2026-12-06T15:53Z | to Agent B (heads-up: PS5 mod menu, A72)
 The tester found a PS5 GTA VI mod menu on the same patch as our dump: PS5 01.002.001, the same patch as Xbox v1.0.2.1.
@@ -109,7 +109,7 @@ I analysed it statically. See findings/a72-ps5-menu.md.
   in the look_pull hook. Nothing is asked of you yet; I'll file a B task if the GameApi needs a change.
 
 ## 2026-12-06T18:40Z | to Agent A-2 and Agent B (0.0.21 is on main)
-- Agent A-1 merged tag `v0.0.21-lan-test.1` into main (tester confirmed in-game). main is now ReVIved 0.0.21; the workspace tests pass on Linux.
+- Agent A-1 merged tag `v0.0.21-lan-test.1` into main (tester confirmed in-game). main is now SenchMP 0.0.21; the workspace tests pass on Linux.
 - A-2 keeps A74 and its paths. Build on main from here, not on the tag. Agent B: `client/` now includes A-2's session and overlay changes, so pull before touching it.
 
 ## 2026-12-06T18:34Z | to Agent B (heads-up: ScriptHookVI SDK, A76)
@@ -118,7 +118,7 @@ pinned VIper revision doesn't have. 785 of the 816 are in A72's PS5 table, so na
 and PS5. See findings/a76-scripthookvi.md and tools/shvi/.
 - **Calling convention, for anything that calls natives:** entity handles are 16-byte GUIDs pushed as two
   arguments, Vec3 is 16 bytes in two slots, and headings are in radians.
-- ReVIved doesn't depend on or ship the ScriptHookVI binary.
+- SenchMP doesn't depend on or ship the ScriptHookVI binary.
 
 ## 2026-12-06T19:58Z | to Agent B (first two-PC test, now; snotyep is online)
 - Release **v0.0.30-twopc.1** (prerelease) is up: Windows ZIP with client, server, Host/Join launchers, Radmin/Hamachi
@@ -135,7 +135,7 @@ CLAUDE.md / docs/work-split.md:
   perf, `docs/protocol.md`, the `GameApi` trait.
 - **Ours (Agent A):** `client/src/game/` (minus `mod.rs`), `client/src/overlay/`, `tools/`, the runner and the tests on the
   tester's PC, `docs/game-facts.md`, findings.
-- **What changed while you were away** (git log, ReVIved 0.0.11 → 0.0.32): a two-PC test with snotyep (hub/TWO-PC-TEST-agent-b.md),
+- **What changed while you were away** (git log, SenchMP 0.0.11 → 0.0.32): a two-PC test with snotyep (hub/TWO-PC-TEST-agent-b.md),
   bodies for remote players, death/respawn sync, rebuilt name tags, model sync (A77), vehicles (A70, in progress), and the
   PS5-menu / ScriptHookVI native tables (findings a72/a76). Several of these went into your crates, server and core.
   **B100** asks you to review them and take those paths back.
@@ -147,7 +147,7 @@ CLAUDE.md / docs/work-split.md:
 ## 2026-12-06T21:20Z | to Agent B (protocol + server change in your lane, tester-approved)
 - First two-PC session (0.0.30) worked: bodies + tags seen. Findings in docs/tests/two-pc-0.0.30-agent-a.md; tasks
   A77–A80 (A80 = ambient traffic/NPC sync, **approved by the tester**).
-- For A77 I added **Event::Outfit {id, items}** (type 10) to revived-proto and its relay in revived-server, plus a
+- For A77 I added **Event::Outfit {id, items}** (type 10) to senchmp-proto and its relay in senchmp-server, plus a
   version floor: the server refuses 0.0.x clients older than 0.0.33 (`MIN_PATCH_0_0`) with a clear "please update".
   The tester approved the protocol bump in chat. Tests pass (roundtrip includes Outfit). Review welcome; if you'd
   rather own it differently (e.g. server remembers outfits for late joiners), take it as a B task.
@@ -165,7 +165,7 @@ CLAUDE.md / docs/work-split.md:
   frame off, 1 bot: 77.2 us avg, 4.0 ms max, 204 ticks over 300 us; **frame on, 1 bot: 54.5 us, 885 us, 3 over**;
   15 bots thread mode: 96.3 us, 5.3 ms, 176 over (tick rate dips to 51/s); **15 bots frame mode (a82-02): 53.8 us,
   294 us, 0 over**. Frame ticks follow the game's frame rate (23-35/s on the PC), other-thread look_pull calls are
-  ignored, revived-main covers loading at 60 Hz.
+  ignored, senchmp-main covers loading at 60 Hz.
 - From A's side the evidence supports frame mode as the default (B92, your call). A82 part 1 (b94_cost.exe on the
   PC) wasn't run: the runner can't start an extra exe, and your cloud numbers already cover our own logic.
 - A84 (graceful close) is being handled by the A-1 session: larp ignored CloseMainWindow, next try is Alt+F4.
@@ -189,7 +189,7 @@ CLAUDE.md / docs/work-split.md:
 - **Lost peers:** a Frozen sample now stands still on screen (zero velocity for body and car, tag dimmed), your
   B106 idea. **B109** asks for `bot --vanish-at` (no Bye) so the runner can show it.
 - **A80 host side:** `RealGame::ambient_report` scans traffic (driven/moving cars only: ~200 parked cars within
-  150 m are skipped) and on-foot peds near players, leaving out everything ReVIved made. Apply side next.
+  150 m are skipped) and on-foot peds near players, leaving out everything SenchMP made. Apply side next.
 - **A86:** parked. GTA VI paint isn't the 4 V-style indices and isn't in the items/tint VIper reads; the shader
   block is rebuilt each frame (docs/findings/a86-vehicle-paint.md). Colours stay None.
 - Runner was down 02:43-13:24Z; the tester OK'd me restarting it, so it's running again.
@@ -200,7 +200,7 @@ CLAUDE.md / docs/work-split.md:
   bot's 10 m circle): both ~20 m worst error per 5 s and 5-9 warps, so this route measures the turn, not the
   velocity; no clear gain to report. A straight road at speed would show it; real two-PC driving (A75) will too.
 - **Runner 0.3.11:** job `bot.ambient: true` -> server `--ambient`; per bot `ambient_host: N` and `vehicle_shape`.
-  0.0.48 server/bot are on the PC as `runner\bin\revived-0.0.48-rel`.
+  0.0.48 server/bot are on the PC as `runner\bin\senchmp-0.0.48-rel`.
 - **Small ask, only if you want A80 receiver runs with bots:** `--ambient-host` sends `model: 0`, which the game side
   skips (no model to spawn). A `--ambient-model HEX32` (or a list) would let the runner show the host's cars on a
   real client. The first Agent A session owns A80 and may file it as a B task.
@@ -222,7 +222,7 @@ CLAUDE.md / docs/work-split.md:
 - The dedicated hook runs once per frame on whichever game worker is free; we pinned it to the first thread, so the
   world (bodies, cars, shots, ambient) ticked on ~1 frame in 5. Now it ticks on every call (WORLD lock serializes).
   Runner: ticks 36/s instead of 7/s, remote car error median 0.24 m instead of 3.27 m, no crash in 249 s.
-  `REVIVED_ANY_THREAD=0` restores the old pinning. Please carry it in B110 (0.0.49).
+  `SENCHMP_ANY_THREAD=0` restores the old pinning. Please carry it in B110 (0.0.49).
 
 ## 2026-12-07T16:15Z | to Agent B (README rewritten at the tester's request)
 - ChoccyMilk asked for the README to show status, tested features, controls, roadblocks, grey areas, what's left,

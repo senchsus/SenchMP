@@ -6,7 +6,7 @@
 
 use std::collections::VecDeque;
 
-use revived_proto::{PlayerState, VehicleState};
+use senchmp_proto::{PlayerState, VehicleState};
 
 pub const DEFAULT_DELAY_US: u64 = 100_000;
 pub const DEFAULT_MAX_EXTRAPOLATION_US: u64 = 250_000;
@@ -107,8 +107,8 @@ impl InterpBuffer {
         let mut held=extrapolate(s,self.max_extrapolation_us);
         held.vel=[0.;3];
         held.move_mode=Default::default();
-        held.set(revived_proto::flags::JUMPING,false);
-        held.set(revived_proto::flags::CLIMBING,false);
+        held.set(senchmp_proto::flags::JUMPING,false);
+        held.set(senchmp_proto::flags::CLIMBING,false);
         if let Some(v)=held.vehicle.as_mut() {
             v.vel=[0.;3];
             v.angvel=[0.;3];
@@ -169,13 +169,13 @@ fn nlerp_quat(a: [f32; 4], b: [f32; 4], t: f64) -> [f32; 4] {
 fn lerp_state(a: &PlayerState, b: &PlayerState, t: f64) -> PlayerState {
     // A respawn starts a new trajectory. Keep the last corpse state until its
     // replacement reaches the render clock, even if the spawn is across town.
-    if a.has(revived_proto::flags::DEAD) && !b.has(revived_proto::flags::DEAD) {
+    if a.has(senchmp_proto::flags::DEAD) && !b.has(senchmp_proto::flags::DEAD) {
         return *a;
     }
     let seat=|p:&PlayerState|p.vehicle.map(|v|(v.model,v.seat,p.driver()));
     let gap=(a.pos[0]-b.pos[0]).hypot(a.pos[1]-b.pos[1]).hypot(a.pos[2]-b.pos[2]);
     if seat(a)!=seat(b) || a.model!=b.model ||
-        a.has(revived_proto::flags::IN_INTERIOR)!=b.has(revived_proto::flags::IN_INTERIOR) ||
+        a.has(senchmp_proto::flags::IN_INTERIOR)!=b.has(senchmp_proto::flags::IN_INTERIOR) ||
         gap>if a.vehicle.is_some() {100.} else {30.} {
         return *a;
     }
@@ -287,16 +287,16 @@ mod tests {
     fn distant_respawn_starts_at_the_first_live_snapshot() {
         let mut buffer = InterpBuffer::new();
         let mut corpse = at(0.0, 0.0);
-        corpse.set(revived_proto::flags::DEAD, true);
+        corpse.set(senchmp_proto::flags::DEAD, true);
         let respawn = at(1000.0, 0.0);
         buffer.push(1_000_000, corpse);
         buffer.push(1_050_000, respawn);
         let delay = buffer.delay_us;
         let (before, _) = buffer.sample(1_025_000 + delay).unwrap();
-        assert!(before.has(revived_proto::flags::DEAD));
+        assert!(before.has(senchmp_proto::flags::DEAD));
         assert_eq!(before.pos, corpse.pos);
         let (after, _) = buffer.sample(1_050_000 + delay).unwrap();
-        assert!(!after.has(revived_proto::flags::DEAD));
+        assert!(!after.has(senchmp_proto::flags::DEAD));
         assert_eq!(after.pos, respawn.pos);
     }
 
@@ -331,13 +331,13 @@ mod tests {
 fn lost_jump_stops_and_recovers_without_sliding_through_scene_change() {
     let mut b=InterpBuffer::new();
     let mut old=PlayerState{vel:[2.,0.,0.],..Default::default()};
-    old.set(revived_proto::flags::JUMPING,true);
+    old.set(senchmp_proto::flags::JUMPING,true);
     let next=PlayerState{pos:[500.,0.,0.],..Default::default()};
     b.push(0,old);
     b.push(1_000_000,next);
     let (held,kind)=b.sample(700_000).unwrap();
     assert_eq!(kind,SampleKind::Frozen);
-    assert!(!held.has(revived_proto::flags::JUMPING));
+    assert!(!held.has(senchmp_proto::flags::JUMPING));
     assert_eq!(held.vel,[0.;3]);
     assert_eq!(held.pos[0],0.5);
     assert_eq!(b.sample(1_100_000).unwrap().0.pos,next.pos);

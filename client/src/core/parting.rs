@@ -14,7 +14,7 @@
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::Mutex;
 
-use revived_net::proto::Packet;
+use senchmp_net::proto::Packet;
 
 struct Armed {
     sock: UdpSocket,
@@ -74,8 +74,8 @@ pub(crate) static TEST_LOCK: Mutex<()> = Mutex::new(());
 #[cfg(test)]
 mod tests {
     use super::*;
-    use revived_net::proto::Message;
-    use revived_net::raw;
+    use senchmp_net::proto::Message;
+    use senchmp_net::raw;
 
     #[test]
     fn sends_once_and_only_when_armed() {

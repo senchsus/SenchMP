@@ -1,6 +1,6 @@
 # B99: cost of ambient sync (cloud, no game)
 
-`cargo run --release -p revived --example b94_cost -- 16 30 48`: 16 players in vehicles, the server with
+`cargo run --release -p senchmp --example b94_cost -- 16 30 48`: 16 players in vehicles, the server with
 `ambient = true`, the last client hosting and reporting 48 cars around the group at 5 Hz (the client cap),
 client 0 taking every relay into its `Session` and `MockGame`. 27 s measured, 2026-12-07, cloud VM.
 

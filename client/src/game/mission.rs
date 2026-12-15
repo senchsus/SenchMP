@@ -1,6 +1,6 @@
 //! Replicated observations, isolated from the local game and its save files.
 use std::{sync::Mutex,time::{Instant,Duration}};
-use revived_proto::Event;
+use senchmp_proto::Event;
 
 #[derive(Clone,Debug,Default,PartialEq)]
 pub struct View {

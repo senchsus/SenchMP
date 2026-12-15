@@ -1,4 +1,4 @@
-//! A92: probes for the README's grey areas. Off by default; runner jobs only (`REVIVED_GREY=...`).
+//! A92: probes for the README's grey areas. Off by default; runner jobs only (`SENCHMP_GREY=...`).
 //!
 //! What each mode measures comes from reading the 1.0.2.1 handlers with `tools/analysis/natdis.py`
 //! (docs/findings/a92-grey-areas.md). Addresses are RVAs in `game_scarlett_master.exe` 1.0.2.1.
@@ -6,7 +6,7 @@
 //! - `aim`: from 14 s in the world, bodies get `TASK_GO_TO_COORD_WHILE_AIMING_AT_COORD` instead of the
 //!   nav task: they walk to 3.5 m in front of the local player aiming at it, and from 45 s aim at a point
 //!   to the side. Logs task/weapon state natives for the first body.
-//! Also the opt-in real use (A91): `REVIVED_AIM_TASK=1` gives an aiming player's body this task, aimed 20 m
+//! Also the opt-in real use (A91): `SENCHMP_AIM_TASK=1` gives an aiming player's body this task, aimed 20 m
 //! along the player's heading, in place of the nav task.
 //! - `density`: logs the per-frame density multipliers as the game left them at the start of our tick,
 //!   then 30-60 s calls the density natives with 0 every tick, 60-90 s sets the title's own persistent
@@ -54,13 +54,13 @@ pub(super) struct Grey {
 
 fn mode() -> &'static str {
     static MODE: OnceLock<String> = OnceLock::new();
-    MODE.get_or_init(|| std::env::var("REVIVED_GREY").unwrap_or_default())
+    MODE.get_or_init(|| std::env::var("SENCHMP_GREY").unwrap_or_default())
 }
 
-/// Probe time at which `aim` switches bodies to the aim task (REVIVED_GREY_AIM_AT, default 14 s).
+/// Probe time at which `aim` switches bodies to the aim task (SENCHMP_GREY_AIM_AT, default 14 s).
 fn aim_from() -> f32 {
     static AT: OnceLock<f32> = OnceLock::new();
-    *AT.get_or_init(|| std::env::var("REVIVED_GREY_AIM_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(14.0))
+    *AT.get_or_init(|| std::env::var("SENCHMP_GREY_AIM_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(14.0))
 }
 
 unsafe fn f(rva: u32) -> f32 {
@@ -84,14 +84,14 @@ impl World {
         );
     }
 
-    /// A93 viewer step (REVIVED_TEST_WATCH="name@from-to,..."): keeps the local player 4.5 m from the
+    /// A93 viewer step (SENCHMP_TEST_WATCH="name@from-to,..."): keeps the local player 4.5 m from the
     /// named player's body, facing it, so screenshots show what this client makes of that player.
     fn watch(&mut self, local: usize, t: f32, peers: &[(u8, String, Vec3)]) -> bool {
-        // A118 tests: REVIVED_TEST_WATCH_OFF=1 starts with the step off, so a script can turn it on later
+        // A118 tests: SENCHMP_TEST_WATCH_OFF=1 starts with the step off, so a script can turn it on later
         // (`watch on`) to bring this player to the named one once.
         static START_OFF: OnceLock<()> = OnceLock::new();
         START_OFF.get_or_init(|| {
-            if std::env::var("REVIVED_TEST_WATCH_OFF").is_ok_and(|v| v == "1") {
+            if std::env::var("SENCHMP_TEST_WATCH_OFF").is_ok_and(|v| v == "1") {
                 crate::game::dedicated::TEST_WATCH_OFF.store(true, std::sync::atomic::Ordering::Relaxed);
             }
         });
@@ -100,7 +100,7 @@ impl World {
         }
         static PLAN: OnceLock<Vec<(String, f32, f32)>> = OnceLock::new();
         let plan = PLAN.get_or_init(|| {
-            std::env::var("REVIVED_TEST_WATCH")
+            std::env::var("SENCHMP_TEST_WATCH")
                 .unwrap_or_default()
                 .split(',')
                 .filter_map(|e| {
@@ -181,12 +181,12 @@ impl World {
         true
     }
 
-    /// A93 (REVIVED_TEST_GIVE="hash@t,hash@t"): at probe time t, put that weapon into the local
+    /// A93 (SENCHMP_TEST_GIVE="hash@t,hash@t"): at probe time t, put that weapon into the local
     /// player's inventory and draw it, the way bodies are armed (A78). Logs what the game then holds.
     fn give_test(&mut self, local: usize, t: f32) {
         static PLAN: OnceLock<Vec<(u32, f32)>> = OnceLock::new();
         let plan = PLAN.get_or_init(|| {
-            std::env::var("REVIVED_TEST_GIVE")
+            std::env::var("SENCHMP_TEST_GIVE")
                 .unwrap_or_default()
                 .split(',')
                 .filter_map(|e| {
@@ -245,9 +245,9 @@ impl World {
     }
 
     pub(super) fn probe_grey(&mut self, local: usize, since: Option<Instant>, peers: &[(u8, String, Vec3)]) {
-        // A91/A105 (on unless REVIVED_AIM_TASK=0): the handler the body loop uses while a player aims.
+        // A91/A105 (on unless SENCHMP_AIM_TASK=0): the handler the body loop uses while a player aims.
         static AIM_TASK: OnceLock<bool> = OnceLock::new();
-        if *AIM_TASK.get_or_init(|| std::env::var("REVIVED_AIM_TASK").as_deref() != Ok("0")) && AIM_HANDLER.load(Relaxed) == 0 {
+        if *AIM_TASK.get_or_init(|| std::env::var("SENCHMP_AIM_TASK").as_deref() != Ok("0")) && AIM_HANDLER.load(Relaxed) == 0 {
             if let Some(h) = self.native(N_GO_TO_COORD_WHILE_AIMING_AT_COORD) {
                 AIM_HANDLER.store(h, Relaxed);
             }
@@ -401,5 +401,5 @@ impl World {
 }
 
 pub(super) static AIM_CALLS: AtomicU64 = AtomicU64::new(0);
-/// A91: non-zero once REVIVED_AIM_TASK=1 found the aim task's handler.
+/// A91: non-zero once SENCHMP_AIM_TASK=1 found the aim task's handler.
 pub(super) static AIM_HANDLER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);

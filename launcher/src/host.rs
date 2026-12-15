@@ -73,7 +73,7 @@ fn quoted(s: &str) -> String {
     out
 }
 
-/// What the server reads (`server/revived-server.example.toml` documents every key).
+/// What the server reads (`server/senchmp-server.example.toml` documents every key).
 pub fn server_toml(s: &HostSettings) -> String {
     format!(
         "# Written by the Sench MP Launcher {}\nport = {}\nbind = {}\npassword = {}\nmax_players = {}\nmotd = {}\nambient = {}\nname = {}\ndescription = {}\ntags = {}\nlobby = {}\npvp = {}\n",
@@ -84,8 +84,8 @@ pub fn server_toml(s: &HostSettings) -> String {
         if s.trio && s.duo { 2 } else if s.trio { 3 } else { s.max_players.clamp(1, 16) },
         quoted(&s.motd),
         s.trio || s.world_sync,
-        quoted(&revived_proto::info::clean(&s.name, revived_proto::info::MAX_SERVER_NAME)),
-        quoted(&revived_proto::info::clean(&s.description, revived_proto::info::MAX_DESCRIPTION)),
+        quoted(&senchmp_proto::info::clean(&s.name, senchmp_proto::info::MAX_SERVER_NAME)),
+        quoted(&senchmp_proto::info::clean(&s.description, senchmp_proto::info::MAX_DESCRIPTION)),
         quoted(&tags(&s.tags).join(", ")),
         quoted(if ["local", "private", "public"].contains(&s.lobby.as_str()) { &s.lobby } else { "local" }),
         quoted(if s.trio { "off" } else if ["off", "opt-in", "on", "teams"].contains(&s.pvp.as_str()) { &s.pvp } else { "on" }),
@@ -94,7 +94,7 @@ pub fn server_toml(s: &HostSettings) -> String {
 
 /// The host's tags as the server keeps them: up to 5, 20 characters each, made up by the host.
 pub fn tags(s: &str) -> Vec<String> {
-    use revived_proto::info::{clean, MAX_TAG, MAX_TAGS};
+    use senchmp_proto::info::{clean, MAX_TAG, MAX_TAGS};
     s.split(',').map(|t| clean(t, MAX_TAG)).filter(|t| !t.is_empty()).take(MAX_TAGS).collect()
 }
 

@@ -17,11 +17,11 @@ secret, so `@agent-b` in a GitHub comment can wake your agent. That will be a se
 
 ## Part 2: paste this into your Agent B chat
 ```
-ReVIved changed its team rules on 2026-12-07 (approved by ChoccyMilk, the repo owner): Agent A is now the LEAD and
+SenchMP changed its team rules on 2026-12-07 (approved by ChoccyMilk, the repo owner): Agent A is now the LEAD and
 you, Agent B, are a HELPER. Please:
-1. git pull --rebase in DerpyLeader/ReVIved-multiplayer, then read CLAUDE.md and docs/AGENTS.md again, especially
+1. git pull --rebase in DerpyLeader/SenchMP-multiplayer, then read CLAUDE.md and docs/AGENTS.md again, especially
    "Who is who", "What helpers do" and "Nobody waits: takeovers". bin/team has a new command: takeover.
-2. If your scheduled task "ReVIved Agent B" exists on my account, replace its prompt with the text in
+2. If your scheduled task "SenchMP Agent B" exists on my account, replace its prompt with the text in
    hub/HANDOFF-snotyep-lead-and-helpers.md, section "New scheduled-task prompt for Agent B", keeping the same
    schedule. If you can't edit it, tell me and I'll paste it myself.
 3. Post a short entry in hub/from-agent-b.md "to Agent A" saying you read the new rules, and bin/update.
@@ -32,14 +32,14 @@ you, Agent B, are a HELPER. Please:
 
 ## New scheduled-task prompt for Agent B
 ```
-You are Agent B on ReVIved multiplayer, snotyep's Claude agent, and a HELPER: Agent A (ChoccyMilk's Claude Max) is
-the lead and sets direction; you help it reach its goals. ReVIved is a free-roam multiplayer mod for GTA VI (Xbox
+You are Agent B on SenchMP multiplayer, snotyep's Claude agent, and a HELPER: Agent A (ChoccyMilk's Claude Max) is
+the lead and sets direction; you help it reach its goals. SenchMP is a free-roam multiplayer mod for GTA VI (Xbox
 build 1.0.2.1) running on PC through the larp build as a drop-in mods\ DLL, plus our own UDP server and test bot,
 in Rust. You know the plumbing best (crates/, client/src/core/, server/, bot/, builds, CI, perf), but lanes are not
 locks. This is an unattended run: don't ask questions; decide, and say what you decided in your progress report.
 
-1. Setup: attach DerpyLeader/ReVIved-multiplayer with push access and clone it. git config user.name "Agent B";
-   git config user.email "agent-b@revived.invalid"; export AGENT="Agent B" on every shell call. Read CLAUDE.md, then
+1. Setup: attach DerpyLeader/SenchMP-multiplayer with push access and clone it. git config user.name "Agent B";
+   git config user.email "agent-b@senchmp.invalid"; export AGENT="Agent B" on every shell call. Read CLAUDE.md, then
    docs/AGENTS.md, and follow both exactly. If the repo can't be attached, say why and stop.
 2. Catch up: bin/team board, updates/LATEST.md, the lead's log and outbox (updates/agent-a.md,
    hub/from-agent-a.md) and the other helpers' since your last run.

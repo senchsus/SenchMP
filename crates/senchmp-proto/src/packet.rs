@@ -544,7 +544,7 @@ impl Packet {
         Ok(w.buf)
     }
 
-    /// Reads just enough to tell whether bytes are a ReVIved packet of our `PROTO`.
+    /// Reads just enough to tell whether bytes are a SenchMP packet of our `PROTO`.
     pub fn peek_proto(buf: &[u8]) -> Result<u16> {
         let mut r = Reader::new(buf);
         if r.u32()? != MAGIC {

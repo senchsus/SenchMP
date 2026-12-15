@@ -1,7 +1,7 @@
 //! B99/A80: ambient world sync, the server half. One player (the **host**) reports the traffic and
 //! pedestrians its game runs near it; the server keeps the newest report of each entity and, at
 //! [`RELAY_EVERY_US`], sends every other player the ones within [`AMBIENT_RADIUS_M`] of them, nearest
-//! first, at most [`MAX_PER_PLAYER`]. Off unless `ambient = true` in revived-server.toml.
+//! first, at most [`MAX_PER_PLAYER`]. Off unless `ambient = true` in senchmp-server.toml.
 //!
 //! Host choice: players say they can host with `AmbientOffer { on }`. A118 (area hosting): every player
 //! has a **source**: itself (it hosts the area around it) or a host within [`AREA_JOIN_M`]. A player
@@ -12,7 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use revived_net::proto::{ambient_flags, AmbientEntity, AmbientKind, AMBIENT_RADIUS_M};
+use senchmp_net::proto::{ambient_flags, AmbientEntity, AmbientKind, AMBIENT_RADIUS_M};
 
 /// Relay rate to the other players (10 Hz since 0.0.52; 5 Hz before).
 pub const RELAY_EVERY_US: u64 = 100_000;

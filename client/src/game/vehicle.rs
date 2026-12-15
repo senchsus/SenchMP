@@ -1,5 +1,5 @@
 //! The vehicle the local player is in (Agent A, A66; reads ported from larp `larp-hle/src/vehicle.rs`, which
-//! ported them from Darner / TrustNo1; GPL-3.0-or-later like ReVIved).
+//! ported them from Darner / TrustNo1; GPL-3.0-or-later like SenchMP).
 //!
 //! Peds and vehicles are entities with handles; their parts live in component pools ("ECS"): a per-type map of
 //! slot numbers (u16, `0xffff` = none) and a pool table (16 bytes per component: base, element size). The ped's
@@ -10,7 +10,7 @@
 //! run: the vehicle's transform (we read it as the ped's: same entity layout, type byte at +0x30 in both) → A70.
 
 use super::mem::{self, ptr_ok};
-use revived_proto::VehicleState;
+use senchmp_proto::VehicleState;
 
 const ENTITY_TYPE_OFF: usize = 0x30;
 const ENTITY_TYPE_VEHICLE: u8 = 2;

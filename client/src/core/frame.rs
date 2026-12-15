@@ -1,5 +1,5 @@
 //! B92: the game-thread tick, step 1: **is `look_pull` a once-per-frame function on the game thread?**
-//! `REVIVED_GAME_THREAD=1` hooks its entry (A65: larp hooks it only with `LARP_MOUSE_CAMERA` =
+//! `SENCHMP_GAME_THREAD=1` hooks its entry (A65: larp hooks it only with `LARP_MOUSE_CAMERA` =
 //! direct/1/native, which the runner never sets) with a routine that only counts calls and notes the
 //! calling thread. The log line every 5 s compares the rate with larp's frame rate (~30 fps on Series
 //! S). Step 2 (B92): the session tick runs here by default (frame mode), see `core::tick::hook_modes`.
@@ -14,10 +14,10 @@ use super::hook::{hook_entry, Regs};
 use super::tick::{frame_step, Ticker};
 use crate::game::real::RealGame;
 
-/// Set in frame mode (the default; off with REVIVED_TICK_ON_FRAME=0): the session tick runs from the hook (B92).
+/// Set in frame mode (the default; off with SENCHMP_TICK_ON_FRAME=0): the session tick runs from the hook (B92).
 static TICKER: OnceLock<(Arc<Mutex<Ticker<RealGame>>>, Instant)> = OnceLock::new();
 
-/// Frame mode on: the hook ticks `ticker`, timing from `epoch` like revived-main.
+/// Frame mode on: the hook ticks `ticker`, timing from `epoch` like senchmp-main.
 pub fn set_ticker(ticker: Arc<Mutex<Ticker<RealGame>>>, epoch: Instant) {
     let _ = TICKER.set((ticker, epoch));
 }

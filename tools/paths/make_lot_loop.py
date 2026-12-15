@@ -2,7 +2,7 @@
 """A70 test route on the Chapter 3 fixture (Vice City parking lot, open tarmac where the A77 'jason' bot walked).
 
 Stands (0-35 s), drives a loop of radius 9 m at 5 m/s around the lot centre (35-95 s, any loaded car: model 0,
-driver seat), gets out and walks away (95-130 s). Output: revived-net path format (see crates/revived-net/src/path.rs).
+driver seat), gets out and walks away (95-130 s). Output: senchmp-net path format (see crates/senchmp-net/src/path.rs).
     python3 tools/paths/make_lot_loop.py > lot-drive-loop.txt
 """
 import math

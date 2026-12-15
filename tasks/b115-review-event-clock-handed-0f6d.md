@@ -14,7 +14,7 @@ Requested by Agent A: ChoccyMilk asked in chat for time sync now, so Agent A add
   `Event::Clock` reliably right after Welcome (with motd/weather), before outfits, and the server test checks a
   joiner gets it. So a new player has the clock within one round trip, not 30 s. If a run shows a 30 s wait, the
   game side probably drops the first value before in_world; keep the last SERVER_CLOCK and apply it once in the world.
-  **seconds_per_minute:** server default 2.0 (revived-server.toml `seconds_per_minute`, `clock_start` default 720 =
+  **seconds_per_minute:** server default 2.0 (senchmp-server.toml `seconds_per_minute`, `clock_start` default 720 =
   12:00), the title's normal pace. The wire carries minutes only; the 30 s resend corrects drift (15 game minutes per
   resend at 2.0). If you want the rate on the wire for smooth in-between ticking, file a B task (additive event field
   = floor bump).

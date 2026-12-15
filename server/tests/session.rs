@@ -3,9 +3,9 @@
 
 use std::net::SocketAddr;
 
-use revived_net::proto::{Event, Packet, PlayerState, RefuseReason};
-use revived_net::{ClientConfig, ClientLink, LinkEvent, LinkState};
-use revived_server::{Config, Server, TICK_US};
+use senchmp_net::proto::{Event, Packet, PlayerState, RefuseReason};
+use senchmp_net::{ClientConfig, ClientLink, LinkEvent, LinkState};
+use senchmp_server::{Config, Server, TICK_US};
 
 const V: [u16; 3] = [0, 0, 1];
 
@@ -318,7 +318,7 @@ fn a_late_hello_starts_a_new_session_and_the_client_follows() {
     w.run(5);
     let session = w.clients[a].link.conn().session;
     // A copy of alice's first Hello, delayed in the network, turns up now.
-    let late = revived_net::raw(revived_net::proto::Message::Hello {
+    let late = senchmp_net::raw(senchmp_net::proto::Message::Hello {
         name: "alice".into(),
         password_hash: [0; 32],
         version: V,
@@ -447,7 +447,7 @@ fn hits_reach_only_their_target_capped() {
     w.clients[0].link.send_event(Event::Hit { id: 0, target: 200, damage: 10 }); // nobody
     w.run(3);
     assert_eq!(hits(&w.clients[1]), vec![(p0, p1, 40)]);
-    assert_eq!(hits(&w.clients[2]), vec![(p0, p2, revived_server::combat::DAMAGE_CAP)]);
+    assert_eq!(hits(&w.clients[2]), vec![(p0, p2, senchmp_server::combat::DAMAGE_CAP)]);
     assert!(hits(&w.clients[0]).is_empty() && hits(&w.clients[3]).is_empty());
     let c = w.server.combat;
     assert_eq!((c.hits_delivered, c.hits_dropped, c.damage_capped), (2, 2, 1));
@@ -603,7 +603,7 @@ fn ambient_keys(c: &Client) -> std::collections::BTreeSet<u16> {
 
 /// Cars at x = 0, 10, 20, ... 490 m on the host's side; walker() puts client i at x = i * 100.
 fn host_report(w: &mut World, host: usize) {
-    use revived_net::proto::AmbientEntity;
+    use senchmp_net::proto::AmbientEntity;
     let cars: Vec<AmbientEntity> =
         (0..50).map(|i| AmbientEntity { key: i, pos: [i as f64 * 10.0, 0.0, 10.0], rot: [0.0, 0.0, 0.0, 1.0], ..Default::default() }).collect();
     let a = w.clients[host].addr;
@@ -733,7 +733,7 @@ fn ambient_ped_outfits_reach_others_and_late_joiners() {
 /// only the older report carried.
 #[test]
 fn a_late_older_host_report_does_not_move_an_entity_back() {
-    use revived_net::proto::AmbientEntity;
+    use senchmp_net::proto::AmbientEntity;
     let mut w = World::new(Config { ambient: true, ..Config::default() });
     let a = w.add(cfg("host", ""));
     let b = w.add(cfg("viewer", ""));
@@ -876,7 +876,7 @@ fn ambient_world() -> (World, usize, usize) {
 
 /// The host's ped `key` and vehicle `key` (the same number, A117/c93-47), near walker(1).
 fn report_ped_and_car(w: &mut World, host: usize, key: u16) {
-    use revived_net::proto::{AmbientEntity, AmbientKind};
+    use senchmp_net::proto::{AmbientEntity, AmbientKind};
     let e = |kind| AmbientEntity { key, kind, pos: [100.0, 0.0, 10.0], rot: [0.0, 0.0, 0.0, 1.0], ..Default::default() };
     let a = w.clients[host].addr;
     let now = w.now;
@@ -900,7 +900,7 @@ fn kills(c: &Client) -> Vec<(u16, u8)> {
 /// key, a vehicle-only key, a bad `how` and the host's own kill never do.
 #[test]
 fn ambient_kills_reach_the_host_only_for_its_held_peds() {
-    use revived_net::proto::{AmbientEntity, AmbientKind};
+    use senchmp_net::proto::{AmbientEntity, AmbientKind};
     let (mut w, a, b) = ambient_world();
     report_ped_and_car(&mut w, a, 7);
     // Vehicle-only key 9.
@@ -936,7 +936,7 @@ fn looks(c: &Client) -> Vec<u16> {
 /// 20 Hz relay over a lossy link, and a chat line queued behind it still arrives.
 #[test]
 fn a_late_joiner_gets_a_full_backlog_of_looks_and_outfits() {
-    use revived_net::proto::{AmbientEntity, AmbientKind, MAX_LOOK, MAX_OUTFIT};
+    use senchmp_net::proto::{AmbientEntity, AmbientKind, MAX_LOOK, MAX_OUTFIT};
     let (mut w, a, b) = ambient_world();
     let mut ents = Vec::new();
     for k in 1..=120u16 {
@@ -992,7 +992,7 @@ fn a_late_joiner_gets_a_full_backlog_of_looks_and_outfits() {
 /// B121: a live look for a key still in a joiner's backlog replaces the pending one (no older look after it).
 #[test]
 fn a_live_look_replaces_the_pending_backlog_copy() {
-    use revived_net::proto::{AmbientEntity, AmbientKind, MAX_LOOK};
+    use senchmp_net::proto::{AmbientEntity, AmbientKind, MAX_LOOK};
     let (mut w, a, _b) = ambient_world();
     let ents: Vec<_> = (1..=40u16)
         .map(|k| AmbientEntity { key: k, kind: AmbientKind::Vehicle, pos: [100.0, 0.0, 10.0], rot: [0.0, 0.0, 0.0, 1.0], ..Default::default() })
@@ -1034,7 +1034,7 @@ fn a_live_look_replaces_the_pending_backlog_copy() {
 /// B121: AmbientCombat only from a host and capped per host; Wanted capped per player.
 #[test]
 fn ambient_combat_and_wanted_are_rate_limited() {
-    use revived_server::combat::{AMBIENT_COMBAT_BURST, WANTED_BURST};
+    use senchmp_server::combat::{AMBIENT_COMBAT_BURST, WANTED_BURST};
     let (mut w, a, b) = ambient_world();
     report_ped_and_car(&mut w, a, 7);
     w.clients[b].link.send_event(Event::AmbientCombat { key: 7, weapon: 1, target: 0, flags: 0, shots: 0 });

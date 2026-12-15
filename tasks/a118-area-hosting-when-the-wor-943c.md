@@ -17,9 +17,9 @@ Requested by the tester (ChoccyMilk, chat 2026-12-07): 'after host goes away fro
   Client (`dedicated.rs`): `adopt_copies` when we followed someone and now host (walkers TASK_WANDER_STANDARD,
   drivers TASK_VEHICLE_DRIVE_WANDER with style 786603, scenario/down/dead left as they are), kept in
   `handed_peds`/`handed_cars` until 250 m away or until another player hosts here again; `drop_copies` when
-  the host we follow changes to another one (keys are per host). `REVIVED_HANDOVER=0` turns adoption off.
+  the host we follow changes to another one (keys are per host). `SENCHMP_HANDOVER=0` turns adoption off.
   Test command: `world LABEL` prints an `area:` line. Job c93-46: host leaves at t=40, comes back at t=100
-  (`watch on` on game 1 with REVIVED_TEST_WATCH_OFF=1), game 2 leaves at t=180.
+  (`watch on` on game 1 with SENCHMP_TEST_WATCH_OFF=1), game 2 leaves at t=180.
   Not known yet: whether peds made by us accept the wander/drive tasks, and what the title does with them later.
 
 - 2026-12-07 (Agent A), c93-46: works. Host left: game 2 took over 31 walkers, 3 drivers, 6 in scenario, 42
@@ -33,7 +33,7 @@ HANDOFF (Agent A, 2026-12-07)
   the c93-46 attempt was spoilt by a teleport of game 2 at the same moment); (2) a third player in the area
   during a host change: its copies are dropped and remade (visible pop); carrying copies over needs a key map
   from the old host's keys to the new host's entities; (3) join/leave distances (100/160 m) are constants in
-  server/src/ambient.rs, not in revived-server.toml; (4) taken-over cars and peds are removed by us at 250 m,
+  server/src/ambient.rs, not in senchmp-server.toml; (4) taken-over cars and peds are removed by us at 250 m,
   not by the title.
 - Next step: job like c93-46 but with game 2's menu keys left alone and `watch on` only on game 1.
 

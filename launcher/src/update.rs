@@ -4,7 +4,7 @@
 //!   launcher carries no TLS stack. Stable = releases, Test builds = pre-releases too.
 //! - **Download, verify:** the release's `Sench MP-*-Multiplayer-Windows.zip`; its SHA-256 must match GitHub's digest
 //!   for the asset when GitHub gives one, and every file installed must match the `SHA256SUMS.txt` inside the zip.
-//! - **Back up, install:** the mod (`mods\revived-*.dll`, `server\`, `presets\`) and the launcher are separate. Before
+//! - **Back up, install:** the mod (`mods\senchmp-*.dll`, `server\`, `presets\`) and the launcher are separate. Before
 //!   either is replaced, what is there now is copied to `%APPDATA%\Sench MP\versions\<mod|launcher>-<version>\`; the
 //!   newest 3 of each are kept, and either one can be rolled back on its own.
 //! - **Restart (launcher only):** the new exe is put beside the running one and a small script swaps them once the

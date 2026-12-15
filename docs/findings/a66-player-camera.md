@@ -1,6 +1,6 @@
 # A66: local player state and camera (Agent A, 2026-12-06)
 
-Found on the tester's PC through the ReVIved runner (A69), with revived-probe snapshots (raw memory, kept on the
+Found on the tester's PC through the SenchMP runner (A69), with senchmp-probe snapshots (raw memory, kept on the
 PC) analysed by `tools/analysis/snapshots.py`. Build 1.0.2.1 under larp v1.1.6, Series S. Numbers and offsets only.
 
 ## Runner jobs

@@ -3,7 +3,7 @@ use super::{Job, Server};
 use std::io::{self,Write,Read};
 use std::path::Path;
 use std::fs::{File,OpenOptions};
-use revived_net::proto::sha256;
+use senchmp_net::proto::sha256;
 
 const LIMIT:u64=128*1024;
 const MAGIC:&[u8]=b"SENCH-WORLD-1";

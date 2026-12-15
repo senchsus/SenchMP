@@ -1,4 +1,4 @@
-//! Recorded paths for revived-bot (and `REVIVED_RECORD` in the client).
+//! Recorded paths for senchmp-bot (and `SENCHMP_RECORD` in the client).
 //!
 //! One keyframe per line, whitespace-separated, `#` starts a comment:
 //! ```text
@@ -12,7 +12,7 @@
 use std::f32::consts::{PI, TAU};
 use std::fmt;
 
-use revived_proto::{MoveMode, PlayerState, VehicleState};
+use senchmp_proto::{MoveMode, PlayerState, VehicleState};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PathError {
@@ -172,7 +172,7 @@ impl Path {
     }
 }
 
-/// One line of a path file for `state` at `t` seconds (what `REVIVED_RECORD` writes).
+/// One line of a path file for `state` at `t` seconds (what `SENCHMP_RECORD` writes).
 pub fn format_line(t: f64, s: &PlayerState) -> String {
     let mut line = format!("{t:.3} {:.3} {:.3} {:.3} {:.4} {}", s.pos[0], s.pos[1], s.pos[2], s.heading, s.move_mode as u8);
     if let Some(v) = &s.vehicle {

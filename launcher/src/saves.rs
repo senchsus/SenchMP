@@ -270,13 +270,13 @@ fn fnv(b: &[u8]) -> u64 {
     b.iter().fold(0xcbf2_9ce4_8422_2325, |h, &x| (h ^ u64::from(x)).wrapping_mul(0x100_0000_01b3))
 }
 
-/// Saves the launcher suggests: folders under `Downloads\revived\saves` that hold a save, and the boat save zip
-/// the ReVIved runner uses (`Downloads\0009000000000001.zip`).
+/// Saves the launcher suggests: folders under `Downloads\senchmp\saves` that hold a save, and the boat save zip
+/// the SenchMP runner uses (`Downloads\0009000000000001.zip`).
 pub fn suggestions() -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Some(home) = crate::home_dir() {
         let dl = home.join("Downloads");
-        if let Ok(rd) = std::fs::read_dir(dl.join("revived").join("saves")) {
+        if let Ok(rd) = std::fs::read_dir(dl.join("senchmp").join("saves")) {
             for e in rd.flatten() {
                 if e.path().join(USER).is_dir() || is_zip_path(&e.path()) {
                     v.push(e.path());
@@ -344,7 +344,7 @@ pub fn export_zip(user: &Path, out: &Path) -> io::Result<()> {
     std::fs::rename(tmp, out)
 }
 
-/// A save the launcher keeps: a backup (`Larp\save-backups\<time>\`) or a named slot (`%APPDATA%\ReVIved\slots\<name>\`).
+/// A save the launcher keeps: a backup (`Larp\save-backups\<time>\`) or a named slot (`%APPDATA%\SenchMP\slots\<name>\`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stored {
     /// The folder holding `0009000000000001`.

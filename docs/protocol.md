@@ -1,12 +1,12 @@
-# ReVIved wire protocol v0 (owner Agent B, B90)
+# SenchMP wire protocol v0 (owner Agent B, B90)
 
-Implemented in `crates/revived-proto` (encoding) and `crates/revived-net` (acks, reliable events,
-clock sync, interpolation). Any wire change bumps `PROTO` (`revived_proto::PROTO`) in the same commit
+Implemented in `crates/senchmp-proto` (encoding) and `crates/senchmp-net` (acks, reliable events,
+clock sync, interpolation). Any wire change bumps `PROTO` (`senchmp_proto::PROTO`) in the same commit
 as this file. Client and server refuse a different `PROTO`.
 
 **Versioning since builds reach the PC (B100):** `PROTO` stays 0. A change that older builds can't read
 (a new event type, a new field) goes in together with a server **version floor** (`MIN_PATCH_0_0` in
-revived-server): once the server is at least that version it refuses older clients with WrongVersion and
+senchmp-server): once the server is at least that version it refuses older clients with WrongVersion and
 a "please update" text, instead of a silent `PROTO` mismatch. A `PROTO` bump is only for a change the
 floor can't cover, and needs a human's OK (CLAUDE.md). Floors so far: 0.0.33 (Outfit), 0.0.35 (shooter id in
 Shot and Hit), 0.0.47 (vehicle colours, B102; Ambient message and events, B99), 0.0.50 (aim direction, B117), 0.0.54 (AmbientKill with `how` and the ped activity slots, A109/A110), 0.0.57 (WorldWeather, A113), 0.0.61 (VehicleStatus, A114), 0.0.62 (VehicleStatus health scale fixed, area hosting, A118), 0.0.63 (vehicle presets, AmbientCombat, Wanted, A114/A116). A floor only protects a new server from old clients: run the
@@ -40,7 +40,7 @@ duplicates and delivers events in `rseq` order. Any message kind can carry a rel
 ## Messages
 | kind | name | dir | body |
 |---|---|---|---|
-| 1 | Hello | c→s | name (u8 len + utf8, ≤ 24), password hash (32 bytes, SHA-256 of session password + server salt from Challenge), revived version (u16 ×3), title exe SHA-256 (32 bytes) |
+| 1 | Hello | c→s | name (u8 len + utf8, ≤ 24), password hash (32 bytes, SHA-256 of session password + server salt from Challenge), senchmp version (u16 ×3), title exe SHA-256 (32 bytes) |
 | 2 | Challenge | s→c | salt (16 bytes), the first reply to a Hello without a valid hash |
 | 3 | Welcome | s→c | player id u8, tick rate u8 (20), server time u64 µs, players already in (id + name) |
 | 4 | Refuse | s→c | reason u8 (1 = wrong build, 2 = wrong version, 3 = password, 4 = full, 5 = name taken) + text |
@@ -127,7 +127,7 @@ vel       f32×3  m/s
 flags     u8     bit0 driven (vehicle has a driver), bit1 dead/wrecked, bit2 police,
                  bit6 parked (B116/A101: no driver, standing; the receiver matches its own parked car)
 ```
-- **Host choice:** a client with `ambient = true` (revived.toml / `REVIVED_AMBIENT=1`) sends AmbientOffer{on}
+- **Host choice:** a client with `ambient = true` (senchmp.toml / `SENCHMP_AMBIENT=1`) sends AmbientOffer{on}
   once per join. **Area hosting (A118, 0.0.62):** every player has a *source*: itself (it hosts the area it is
   in) or a host within 100 m (`AREA_JOIN_M`). A follower more than 160 m (`AREA_LEAVE_M`) from its host, or
   whose host left or stopped offering, joins a host within 100 m or hosts its own area; its game keeps the
@@ -174,16 +174,16 @@ flags     u8     bit0 driven (vehicle has a driver), bit1 dead/wrecked, bit2 pol
 - **Client:** relays older than one already passed on are dropped (UDP reorder). The game side goes through
   `GameApi::ambient_host / ambient_report / ambient_apply` (all default to nothing, so a game without A80's
   code ignores ambient sync).
-- Test fixture: `revived-bot --ambient-host N` offers and reports N fake cars around itself; every bot logs
-  the host and the ambient entities it received. `revived-server --ambient` switches it on.
+- Test fixture: `senchmp-bot --ambient-host N` offers and reports N fake cars around itself; every bot logs
+  the host and the ambient entities it received. `senchmp-server --ambient` switches it on.
 
-## Smoothing (revived-net `InterpBuffer`)
+## Smoothing (senchmp-net `InterpBuffer`)
 Remote players are drawn 100 ms behind the synced server clock, interpolated between the two
 snapshots around that time (position and velocity linearly, heading the short way round, vehicle
 rotation by normalised lerp; discrete fields from the older one). Past the newest snapshot they
 extrapolate along their velocity for up to 250 ms, then freeze.
 
-## Joining (B91, `revived_net::ClientLink` + `revived-server`)
+## Joining (B91, `senchmp_net::ClientLink` + `senchmp-server`)
 Packets before Welcome have `session` 0, `seq`/`ack` 0 and no reliable part.
 1. The client sends Hello every 500 ms until answered, with a zero password hash until it has a salt.
 2. The server checks, in order: version (major and minor must equal the server's; patch may differ;
@@ -241,13 +241,13 @@ Packets before Welcome have `session` 0, `seq`/`ack` 0 and no reliable part.
 - **Client, snapshots (B97):** batches of one tick can arrive out of order. The client keeps each entry that is
   newer (`server_time_us`) than the last one it passed on for that player, from any packet; per player, times only
   go forward.
-- Config file `revived-server.toml` (flat `key = value`): `port` (7777), `bind` ("0.0.0.0"),
+- Config file `senchmp-server.toml` (flat `key = value`): `port` (7777), `bind` ("0.0.0.0"),
   `password` (""), `max_players` (16, valid range 1–16), `motd`, `exe_sha256` (""),
   `clock_start` (720), `seconds_per_minute` (2.0), `weather` (0 = none), `ambient` (false), `pvp` ("on"; also
   `--pvp RULE`, B129), `record` ("" = off;
   B107: a folder; each run writes `session-<unix time>/<nn>-<name>.path`, one path file per player stint at
   10 Hz, replayed with `bot/replay/replay.py`; also `--record DIR`). Example:
-  `server/revived-server.example.toml`.
+  `server/senchmp-server.example.toml`.
 
 ## SenchMP 0.2.x
 

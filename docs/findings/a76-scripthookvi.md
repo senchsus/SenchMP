@@ -25,7 +25,7 @@ the game's own script update.
 - No registry writes, and nothing that deletes files.
 - The injector does the usual `OpenProcess` / `CreateRemoteThread` injection. It skips system and common desktop
   processes. It can relaunch itself elevated (`--elevated`, `ShellExecuteW`).
-- It looks like a genuine modding tool, but it's a closed binary from an unknown author. **ReVIved does not depend
+- It looks like a genuine modding tool, but it's a closed binary from an unknown author. **SenchMP does not depend
   on it or ship it.** Only facts from its SDK (names, hashes, calling convention) are used here.
 
 ## 1. 816 named natives (tools/shvi/shvi_native_names.json)
@@ -59,7 +59,7 @@ Ones that matter for puppets and vehicles (A68, A70, A74):
 There is no CREATE_PED, CREATE_VEHICLE or CLONE_PED in the SDK. Ped creation still goes through VIper's engine
 functions (`CREATE_PED_FROM_PARAMS`, A74) or A72's clone path.
 
-## 2. The calling convention (useful for any native call ReVIved makes)
+## 2. The calling convention (useful for any native call SenchMP makes)
 From `native_caller.h`:
 - **Entity handles are 16-byte GUIDs `{u64 lo, u64 hi}`**, not GTA V's 32-bit ints, and are pushed as **two**
   arguments. This matches A74's `OUTFIT_REQUEST_IS_LOADED(u64 lo, u64 hi)`.
@@ -79,7 +79,7 @@ From `native_caller.h`:
   common. Only the full 19 bytes identify it.
 - Unverified on the dump: find the 19 bytes in the title image (base + RVA) before using it.
 
-## 4. Other SDK features that correspond to ReVIved work
+## 4. Other SDK features that correspond to SenchMP work
 `worldGetAllPeds` / `Vehicles` / `Objects` (GUID lists), `shviGetRenderViewProj` and `shviGetRenderCamFrame`
 (A66's camera), and `shviEmbedInit(imageBase, textBase, …)`, which lets a host start the hook on an image it
 mapped itself.

@@ -167,7 +167,7 @@ impl World {
                 let n_cowering = self.native(N_IS_PED_COWERING);
                 for (key, (a, e, _, _)) in self.amb_peds.iter().filter(|(_, (a, _, _, _))| a.live()) {
                     if engine::position(a.ptr).distance(me) <= 30.0 {
-                        let host = (e.flags & revived_proto::ambient_flags::DEAD != 0) as u8;
+                        let host = (e.flags & senchmp_proto::ambient_flags::DEAD != 0) as u8;
                         // Bit 0 down, bit 1 cowering (host's report); bit 2: the copy cowers here.
                         let cowers = ped_has_tasks(a.ptr) && n_cowering.is_some_and(|n| cmd::invoke(n, Args::new().handle(Handle(engine::script_handle(a.ptr))), 1).bool());
                         // Bit 3: the host reports it intimidated; bit 4: the copy runs the intimidated task here.

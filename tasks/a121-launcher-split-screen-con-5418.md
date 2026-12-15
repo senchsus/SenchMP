@@ -5,7 +5,7 @@ created_by: agent-a
 updated: 2026-12-08T17:31:39Z
 
 ## Details
-Requested by ChoccyMilk (2026-12-08, in chat): Play gets 'Launch with no mods' (LARP_NO_MODS=1, larp started like launch.ps1), a split-screen mode (two games side by side, Mouse & keyboard or Controller 1-4 per game; DLL REVIVED_PAD swaps larp.exe's XInput imports so each game reads one pad), and a Previous sessions page (duration, players, ping min/avg/max, sync problems, errors from the client logs). DLL 0.0.66.
+Requested by ChoccyMilk (2026-12-08, in chat): Play gets 'Launch with no mods' (LARP_NO_MODS=1, larp started like launch.ps1), a split-screen mode (two games side by side, Mouse & keyboard or Controller 1-4 per game; DLL SENCHMP_PAD swaps larp.exe's XInput imports so each game reads one pad), and a Previous sessions page (duration, players, ping min/avg/max, sync problems, errors from the client logs). DLL 0.0.66.
 
 ## Notes
 
@@ -20,7 +20,7 @@ Requested by ChoccyMilk (2026-12-08, in chat): Play gets 'Launch with no mods' (
     checked on a real 36-min two-PC log: 2 players, ping 0.3/2.1/2.5 ms, 16 car corrections, 41 turn snaps.
   - Overlap: `bin/team status` warned that @agent-a-2's (stale, 15 h) status lists client/src/core/entry.rs;
     my change there is a 7-line insert after config parsing (install the pad filter).
-  - On the PC: `Downloads\revived\release-0.0.66\ReVIved-0.0.66\` (ReVIved-Launcher-2.1.0.exe, revived-0.0.66-lan.dll,
+  - On the PC: `Downloads\senchmp\release-0.0.66\SenchMP-0.0.66\` (SenchMP-Launcher-2.1.0.exe, senchmp-0.0.66-lan.dll,
     server, presets), every file SHA-256 checked against SHA256SUMS.txt.
   - Not yet run on the PC: split screen and the pad filter (the tester is at the PC trying the launcher).
     Look for "controllers: only Controller N ..." / "controllers: none ..." in the session's client logs.

@@ -1,5 +1,5 @@
 //! Previous sessions: each LAUNCH gets a folder in `%APPDATA%\Sench MP\sessions\<yyyyMMdd-HHmmss>\` with
-//! `session.toml` (what was launched) and the client log(s) the DLL writes there (`REVIVED_LOG`):
+//! `session.toml` (what was launched) and the client log(s) the DLL writes there (`SENCHMP_LOG`):
 //! `client.log`, and `client-2.log` for split screen's second game. The stats come from those logs, so they
 //! work with any Sench MP build: every 5 s the client logs a summary line (`..., rtt 2.1 ms`), a `dedicated:`
 //! line with its sync counters, and a `budget:` line; joins and leaves are logged as they happen.

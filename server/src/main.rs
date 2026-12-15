@@ -1,4 +1,4 @@
-//! revived-server: UDP relay and session owner. Owner: Agent B (B91).
+//! senchmp-server: UDP relay and session owner. Owner: Agent B (B91).
 //!
 //! ```text
 //! senchmp-server [--config senchmp-server.toml] [--port N] [--bind ADDR] [--password PW] [--ambient] [--record DIR] [--pvp off|opt-in|on|teams]
@@ -11,9 +11,9 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use revived_net::Socket;
-use revived_server::record::{Rec, Recorder};
-use revived_server::{Config, LogLine, Server, TICK_US};
+use senchmp_net::Socket;
+use senchmp_server::record::{Rec, Recorder};
+use senchmp_server::{Config, LogLine, Server, TICK_US};
 
 const USAGE: &str = "usage: senchmp-server [--trio|--duo] [--config FILE] [--port N] [--bind ADDR] [--password PW] [--ambient] [--record DIR] [--pvp off|opt-in|on|teams]";
 
@@ -61,7 +61,7 @@ fn load_config(args: &[String]) -> Result<Config, String> {
             "--bind" => cfg.bind = v.to_string(),
             "--password" => cfg.password = v.to_string(),
             "--record" => cfg.record = v.to_string(),
-            "--pvp" => cfg.pvp = revived_server::pvp::Rule::parse(v).ok_or(format!("--pvp: {v:?} is not off, opt-in, on or teams"))?,
+            "--pvp" => cfg.pvp = senchmp_server::pvp::Rule::parse(v).ok_or(format!("--pvp: {v:?} is not off, opt-in, on or teams"))?,
             "--ambient" => cfg.ambient = true,
             _ => unreachable!(),
         }
@@ -88,7 +88,7 @@ fn main() -> ExitCode {
         }
         cfg.max_players=if duo {2} else {3};
         cfg.ambient=true;
-        cfg.pvp=revived_server::pvp::Rule::parse("off").unwrap();
+        cfg.pvp=senchmp_server::pvp::Rule::parse("off").unwrap();
     }
     let addr = format!("{}:{}", cfg.bind, cfg.port);
     let mut sock = match Socket::bind(&addr) {
@@ -105,7 +105,7 @@ fn main() -> ExitCode {
         "senchmp-server {} listening on udp {} (proto {}, max {} players, password {}, build check {})",
         env!("CARGO_PKG_VERSION"),
         sock.local_addr().map(|a| a.to_string()).unwrap_or(addr),
-        revived_net::proto::PROTO,
+        senchmp_net::proto::PROTO,
         cfg.max_players,
         if cfg.password.is_empty() { "off" } else { "on" },
         if cfg.exe_sha256.is_some() { "on" } else { "off" },
@@ -139,7 +139,7 @@ fn main() -> ExitCode {
     let mut next_save=0;
     let mut attempted_revision=saved.5;
     let mut last_save=now_us();
-    let send = |sock: &Socket, out: Vec<(revived_net::proto::Packet, SocketAddr)>| {
+    let send = |sock: &Socket, out: Vec<(senchmp_net::proto::Packet, SocketAddr)>| {
         for (p, to) in out {
             if let Err(e) = sock.send(&p, to) {
                 // Over-size or a dead address: worth a line, never fatal.

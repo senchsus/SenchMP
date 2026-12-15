@@ -4,7 +4,7 @@
 //! A143 (0.0.91): the tester's redesign ("Sench MP in-game menu", docs/F8-MENU.md) replaces the old text menu:
 //! a page tree drawn by `MenuPanel` in the name-tag movie (`root.menu2`). Keys: F8 open/close, arrows move,
 //! Enter select, Backspace back, Left/Right change, F search, Shift+Enter favourite/save; the old F-keys still
-//! work (F9/F10 move, F11 select, F7 back, F6 change). `REVIVED_MENU=classic` brings back the old text menu
+//! work (F9/F10 move, F11 select, F7 back, F6 change). `SENCHMP_MENU=classic` brings back the old text menu
 //! (F7 next page, F9/F10 up/down, F11 do it, F6 the page's second action).
 use std::time::{Duration, Instant};
 use std::{path::Path, sync::OnceLock};
@@ -446,10 +446,10 @@ impl Menu {
 // ---------------------------------------------------------------------------------------------------------------
 // A143: the new menu.
 
-/// `REVIVED_MENU=classic`: the old text menu.
+/// `SENCHMP_MENU=classic`: the old text menu.
 fn classic_menu() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_MENU").is_ok_and(|v| v.eq_ignore_ascii_case("classic")))
+    *ON.get_or_init(|| std::env::var("SENCHMP_MENU").is_ok_and(|v| v.eq_ignore_ascii_case("classic")))
 }
 
 const THEME_KEYS: [&str; 5] = ["original", "slate", "daylight", "leonida-dusk", "warming"];

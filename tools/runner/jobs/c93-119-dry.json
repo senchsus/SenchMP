@@ -1,9 +1,9 @@
 {
  "console": "series-s",
- "saves_from": "C:\\Users\\<user>\\Downloads\\revived\\saves\\vice city cpt3",
+ "saves_from": "C:\\Users\\<user>\\Downloads\\senchmp\\saves\\vice city cpt3",
  "mods": [
-  "revived-probe-0.0.3.dll",
-  "revived-0.0.86-c1024.dll"
+  "senchmp-probe-0.0.3.dll",
+  "senchmp-0.0.86-c1024.dll"
  ],
  "id": "c93-119-dry",
  "max_seconds": 600,
@@ -11,28 +11,28 @@
  "screenshot_every": 0,
  "about": "A117 two clerks (0.0.86): host (game 1) in the jewellery store first, game 2 walks in at t=30. Pass: on game 2, own peds in the store gone or claimed/hidden within 5 s of arrival (ownpeds: undeletable, hidden, copy_same), staff_claimed or staff_hidden > 0 if any own staff stayed; screenshots s1/s2 show one clerk.",
  "env": {
-  "REVIVED_SERVER": "127.0.0.1:52937",
-  "REVIVED_NAME": "choccy",
-  "REVIVED_PUPPETS": "1",
-  "REVIVED_OVERLAY": "0",
-  "REVIVED_DEDICATED": "1",
-  "REVIVED_AMBIENT": "1",
-  "REVIVED_AMBIENT_PEDS": "1"
+  "SENCHMP_SERVER": "127.0.0.1:52937",
+  "SENCHMP_NAME": "choccy",
+  "SENCHMP_PUPPETS": "1",
+  "SENCHMP_OVERLAY": "0",
+  "SENCHMP_DEDICATED": "1",
+  "SENCHMP_AMBIENT": "1",
+  "SENCHMP_AMBIENT_PEDS": "1"
  },
  "second": {
   "name": "viewer",
   "settle": 5,
   "env": {
-   "REVIVED_GREY": "watch"
+   "SENCHMP_GREY": "watch"
   }
  },
  "bot": {
-  "bin": "revived-0.0.86-c1024",
+  "bin": "senchmp-0.0.86-c1024",
   "port": 52937,
   "bots_at": "world",
   "sha256": {
-   "revived-server.exe": "127A2D13069077FC2D13A2DFA60D8C8FC0C20E4D2C1BA0FCB0F0DA969CAC7A15",
-   "revived-bot.exe": "8922E2B7286D1148020363ED6FDAFABC7A1A87EB6705D662BD244233E91A8289"
+   "senchmp-server.exe": "127A2D13069077FC2D13A2DFA60D8C8FC0C20E4D2C1BA0FCB0F0DA969CAC7A15",
+   "senchmp-bot.exe": "8922E2B7286D1148020363ED6FDAFABC7A1A87EB6705D662BD244233E91A8289"
   },
   "bots": [
    {

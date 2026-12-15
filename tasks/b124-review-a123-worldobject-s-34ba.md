@@ -20,7 +20,7 @@ Self-filed by agent-b (helper review order). Read 4c74d91/04b6752: server keeps 
 2. Eviction: `pop_first()` drops the lowest (model hash, place), not the oldest, and can drop the report just
    inserted. Now the least recently reported goes, and joiners get the newest 300 (was: the 300 lowest hashes).
 3. A restarted client (same address and name, new session) got no object states. Now it does.
-Tests: server/tests/objects.rs, 5 tests incl. 10% loss; 1-3 fail on the old code. cargo test -p revived-server
+Tests: server/tests/objects.rs, 5 tests incl. 10% loss; 1-3 fail on the old code. cargo test -p senchmp-server
 all green; server cross-builds for x86_64-pc-windows-gnu.
 For the lead, not changed (your call):
 - The server keys a state on the exact f32 bits of the place. Two games that see the same case at slightly

@@ -1,4 +1,4 @@
-# Handoff: start ReVIved multiplayer as its own project
+# Handoff: start SenchMP multiplayer as its own project
 
 > **Note (2026-12-06):** this is the handoff the repo was set up from. One part changed: Agent B is **snotyep's** agent, run from snotyep's own Claude account, not a second agent on the tester's. See `docs/AGENTS.md` and `hub/`.
 
@@ -7,23 +7,23 @@ That chat needs GitHub access.
 
 ---
 
-I'm starting **ReVIved multiplayer** as its own project, separate from my GTA VI translation-layer
+I'm starting **SenchMP multiplayer** as its own project, separate from my GTA VI translation-layer
 project (xVIce, in the repo `snotyep/team-workspace`). Set it up from this handoff.
 
-## What ReVIved is
-ReVIved is a free-roam multiplayer mod for GTA VI (Xbox build 1.0.2.1). It runs on PC through the
+## What SenchMP is
+SenchMP is a free-roam multiplayer mod for GTA VI (Xbox build 1.0.2.1). It runs on PC through the
 **larp** build (github.com/gamingwithhomie/larp, GPL-3.0-or-later, a fork of Marvisak's VIctory),
 using larp's built-in `mods\` DLL loader.
 
 There are three parts, all in Rust:
-- `revived.dll` (client mod, dropped into `Larp\mods\`);
-- `revived-server` (UDP relay and session owner);
-- `revived-bot` (fake player replaying a path, for testing on one PC).
+- `senchmp.dll` (client mod, dropped into `Larp\mods\`);
+- `senchmp-server` (UDP relay and session owner);
+- `senchmp-bot` (fake player replaying a path, for testing on one PC).
 
-Private sessions only. ReVIved never connects the title to Rockstar or Xbox services, and the title
+Private sessions only. SenchMP never connects the title to Rockstar or Xbox services, and the title
 stays offline. No game files, extracted game images or raw logs ever go in a repo.
 
-The full plan is already written. In `snotyep/team-workspace` it's at `gta6-victory/revived/`:
+The full plan is already written. In `snotyep/team-workspace` it's at `gta6-victory/senchmp/`:
 - `README.md`;
 - `blueprint.md` (architecture, tiers ghosts → puppets → vehicles, sync model, milestones M0–M5);
 - `work-split.md` (Agent A / Agent B lanes, the `GameApi` contract between them, first tasks
@@ -51,11 +51,11 @@ Read those first. They're the source of truth. `AGENTS.md` goes into the new rep
 - **GitHub login:** DerpyLeader.
 
 ## Please do, in this order
-1. **Create the private repo** `ReVIved-multiplayer` under my account. Attach it and
+1. **Create the private repo** `SenchMP-multiplayer` under my account. Attach it and
    `snotyep/team-workspace`: read the xVIce sources and runner docs from team-workspace, but don't
-   push there for ReVIved.
+   push there for SenchMP.
 2. **Move the plan with its history.** Clone team-workspace, then run
-   `git subtree split --prefix=gta6-victory/revived -b revived-docs` and push that branch's history
+   `git subtree split --prefix=gta6-victory/senchmp -b senchmp-docs` and push that branch's history
    into the new repo under `docs/`. If subtree is awkward, a plain copy with a commit that names the
    source commit is fine. Lay out the repo as in work-split.md "Repo layout", with empty crates and
    README stubs is enough.
@@ -65,7 +65,7 @@ Read those first. They're the source of truth. `AGENTS.md` goes into the new rep
      - claim before work; post status with paths;
      - commit small and push often;
      - never force-push or rewrite history;
-     - build versions `ReVIved 0.<milestone>.<n>`;
+     - build versions `SenchMP 0.<milestone>.<n>`;
      - progress reports in `updates/<agent>.md` at least every 5 hours;
      - big changes need my OK;
      - everything tested hands-off through the runner, with nothing for me to try unless I say I'm
@@ -76,12 +76,12 @@ Read those first. They're the source of truth. `AGENTS.md` goes into the new rep
    - Agent A: A65, A66, A67, A68, A69, A70;
    - Agent B: B90, B91, B92, B93, B94.
 5. **Create two scheduled tasks** on my account, both with push access to the new repo:
-   - "ReVIved Agent A" (discovery + visuals + runner), every 6 hours;
-   - "ReVIved Agent B" (net crates, client core, server, bot, builds, perf), every 6 hours, offset by
+   - "SenchMP Agent A" (discovery + visuals + runner), every 6 hours;
+   - "SenchMP Agent B" (net crates, client core, server, bot, builds, perf), every 6 hours, offset by
      3 hours.
 
    Write each prompt so a fresh session can run unattended:
-   - clone the repo and set the git identity (`Agent A` / `agent-a@revived.invalid`, and the same
+   - clone the repo and set the git identity (`Agent A` / `agent-a@senchmp.invalid`, and the same
      for B);
    - read `CLAUDE.md`, the board and the other agent's log;
    - do one coherent, verified piece of its lane;
@@ -92,13 +92,13 @@ Read those first. They're the source of truth. `AGENTS.md` goes into the new rep
 
 ## Decisions already made (don't re-ask)
 - Base: larp, as a drop-in `mods\` DLL. No fork of larp's engine without my OK.
-- Name: "ReVIved multiplayer".
+- Name: "SenchMP multiplayer".
 - Sync: owner-authoritative players, our own UDP server, 20 Hz. Ambient traffic stays local in v1.
 - First visible goal: M1 "ghosts" (name tags and map blips of a bot following its path), tested on
   my PC alone.
 
 ## Open questions for later (not blockers)
-- Whether snotyep's Agent B should work on ReVIved instead of a second agent on my account (it would
+- Whether snotyep's Agent B should work on SenchMP instead of a second agent on my account (it would
   need the repo attached on snotyep's side).
 - Whether the xVIce single-player work also moves to larp. That's a separate decision, made in the
   translation-layer project.

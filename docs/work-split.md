@@ -1,4 +1,4 @@
-# ReVIved work split
+# SenchMP work split
 
 These are the same lanes as the translation-layer project:
 - **Agent A**: discovery and visuals. Anything that has to understand the game's memory or draw on
@@ -28,20 +28,20 @@ pub trait GameApi {
 ```
 
 ## Repo layout
-This is the layout in the private repo, and in `gta6-victory/revived/` until that repo exists.
+This is the layout in the private repo, and in `gta6-victory/senchmp/` until that repo exists.
 ```
 docs/                 blueprint, protocol, game-facts, work-split, ideas      (A: game-facts; B: protocol)
-crates/revived-proto  encode/decode, PlayerState, messages, tests              B
-crates/revived-net    UDP, acks/reliable events, clock sync, interpolation      B
-client/               revived.dll (cdylib)
+crates/senchmp-proto  encode/decode, PlayerState, messages, tests              B
+crates/senchmp-net    UDP, acks/reliable events, clock sync, interpolation      B
+client/               senchmp.dll (cdylib)
   src/core/           load under larp, hook framework (callhook port), game-thread tick, mailboxes, config, log   B
   src/game/           the real GameApi: addresses, readers, puppets, vehicles   A
   src/overlay/        Present hook, tags, list, chat, connect box               A (B does the Present hook itself)
-server/               revived-server                                            B
-bot/                  revived-bot (path replay)                                 B
+server/               senchmp-server                                            B
+bot/                  senchmp-bot (path replay)                                 B
 tools/                path recorder analysis, pattern checker vs exe            A
 ```
-Versions: `ReVIved 0.<milestone>.<n>` (for example 0.1.3 is M1's third build), separate from xVIce
+Versions: `SenchMP 0.<milestone>.<n>` (for example 0.1.3 is M1's third build), separate from xVIce
 versions. The DLL logs its version and the exe hash at load.
 
 ## First board tasks (letters as on the team board)
@@ -51,14 +51,14 @@ versions. The DLL logs its version and the exe hash at load.
 | A66 | A | M0 | Local player state + camera: heading, velocity, move mode, in-vehicle, model hash; camera view-projection; a once-per-frame game-thread function. Logged by the probe, checked against a walk/drive runner job. | A65 |
 | A67 | A | M1 | Ghost overlay: name tags, distance, edge arrows, pause-map blips, player list, chat box, connect box. | A66, B92 |
 | A68 | A | M2 | Puppets on foot: borrow an ambient ped (pin, clear AI, drive it), then find ped creation and a respected set-transform, then move speed/heading for animation. | A66 |
-| A69 | A | M1 | Runner: a larp profile (larp.exe + mods folder + `REVIVED_*` env) and a "bot" job step that starts revived-server + revived-bot on the PC on loopback. | A65, B91 |
+| A69 | A | M1 | Runner: a larp profile (larp.exe + mods folder + `SENCHMP_*` env) and a "bot" job step that starts senchmp-server + senchmp-bot on the PC on loopback. | A65, B91 |
 | A70 | A | M3 | Vehicles: model, transform, velocities, spawn/borrow, seat the puppet. | A68 |
-| B90 | B | M0 | revived-proto + revived-net: protocol.md v0, reliable events, clock sync, interpolation/extrapolation buffer; unit tests incl. loss/reorder simulation. | none |
-| B91 | B | M0 | revived-server + revived-bot: session, password, build check, relay at 20 Hz; bot replays a recorded path file (`t x y z heading move [veh…]` lines). | B90 |
-| B92 | B | M0 | Client core: DLL entry under larp, callhook port, game-thread tick, mailboxes, `GameApi` + mock, config (`revived.toml`), log file, frame-time budget counter (≤ 0.3 ms). | none |
-| B93 | B | M0 | Builds: Windows cross-build of revived.dll + server + bot, Linux server; CI on manual trigger only (Actions minutes); drop-in zip `ReVIved-<ver>.zip` with `mods\revived.dll`. | B92 |
+| B90 | B | M0 | senchmp-proto + senchmp-net: protocol.md v0, reliable events, clock sync, interpolation/extrapolation buffer; unit tests incl. loss/reorder simulation. | none |
+| B91 | B | M0 | senchmp-server + senchmp-bot: session, password, build check, relay at 20 Hz; bot replays a recorded path file (`t x y z heading move [veh…]` lines). | B90 |
+| B92 | B | M0 | Client core: DLL entry under larp, callhook port, game-thread tick, mailboxes, `GameApi` + mock, config (`senchmp.toml`), log file, frame-time budget counter (≤ 0.3 ms). | none |
+| B93 | B | M0 | Builds: Windows cross-build of senchmp.dll + server + bot, Linux server; CI on manual trigger only (Actions minutes); drop-in zip `SenchMP-<ver>.zip` with `mods\senchmp.dll`. | B92 |
 | B94 | B | M1 | Perf: measure the client's game-thread cost and the net thread on the tester's PC via runner; keep the budget. | A69 |
-| C… | C | any | Optional overflow: docs/FAQ, a server quick-start, a log summarizer for revived logs. | none |
+| C… | C | any | Optional overflow: docs/FAQ, a server quick-start, a log summarizer for senchmp logs. | none |
 
 **Order:**
 1. In parallel: A65 (needs the PC) and B90, B92 (cloud only).
@@ -70,11 +70,11 @@ M0 is about a week of agent runs; M1 needs about one more.
 
 ## Testing (hands-off between sessions; levels and the plan in [ROADMAP.md](ROADMAP.md))
 - **One PC.** A runner job:
-  1. starts `revived-server` on loopback;
-  2. starts `revived-bot` replaying a path recorded earlier near the house save's spawn;
-  3. starts larp with ReVIved connected to 127.0.0.1;
+  1. starts `senchmp-server` on loopback;
+  2. starts `senchmp-bot` replaying a path recorded earlier near the house save's spawn;
+  3. starts larp with SenchMP connected to 127.0.0.1;
   4. takes screenshots at set times.
-- **Bot paths.** Recorded by the client itself (`REVIVED_RECORD=path.txt` writes the local player's
+- **Bot paths.** Recorded by the client itself (`SENCHMP_RECORD=path.txt` writes the local player's
   state at 20 Hz) during a scripted walk/drive job. We can also make paths up from known coordinates.
 - **What counts as passing.** Screenshot positions of the tag or puppet match the bot's path (A
   reads the shots), and the log shows the frame-time budget held.

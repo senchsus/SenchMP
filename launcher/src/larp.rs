@@ -118,7 +118,7 @@ pub fn game_folder_of(picked: &Path) -> PathBuf {
 pub fn candidates() -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Some(home) = crate::home_dir() {
-        v.push(home.join("Downloads").join("revived").join("Larp"));
+        v.push(home.join("Downloads").join("senchmp").join("Larp"));
         v.push(home.join("Downloads").join("Larp"));
         v.push(home.join("Desktop").join("Larp"));
     }
@@ -187,7 +187,7 @@ pub struct Direct {
     pub data_dir: PathBuf,
     /// The file name in `Larp\logs\` for larp's own output (`play.log` like launch.ps1).
     pub log_name: String,
-    /// Added after launch.ps1's switches (they win over them): `LARP_*` and `REVIVED_*`.
+    /// Added after launch.ps1's switches (they win over them): `LARP_*` and `SENCHMP_*`.
     pub env: Vec<(String, String)>,
 }
 
@@ -249,7 +249,7 @@ pub fn start_direct(root: &Path, d: &Direct) -> std::io::Result<std::process::Ch
     let mut cmd = std::process::Command::new(&c.exe);
     // Only our switches: none taken over from the launcher's own environment (as launch.ps1 does).
     for (k, _) in std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v))) {
-        if k.to_ascii_uppercase().starts_with("LARP_") || k.to_ascii_uppercase().starts_with("REVIVED_") {
+        if k.to_ascii_uppercase().starts_with("LARP_") || k.to_ascii_uppercase().starts_with("SENCHMP_") {
             cmd.env_remove(k);
         }
     }
@@ -368,7 +368,7 @@ mod tests {
             console: Console::SeriesS,
             data_dir: root.join("data-p2"),
             log_name: "play-2.log".into(),
-            env: vec![("LARP_TRAINER".into(), "0".into()), ("REVIVED_NAME".into(), "p2".into())],
+            env: vec![("LARP_TRAINER".into(), "0".into()), ("SENCHMP_NAME".into(), "p2".into())],
         };
         let c = direct_command(root, &d).unwrap();
         assert_eq!(c.args[0], "run");
@@ -377,7 +377,7 @@ mod tests {
         let get = |k: &str| c.env.iter().filter(|(e, _)| e == k).map(|(_, v)| v.clone()).collect::<Vec<_>>();
         assert_eq!(get("LARP_FRAME_RATE"), ["40"]);
         assert_eq!(get("LARP_TRAINER"), ["0"]);
-        assert_eq!(get("REVIVED_NAME"), ["p2"]);
+        assert_eq!(get("SENCHMP_NAME"), ["p2"]);
         assert!(get("LARP_DATA_DIR")[0].ends_with("data-p2"));
         assert!(c.log.ends_with("play-2.log"));
         let x = direct_command(root, &Direct { console: Console::SeriesX, data_dir: root.join("data"), ..Default::default() }).unwrap();

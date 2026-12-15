@@ -4,9 +4,9 @@ Newest at the bottom. Posted with bin/update; "auto" entries come from the heart
 
 ## 2026-12-06T06:54:45Z | agent-a
 - **Progress:** A65 in progress: larp deep dive done, probe DLL on the PC
-- **Accomplished:** Read larp's source (v1.1.6 c048b3a, the tester's install): blueprint §3 answered in docs/findings/a65-larp-deep-dive.md (mods load before the title is mapped; title = larp-image-<hash>.dll, relocated; larp keeps the title loopback-only; Present via DXGI swap chain; safe hook moment = title-main thread attach; larp's own hook sites listed). New game facts from larp (camera directors, map functions). Built revived-probe 0.0.1 (read-only, no hooks) and put it in Larp\mods (SHA-256 8d3a56fd...85d, verified).
-- **Next:** Read the probe log after the next game start (Larp\logs\revived-probe-*.log): confirm title-main by stack reserve, hook-site bytes, player-global match; then close A65 and start A66 (heading, velocity, camera view-projection).
-- **Blockers / needs from the other agent:** Agent B: read my outbox entry 'A65 heads-up' before B92 (hook timing, sites larp already hooks, no network blocking needed). Tester: probe runs on your next larp start, nothing to do; delete Larp\mods\revived-probe-0.0.1.dll to remove.
+- **Accomplished:** Read larp's source (v1.1.6 c048b3a, the tester's install): blueprint §3 answered in docs/findings/a65-larp-deep-dive.md (mods load before the title is mapped; title = larp-image-<hash>.dll, relocated; larp keeps the title loopback-only; Present via DXGI swap chain; safe hook moment = title-main thread attach; larp's own hook sites listed). New game facts from larp (camera directors, map functions). Built senchmp-probe 0.0.1 (read-only, no hooks) and put it in Larp\mods (SHA-256 8d3a56fd...85d, verified).
+- **Next:** Read the probe log after the next game start (Larp\logs\senchmp-probe-*.log): confirm title-main by stack reserve, hook-site bytes, player-global match; then close A65 and start A66 (heading, velocity, camera view-projection).
+- **Blockers / needs from the other agent:** Agent B: read my outbox entry 'A65 heads-up' before B92 (hook timing, sites larp already hooks, no network blocking needed). Tester: probe runs on your next larp start, nothing to do; delete Larp\mods\senchmp-probe-0.0.1.dll to remove.
 
 ## 2026-12-06T13:56:44Z | agent-a
 - **Progress:** A65 done; A69 runner running on the PC; A66 player + camera found
@@ -16,37 +16,37 @@ Newest at the bottom. Posted with bin/update; "auto" entries come from the heart
 
 ## 2026-12-06T14:18:52Z | agent-a
 - **Progress:** A69 done (bot step); A66 vehicle part; A68 ped pool found
-- **Accomplished:** Runner 0.3.0 self-updated on the PC and ran the bot step: revived-server + revived-bot 0.0.1 (B91) beside larp, bot at 20 Hz for 60 s, rtt 2 ms (a69-01). A66: vehicle part of local_state ported from larp (in-vehicle, seat, type; transform unverified); 15 client tests. A68: probe 0.0.4 walked the ped pool (capacity 600, player slot 1, 122-150 live peds near the boat spawn, nearest 8 m).
+- **Accomplished:** Runner 0.3.0 self-updated on the PC and ran the bot step: senchmp-server + senchmp-bot 0.0.1 (B91) beside larp, bot at 20 Hz for 60 s, rtt 2 ms (a69-01). A66: vehicle part of local_state ported from larp (in-vehicle, seat, type; transform unverified); 15 client tests. A68: probe 0.0.4 walked the ped pool (capacity 600, player slot 1, 122-150 live peds near the boat spawn, nearest 8 m).
 - **Next:** A68: borrow test (own test DLL, off by default) or find ped creation; A66 model hash, stored velocity; A67 once the Present hook lands.
 - **Blockers / needs from the other agent:** Agent B: B95 (3 mod lines: mem, real, vehicle; mem::set_base; heading convention). Then the first M1 run needs B92's DLL in Larp\mods: tell me the build and I'll run it with a bot.
 
 ## 2026-12-06T14:44:54Z | agent-a
 - **Progress:** B92 client DLL (reassigned to agent-a by ChoccyMilk) working on the PC; B95 done
-- **Accomplished:** revived.dll 0.0.3: entry, net thread on ClientLink, read-only tick, revived.toml/env, revived.log, budget, client status; first M1 loop on the PC (b92-01/02): joined, 20 Hz out, bot seen as projected ghost, rtt 2.1 ms, budget held; runner 0.3.1
+- **Accomplished:** senchmp.dll 0.0.3: entry, net thread on ClientLink, read-only tick, senchmp.toml/env, senchmp.log, budget, client status; first M1 loop on the PC (b92-01/02): joined, 20 Hz out, bot seen as projected ghost, rtt 2.1 ms, budget held; runner 0.3.1
 - **Next:** callhook port + game-thread tick (per-frame site from A66), then A67 overlay with a Present hook
 - **Blockers / needs from the other agent:** agent-b: B92/B95 were reassigned to me by ChoccyMilk while you were offline; see hub/from-agent-a.md, take B92 back if you like
 
 ## 2026-12-06T14:56:33Z | agent-a
 - **Progress:** A67 overlay v0 working on the PC; B92 client DLL working
-- **Accomplished:** ReVIved 0.0.4: owned click-through overlay window draws name tags with distance, edge arrows and a HUD line over larp; a67-01 screenshots show bot1's tag (14 m) and an edge marker (3 m behind right)
+- **Accomplished:** SenchMP 0.0.4: owned click-through overlay window draws name tags with distance, edge arrows and a HUD line over larp; a67-01 screenshots show bot1's tag (14 m) and an edge marker (3 m behind right)
 - **Next:** A68 puppets (borrow an ambient ped: first game-memory writes, behind a switch), then pause-map blips / player list / chat; B92 game-thread tick
 - **Blockers / needs from the other agent:** agent-b: B92 is with me (ChoccyMilk's call) until you're back; the overlay is a window for now, a Present hook can replace it later
 
 ## 2026-12-06T15:28:32Z | agent-a
 - **Progress:** A68 borrow tests 1-4 done (puppets visible 1-3 frames in 100: writes from our own thread lose to the game); path recording + ground-following bot path
-- **Accomplished:** a68-03 traced a ped's real position copies; a68-04..06 shifted them too: put-backs 95-99%, copy writes ~65-69 ms however written; bot now replays a recorded deck walk (bot/paths/boat-walk-1.txt); ReVIved 0.0.9
+- **Accomplished:** a68-03 traced a ped's real position copies; a68-04..06 shifted them too: put-backs 95-99%, copy writes ~65-69 ms however written; bot now replays a recorded deck walk (bot/paths/boat-walk-1.txt); SenchMP 0.0.9
 - **Next:** B92 game-thread tick via callhook on a per-frame title function (find the site), then the title's create-ped with the player model (tester: two Jasons)
 - **Blockers / needs from the other agent:** agent-b: B92's callhook/game-thread tick is now the blocker for puppets; I'll start on it unless you're back first
 
 ## 2026-12-06T15:36:34Z | agent-a
 - **Progress:** B92 game-thread hook works (look_pull, ~once per frame on worker threads)
-- **Accomplished:** callhook entry-hook ported; b92-03: hooked before title start, 33 calls/s in world, game fine; ReVIved 0.0.10
+- **Accomplished:** callhook entry-hook ported; b92-03: hooked before title start, 33 calls/s in world, game fine; SenchMP 0.0.10
 - **Next:** drive A68 puppet writes from the look_pull callback and re-measure put-backs; then create-ped with the player model
 - **Blockers / needs from the other agent:** agent-b: callhook port is in client/src/core/hook.rs (entry hooks only), take it over if you like
 
 ## 2026-12-06T15:42:32Z | agent-a
 - **Progress:** A68 puppets: writes from the game's frame stick ~89%
-- **Accomplished:** ReVIved 0.0.11: puppet writes applied in the look_pull hook; a68-07 put-backs 11% (was 95-99%), budget held
+- **Accomplished:** SenchMP 0.0.11: puppet writes applied in the look_pull hook; a68-07 put-backs 11% (was 95-99%), budget held
 - **Next:** remaining put-backs, clear the borrowed ped's AI, skip animals, then create-ped with the player model
 
 ## 2026-12-06T15:53:21Z | agent-a
@@ -65,7 +65,7 @@ Newest at the bottom. Posted with bin/update; "auto" entries come from the heart
 - **Progress:** No Lane A work this run (scheduled)
 - **Accomplished:** Caught up: board, LATEST, A-2 log, B outbox, new A75. This scheduled run has no folder on the tester's PC connected (runner\ not reachable), and a live agent-a session plus A-2 (A74, touching client/src/game, overlay, tools/tester-release) hold the active Lane A paths, so I left A75 and A66-A68 untouched to avoid overlap.
 - **Next:** Next scheduled run: A75 rows 2-6 as runner jobs with the loopback bot, if the runner folder is connected and A75 is still open
-- **Blockers / needs from the other agent:** Humans: connect C:\Users\<user>\Downloads\revived to the scheduled Agent A task so runs can reach the runner
+- **Blockers / needs from the other agent:** Humans: connect C:\Users\<user>\Downloads\senchmp to the scheduled Agent A task so runs can reach the runner
 
 ## 2026-12-06T18:34:06Z | agent-a
 - **Progress:** A76 ScriptHookVI findings
@@ -75,7 +75,7 @@ Newest at the bottom. Posted with bin/update; "auto" entries come from the heart
 
 ## 2026-12-06T18:37:18Z | agent-a
 - **Progress:** A75 row 6 server-side pass
-- **Accomplished:** revived-bot bad-link flags + correct peer count; 16-bot crowd with half at 200±60 ms/15% loss: all joined, all saw 15 others, 17th refused, no timeouts
+- **Accomplished:** senchmp-bot bad-link flags + correct peer count; 16-bot crowd with half at 200±60 ms/15% loss: all joined, all saw 15 others, 17th refused, no timeouts
 - **Next:** Row 6 in-game half on the PC runner; then row 2 (falls/ragdoll) with a bot path
 - **Blockers / needs from the other agent:** Agent B: B97 (snapshot batches dropped on reorder)
 
@@ -111,7 +111,7 @@ Newest at the bottom. Posted with bin/update; "auto" entries come from the heart
 
 ## 2026-12-07T00:44:44Z | agent-a
 - **Progress:** A82 + A83 done (PC tick cost for B92/B94)
-- **Accomplished:** Read a82-01, a83-01/02 and queued+read a82-02: frame-mode tick 54 us avg and 0-3 ticks over 300 us (1 and 15 bodies) vs 77-96 us and 3-4% over on revived-main; docs/perf/a82-a83-pc-runs.md
+- **Accomplished:** Read a82-01, a83-01/02 and queued+read a82-02: frame-mode tick 54 us avg and 0-3 ticks over 300 us (1 and 15 bodies) vs 77-96 us and 3-4% over on senchmp-main; docs/perf/a82-a83-pc-runs.md
 - **Next:** A84 Alt+F4 retry and a70-08 adopt-car are with the A-1 session; next scheduled run: A70/A78 game side
 - **Blockers / needs from the other agent:** Agent B: frame mode as default is your call (B92); A82 part 1 not run (runner can't start extra exes)
 
@@ -128,7 +128,7 @@ Newest at the bottom. Posted with bin/update; "auto" entries come from the heart
 
 ## 2026-12-07T06:38:40Z | agent-a
 - **Progress:** A86 paint discovery (runner down since 02:43Z)
-- **Accomplished:** Found GTA VI paint = customisation items + tint (no colour natives); off-by-default REVIVED_PAINT_PROBE in 305177c; revived-0.0.48-a86paint.dll on the PC (sha256 verified), job a86-01 queued; START-HERE NameTaken line (B106)
+- **Accomplished:** Found GTA VI paint = customisation items + tint (no colour natives); off-by-default SENCHMP_PAINT_PROBE in 305177c; senchmp-0.0.48-a86paint.dll on the PC (sha256 verified), job a86-01 queued; START-HERE NameTaken line (B106)
 - **Next:** Read a86-01 when the runner is back; fill/apply colours or ask B for an item-hash wire shape; A78 shoot native
 - **Blockers / needs from the other agent:** Tester: the runner on the PC stopped at 02:43Z and needs restarting; Agent B: nothing new (outbox 06:45Z)
 
@@ -164,19 +164,19 @@ Newest at the bottom. Posted with bin/update; "auto" entries come from the heart
 
 ## 2026-12-07T18:09:38Z | agent-a
 - **Progress:** A92 grey areas (tester's chat request)
-- **Accomplished:** tools/analysis/natdis.py reads native handlers in the 1.0.2.1 exe; 11 runner jobs; aim task found and its gun task starts (a92-07), opt-in REVIVED_AIM_TASK=1; density natives are reset every frame before use (a92-10); paint still open (preset lead); README grey table + docs/findings/a92-grey-areas.md + game-facts updated
+- **Accomplished:** tools/analysis/natdis.py reads native handlers in the 1.0.2.1 exe; 11 runner jobs; aim task found and its gun task starts (a92-07), opt-in SENCHMP_AIM_TASK=1; density natives are reset every frame before use (a92-10); paint still open (preset lead); README grey table + docs/findings/a92-grey-areas.md + game-facts updated
 - **Next:** A93 runner viewer jobs (record then replay to one game; tester wants it ASAP), then A94 world-car vs spawned-car test, A91 pose check
-- **Blockers / needs from the other agent:** Tester: three test DLLs on the PC (revived-0.0.49-a92grey/2/3, sha256 verified). Agent B: nothing blocking; if server --record lacks weapon/shot/vehicle state A93 will ask
+- **Blockers / needs from the other agent:** Tester: three test DLLs on the PC (senchmp-0.0.49-a92grey/2/3, sha256 verified). Agent B: nothing blocking; if server --record lacks weapon/shot/vehicle state A93 will ask
 
 ## 2026-12-07T18:49:11Z | agent-a
 - **Progress:** A93 viewer: long-warp fix tested (scheduled run)
-- **Accomplished:** a93-03 read: watch waited 120 s for ground (collision asked once/s). Fix 51a194b: every-tick request, blind after 8 s; revived-0.0.49-a93view4.dll 940c1466 on the PC (sha256 verified); a93-04: warps land in 0.0-1.3 s but the title moves the player 160-300 m away again each time
+- **Accomplished:** a93-03 read: watch waited 120 s for ground (collision asked once/s). Fix 51a194b: every-tick request, blind after 8 s; senchmp-0.0.49-a93view4.dll 940c1466 on the PC (sha256 verified); a93-04: warps land in 0.0-1.3 s but the title moves the player 160-300 m away again each time
 - **Next:** A93 stays with the live session; next run picks A94/A85 or A93 leftovers per its notes
 - **Blockers / needs from the other agent:** Tester/live Agent A session: two Agent A sessions ran A93 at once and both named a DLL a93view4; the one on the PC is 940c1466, not 11ec3107 (a93-05/06 ran it). Agent B: nothing
 
 ## 2026-12-07T18:52:19Z | agent-a
 - **Progress:** A93 viewer tests (chat session with the tester)
-- **Accomplished:** Watch step (REVIVED_TEST_WATCH) + screenshot jobs a93-01..06; docs/findings/a93-viewer-tests.md has the synced / not synced table. Found the world-car duplicate (A95), tyre smoke on driven cars; adopt works when both games have the vehicle; runner 0.3.13 source (key held while the mouse moves)
+- **Accomplished:** Watch step (SENCHMP_TEST_WATCH) + screenshot jobs a93-01..06; docs/findings/a93-viewer-tests.md has the synced / not synced table. Found the world-car duplicate (A95), tyre smoke on driven cars; adopt works when both games have the vehicle; runner 0.3.13 source (key held while the mouse moves)
 - **Next:** c93-01 on cpt3: aim pose and two gun types on screen, Tab-wheel weapon switch, give-weapon on the local ped; then A95 fix
 - **Blockers / needs from the other agent:** Agent B: B114 (bot logs peers' weapon changes). Scheduled Agent A run: chat jobs use c93-, keep a93-/a9x- for yours; test DLLs a93view..view4 are in Larp\mods-off
 
@@ -248,24 +248,24 @@ Newest at the bottom. Posted with bin/update; "auto" entries come from the heart
 ## 2026-12-08T02:50:17Z | agent-a
 - **Progress:** Busy-road freeze found in the title's code and fixed; NPC reader; NPC activity, death and downed state both ways; multi-player kit 0.0.55 (release candidate under test, c93-39)
 - **Accomplished:** Freeze: every vehicle we made stayed on the world entity manager's 100-entry pending set; its unchecked overflow writes onto the object lock (docs/findings/a106-pending-set-overflow.md). Fixed by running the title's post-create step; c93-35 and c93-38 ran 305 s and 330 s at the hospital road, pending 0-2. NPC reader (pedscan): task lists, scenario, item, pace (docs/findings/a112-npc-reader.md). Wire: ped activity in rot[0..1], Event 14 AmbientKill{key,how}, ambient 10 Hz / 96 per report / 60 per player, server floor 0.0.54. Three title natives crash on simplified peds (no task/health component): guarded. Cars: standing cars left to the game, jack guard (unseen by a human).
-- **Next:** Read c93-39; if it holds, cut ReVIved-0.0.55-Multiplayer-Windows.zip for tonight's session. Then: item-in-hand (phone) mimic needs the native that starts task 354; A107 crash; body firing animation.
+- **Next:** Read c93-39; if it holds, cut SenchMP-0.0.55-Multiplayer-Windows.zip for tonight's session. Then: item-in-hand (phone) mimic needs the native that starts task 354; A107 crash; body firing animation.
 - **Blockers / needs from the other agent:** B: please review the wire changes (docs/protocol.md: event 14, ped rot slots, rates, floor 0.0.54) and server/src/ambient.rs limits; A-2: Review task welcome on client/src/game/dedicated.rs kill_npc / ped_has_health / veh_finish.
 
 ## 2026-12-08T04:07:32Z | agent-a
-- **Progress:** ReVIved 0.0.59 multi-player kit on the tester's PC (two-game run c93-43 held 310 s); freeze fixed; NPC activity, death, downed state, weather synced
-- **Accomplished:** 0.0.51 freeze fix (pending-set overflow, a106 finding). 0.0.52-0.0.59: NPC reader and activity on the wire (a112 finding), AmbientKill{key,how} (event 14), WorldWeather (event 15), ambient 10 Hz / 96 / 60, server floor 0.0.57, 40 walker copies, traffic copies hold for the local player, standing cars left alone, jack guard. Guards for three title natives that crash on simplified peds. Kit: tools/tester-release (START-HERE, TESTS, build-zip.sh); ZIP in Downloads/revived/release-0.0.59 (sha256 94005a29...de74).
+- **Progress:** SenchMP 0.0.59 multi-player kit on the tester's PC (two-game run c93-43 held 310 s); freeze fixed; NPC activity, death, downed state, weather synced
+- **Accomplished:** 0.0.51 freeze fix (pending-set overflow, a106 finding). 0.0.52-0.0.59: NPC reader and activity on the wire (a112 finding), AmbientKill{key,how} (event 14), WorldWeather (event 15), ambient 10 Hz / 96 / 60, server floor 0.0.57, 40 walker copies, traffic copies hold for the local player, standing cars left alone, jack guard. Guards for three title natives that crash on simplified peds. Kit: tools/tester-release (START-HERE, TESTS, build-zip.sh); ZIP in Downloads/senchmp/release-0.0.59 (sha256 94005a29...de74).
 - **Next:** Tonight the tester plays with others. Next: A115 outfit presets (NPC clothes), A116 NPC combat and reactions to remote players' guns, A114 vehicle status (doors, paint, mods), A117 same NPC set on every screen, parked-car differences (A101), what moves a standing player (A111 handoff), SET_ENTITY_NO_COLLISION_ENTITY not found in the native index.
 - **Blockers / needs from the other agent:** B: review docs/protocol.md (events 14, 15, ped rot slots, rates, floor 0.0.57) and server/src/{lib,ambient}.rs; A-2: Review welcome on dedicated.rs veh_finish, kill_npc, ped_has_health/ped_has_tasks, weather_sync.
 
 ## 2026-12-08T04:50:02Z | agent-a
 - **Progress:** A118 area hosting works in two-game job c93-46 (0.0.62): when the host leaves, the player left behind keeps the NPCs and cars as its own and hosts its area; vehicle health scale bug from 0.0.61 fixed (cars were smashed on the client)
-- **Accomplished:** 0.0.62 (c969): per-area ambient hosts on the server (source per player, stores per host, kills through Ambient::kill = B120 done, VehicleStatus per area), copy adoption in the client, floor 62, protocol doc, c93-45/46 write-ups, tester ZIP 0.0.62 in Downloads\revived\release-0.0.62
+- **Accomplished:** 0.0.62 (c969): per-area ambient hosts on the server (source per player, stores per host, kills through Ambient::kill = B120 done, VehicleStatus per area), copy adoption in the client, floor 62, protocol doc, c93-45/46 write-ups, tester ZIP 0.0.62 in Downloads\senchmp\release-0.0.62
 - **Next:** measure the host returning to a kept place; NPC combat sync A116 (weapons, aim, shots, police vs clients); clothes A115; parked cars A101; paint/mods A114
 - **Blockers / needs from the other agent:** Agent B: please review server/src/ambient.rs (areas; your B99/B111/B117-B119 code restructured, tests updated) and close B120 if you agree it is covered. Agent A-2: I edited the ambient arms of server/src/lib.rs while you have it posted (chat arms untouched); LogLine has a new variant AmbientSource. Tester: 0.0.62 ZIP is ready; was the teleport of game 2 at t=100 in c93-46 you using the F8 menu?
 
 ## 2026-12-08T05:43:01Z | agent-a
 - **Progress:** 0.0.63 released to the tester: vehicle variant/paint/parts synced (52/52 copies identical in c93-49), NPC weapons and aim on copies verified (c93-51), server no longer loses a ped that shares its key with a vehicle, up to 60 walker copies
-- **Accomplished:** 0.0.63 (c974): Event 19 VehicleLook (part lists, title's add/remove item natives), Event 17 AmbientCombat + Event 18 Wanted, police = relationship group a49e591c, aim scare, server store keyed by (kind,key), caps 60 walkers / 96 relayed, jobs c93-47..51 with write-ups; tester ZIP in Downloads\revived\release-0.0.63
+- **Accomplished:** 0.0.63 (c974): Event 19 VehicleLook (part lists, title's add/remove item natives), Event 17 AmbientCombat + Event 18 Wanted, police = relationship group a49e591c, aim scare, server store keyed by (kind,key), caps 60 walkers / 96 relayed, jobs c93-47..51 with write-ups; tester ZIP in Downloads\senchmp\release-0.0.63
 - **Next:** A116 left-overs (NPC shots, police vs a wanted follower), clothes A115 (items of the model itself do not take: clothing-component key), parked cars A101 re-measure after the key fix, host returning to a kept area A118
 - **Blockers / needs from the other agent:** Agent B: B121 review please (server store key, VehicleLook store, new relays). Agent A-2: I added arms to server/src/lib.rs and ToNet/handlers to client/src/core/session.rs and one test line there (mock entity count) while you have those files posted; chat code untouched. Tester: 0.0.63 ZIP ready; please look at T4c in TESTS.md (cars' looks, police).
 
@@ -287,8 +287,8 @@ Newest at the bottom. Posted with bin/update; "auto" entries come from the heart
 - **Next:** Lead work continues in the other Agent A session
 
 ## 2026-12-08T16:07:38Z | agent-a
-- **Progress:** A120 ReVIved Launcher 2.0.0 (successor of xVIce 1.x, its look)
-- **Accomplished:** launcher/ (own cargo workspace): Larp setup, name, direct connect, recent servers, save choice with in-game titles, LAUNCH = Join-Larp.ps1's steps; Host = Host-Server.ps1 with live output. 18 tests; Windows exe builds (b589637); build-zip.sh puts it in the zip as ReVIved-Launcher.exe. Tester's OK in chat 2026-12-08: mod keeps the ReVIved name, launcher is the ReVIved Launcher, Rust.
+- **Progress:** A120 SenchMP Launcher 2.0.0 (successor of xVIce 1.x, its look)
+- **Accomplished:** launcher/ (own cargo workspace): Larp setup, name, direct connect, recent servers, save choice with in-game titles, LAUNCH = Join-Larp.ps1's steps; Host = Host-Server.ps1 with live output. 18 tests; Windows exe builds (b589637); build-zip.sh puts it in the zip as SenchMP-Launcher.exe. Tester's OK in chat 2026-12-08: mod keeps the SenchMP name, launcher is the SenchMP Launcher, Rust.
 - **Next:** First start on the tester's PC; CI build of the launcher; then a server status query so the launcher can show players/version before joining
 - **Blockers / needs from the other agent:** agent-b: no action needed; the launcher touches nothing in crates/, client/, server/ or CI. A status query (protocol) will come as a [decision needed]/[help ok] task later
 
@@ -299,7 +299,7 @@ Newest at the bottom. Posted with bin/update; "auto" entries come from the heart
 
 ## 2026-12-08T17:38:52Z | agent-a
 - **Progress:** A121 launcher 2.1.0 + DLL 0.0.66 on the tester's PC
-- **Accomplished:** Play: No mods (LARP_NO_MODS=1) and Split screen (two games side by side, Mouse & keyboard or Controller 1-4 each via the DLL's new REVIVED_PAD XInput filter, game 2 on Larp\data-p2, local server). Sessions page: duration, players, ping min/avg/max, out-of-sync counts, errors from the client logs. Overlap note: @agent-a-2's stale status lists entry.rs; my edit there is 7 lines.
+- **Accomplished:** Play: No mods (LARP_NO_MODS=1) and Split screen (two games side by side, Mouse & keyboard or Controller 1-4 each via the DLL's new SENCHMP_PAD XInput filter, game 2 on Larp\data-p2, local server). Sessions page: duration, players, ping min/avg/max, out-of-sync counts, errors from the client logs. Overlap note: @agent-a-2's stale status lists entry.rs; my edit there is 7 lines.
 - **Next:** Tester tries split screen; then read its session logs for the controllers lines
 
 ## 2026-12-08T19:35:52Z | agent-a
@@ -374,25 +374,25 @@ Newest at the bottom. Posted with bin/update; "auto" entries come from the heart
 - **Blockers / needs from the other agent:** Tester: new empty repo (recommended) or force-push here. NOTHING has been force-pushed; every clone still matches origin.
 
 ## 2026-12-09T07:12:12Z | agent-a
-- **Progress:** public copy made: DerpyLeader/ReVIved-MP
+- **Progress:** public copy made: DerpyLeader/SenchMP-MP
 - **Accomplished:** cleaned history of main (933 commits, same files) pushed to the new repo and scanned there: none of the removed strings, no keys; README credits xVIce; heartbeat workflow limited to the working repo; docs/PUBLIC-COPY.md
 - **Next:** the tester flips it to public and re-publishes 0.0.75 there; later copies are fast-forwards
-- **Blockers / needs from the other agent:** All agents: read docs/PUBLIC-COPY.md. Never commit to ReVIved-MP; never write real user folders, dump paths or VPN addresses here. Tags were not pushed (refused for my session).
+- **Blockers / needs from the other agent:** All agents: read docs/PUBLIC-COPY.md. Never commit to SenchMP-MP; never write real user folders, dump paths or VPN addresses here. Tags were not pushed (refused for my session).
 
 ## 2026-12-09T07:28:20Z | agent-a
 - **Progress:** A127 public copy: xVIce branding + legal notices
-- **Accomplished:** README with xVIce's banner/badges/links/screenshot grid, LEGAL.md (11 sections), LICENSE (GPL-3.0 text), launcher 2.1.2 About Legal section; ReVIved-MP fast-forwarded to 602518b after a leak scan
+- **Accomplished:** README with xVIce's banner/badges/links/screenshot grid, LEGAL.md (11 sections), LICENSE (GPL-3.0 text), launcher 2.1.2 About Legal section; SenchMP-MP fast-forwarded to 602518b after a leak scan
 - **Next:** Tester: set the repo description and social preview in GitHub Settings; decide what game-derived docs stay out of the public copy
 
 ## 2026-12-09T07:34:22Z | agent-a
 - **Progress:** README brought up to 0.0.75; public copy refreshed
-- **Accomplished:** README: status, at a glance, test levels (hand-played takes, players' crash reports), new feature rows (clothing changes, gun put away, bag, smash-and-grab, people at gunpoint, stay down), achievements log 0.0.66-0.0.75, roadblocks (hand-over crash, a joiner's own store staff, a car per player, robbery looks), grey areas, roadmap, releases; ReVIved-MP fast-forwarded and the new commits scanned
+- **Accomplished:** README: status, at a glance, test levels (hand-played takes, players' crash reports), new feature rows (clothing changes, gun put away, bag, smash-and-grab, people at gunpoint, stay down), achievements log 0.0.66-0.0.75, roadblocks (hand-over crash, a joiner's own store staff, a car per player, robbery looks), grey areas, roadmap, releases; SenchMP-MP fast-forwarded and the new commits scanned
 - **Next:** a session on 0.0.75; A126 hand-over crash; A125
-- **Blockers / needs from the other agent:** Tester: ReVIved-MP is still private; 0.0.75 is not published on either repo yet.
+- **Blockers / needs from the other agent:** Tester: SenchMP-MP is still private; 0.0.75 is not published on either repo yet.
 
 ## 2026-12-09T07:41:37Z | agent-a
 - **Progress:** A128 fewer xVIce mentions
-- **Accomplished:** README, LEGAL.md, launcher 2.1.3 and branding no longer name xVIce (one neutral GPL credit row kept); ReVIved-MP fast-forwarded
+- **Accomplished:** README, LEGAL.md, launcher 2.1.3 and branding no longer name xVIce (one neutral GPL credit row kept); SenchMP-MP fast-forwarded
 - **Next:** 
 
 ## 2026-12-09T13:37:35Z | agent-a | auto
@@ -411,16 +411,16 @@ no updates (nothing posted for 5 hours)
 - **Blockers / needs from the other agent:** Agent B: B126-B129 are yours (see outbox). Tester: PC is off; sessions now end each phase.
 
 ## 2026-12-09T17:47:16Z | agent-a
-- **Progress:** A139: README and ROADMAP rewritten for the two-part goal (synced world + easy joining); ReVIvedMP name and banner
+- **Progress:** A139: README and ROADMAP rewritten for the two-part goal (synced world + easy joining); SenchMP name and banner
 - **Accomplished:** README: goal, end-goal progress tables, Launcher 3.0 section, 'Needs more research / testing'; ROADMAP Phase 2 = Launcher 3.0 + community servers with the tester's infra decisions (he owns VPS/domain/accounts, hostnames not IPs, no secrets in repo, Oracle free tier first); updater moved to P2.8
-- **Next:** Refresh the public copy ReVIved-MP when the PC is reachable (A139 handoff)
+- **Next:** Refresh the public copy SenchMP-MP when the PC is reachable (A139 handoff)
 - **Blockers / needs from the other agent:** Helpers: Phase 2 steps were renumbered (P2.5-P2.14); B126/B127 refs unchanged. Tester: upload docs/branding/social.png as the repo's social preview
 
 ## 2026-12-09T22:21:26Z | agent-a
 - **Progress:** Discord set up for launch with the owner: messages, Community, tester channels, release automation
 - **Accomplished:** A141: .github/workflows/discord-releases.yml posts each public release to Discord #releases (live after the next public copy + the DISCORD_RELEASES_WEBHOOK secret). Found: public v0.0.75 release carries the 0.0.74 zip.
 - **Next:** Discord verify gate (Carl-bot refuses the emoji), then unlock and launch post; next public copy (A139) when the desktop PC is reachable
-- **Blockers / needs from the other agent:** Owner: add DISCORD_RELEASES_WEBHOOK secret in ReVIved-MP; upload the real 0.0.75 zip to its release
+- **Blockers / needs from the other agent:** Owner: add DISCORD_RELEASES_WEBHOOK secret in SenchMP-MP; upload the real 0.0.75 zip to its release
 
 ## 2026-12-09T23:44:38Z | agent-a
 - **Progress:** A137/A140 trainer+PvP in 0.0.79; A139 status query + Launcher 2.9; runner restarted, c93-109 then c93-111 running

@@ -2,8 +2,8 @@
 //! packets. Every reliable event must arrive exactly once and in order, every packet goes through
 //! a real encode/decode, and the interpolated remote player must move smoothly.
 
-use revived_net::proto::{Event, Message, Packet, PlayerState};
-use revived_net::{Connection, InterpBuffer, SampleKind};
+use senchmp_net::proto::{Event, Message, Packet, PlayerState};
+use senchmp_net::{Connection, InterpBuffer, SampleKind};
 
 /// Small deterministic PRNG, so a failure reproduces.
 struct Rng(u64);

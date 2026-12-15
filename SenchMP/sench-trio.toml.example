@@ -1,4 +1,4 @@
-# Copy to mods/sench-trio.toml next to revived.dll. Set a unique name per PC.
+# Copy to mods/sench-trio.toml next to senchmp.dll. Set a unique name per PC.
 server = "127.0.0.1:7777"
 name = "Player1"
 password = ""

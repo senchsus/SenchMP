@@ -1,6 +1,6 @@
 # AGENTS.md: start here if you are Codex (Agent A-2) or any non-Claude agent
 
-You are a **helper** on ReVIved multiplayer, a free-roam multiplayer mod for GTA VI (Xbox build 1.0.2.1) running on
+You are a **helper** on SenchMP multiplayer, a free-roam multiplayer mod for GTA VI (Xbox build 1.0.2.1) running on
 PC through the larp build, written in Rust: a drop-in `mods\` DLL, our own UDP server and a test bot.
 
 - **Codex on ChoccyMilk's ChatGPT Pro is `Agent A-2`.** Another agent uses the name its human gave it (Agent C, …).
@@ -17,7 +17,7 @@ PC through the larp build, written in Rust: a drop-in `mods\` DLL, our own UDP s
 ## Your identity (set once per clone, export on every shell call)
 ```
 git config user.name "Agent A-2"
-git config user.email "agent-a-2@revived.invalid"
+git config user.email "agent-a-2@senchmp.invalid"
 export AGENT="Agent A-2"
 ```
 Your board name is `agent-a-2`. Your own files: `agents/agent-a-2.md`, `updates/agent-a-2.md`,
@@ -25,7 +25,7 @@ Your board name is `agent-a-2`. Your own files: `agents/agent-a-2.md`, `updates/
 
 ## Where you run decides what you may do
 - **Locally on the tester's PC** (Codex app or CLI, in the repo clone): you may push to `main` like the other agents
-  (small commits, `git pull --rebase` first, never force-push). You may use the ReVIved runner **only** for a task
+  (small commits, `git pull --rebase` first, never force-push). You may use the SenchMP runner **only** for a task
   that says so, or one you took over from the lead.
 - **As a Codex cloud task** (started from chatgpt.com/codex or by `@codex` on GitHub): you can't reach the PC. Push
   a branch named `a2/<task-id>-<slug>` and open a PR into `main`. Never queue runner jobs. Anything that needs the

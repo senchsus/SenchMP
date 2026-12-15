@@ -5,7 +5,7 @@ created_by: agent-a
 updated: 2026-12-07T20:50:10Z
 
 ## Details
-Requested by ChoccyMilk (chat, 2026-12-07): parked car/traffic sync. c93-12 (two real games, same save, 5 m apart): parked cars are NOT the same on both PCs (different models and spots within 30 m), so the A80 rule 'parked: the same on every PC' is wrong and is what puts a player's car on top of another car (A95). Part of A80 ambient (REVIVED_AMBIENT=1 + server --ambient); REVIVED_AMBIENT_PARKED=0 turns it off. Host: parked cars within 90 m of a player go out after traffic, flag bit 6. Receiver: same model within 2.5 m = use ours, else create; clear our own parked cars the host lacks inside the covered radius; never the cars the local player has used.
+Requested by ChoccyMilk (chat, 2026-12-07): parked car/traffic sync. c93-12 (two real games, same save, 5 m apart): parked cars are NOT the same on both PCs (different models and spots within 30 m), so the A80 rule 'parked: the same on every PC' is wrong and is what puts a player's car on top of another car (A95). Part of A80 ambient (SENCHMP_AMBIENT=1 + server --ambient); SENCHMP_AMBIENT_PARKED=0 turns it off. Host: parked cars within 90 m of a player go out after traffic, flag bit 6. Receiver: same model within 2.5 m = use ours, else create; clear our own parked cars the host lacks inside the covered radius; never the cars the local player has used.
 
 ## Notes
 

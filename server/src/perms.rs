@@ -5,7 +5,7 @@
 //!   the roles below it by default ([`default_nodes`]).
 //! - **Nodes** are dotted names from [`NODES`] (`trainer.vehicle.spawn`, `players.kick`, `world.weather`, ...).
 //!   A grant may end in `.*` (`trainer.self.*`) or be `*` (everything).
-//! - **Who has which role** (revived-server.toml; names are matched without case):
+//! - **Who has which role** (senchmp-server.toml; names are matched without case):
 //!   ```toml
 //!   host = "Peyton"                      # the server's owner: every node
 //!   admins = "Choccy, Sam"
@@ -164,7 +164,7 @@ pub fn known(grant: &str) -> bool {
     NODES.iter().any(|n| covers(grant, n))
 }
 
-/// The roles part of revived-server.toml.
+/// The roles part of senchmp-server.toml.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RolesConfig {
     pub default_role: Role,
@@ -181,12 +181,12 @@ impl Default for RolesConfig {
 }
 
 impl RolesConfig {
-    /// `key` belongs to the roles part of revived-server.toml.
+    /// `key` belongs to the roles part of senchmp-server.toml.
     pub fn is_key(key: &str) -> bool {
         matches!(key, "host" | "admins" | "moderators" | "guests" | "default_role") || key.starts_with("nodes.")
     }
 
-    /// One revived-server.toml key, already unquoted. `Ok(false)`: not a roles key.
+    /// One senchmp-server.toml key, already unquoted. `Ok(false)`: not a roles key.
     pub fn set(&mut self, key: &str, value: &str) -> Result<bool, String> {
         let names = |v: &str| v.split(',').map(|n| n.trim().to_ascii_lowercase()).filter(|n| !n.is_empty()).collect::<Vec<_>>();
         let role = match key {
@@ -237,7 +237,7 @@ impl RolesConfig {
             }
         };
         for n in names(value) {
-            if revived_net::proto::MAX_NAME < n.len() {
+            if senchmp_net::proto::MAX_NAME < n.len() {
                 return Err(format!("{key}: name {n:?} is too long"));
             }
             self.named.insert(n, role);

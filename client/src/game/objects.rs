@@ -21,7 +21,7 @@ const N_BREAK_ALL_OBJECT_FRAGMENT_BONES: u64 = 0xBE5A_A490_7B9D_41DC;
 
 fn obj_bones_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_OBJ_BONES").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_OBJ_BONES").is_ok_and(|v| v == "1"))
 }
 
 const NEAR_M: f32 = 22.0;
@@ -79,7 +79,7 @@ pub(super) struct ObjSync {
 
 fn sync_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_OBJECT_SYNC").map_or(true, |v| v != "0"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_OBJECT_SYNC").map_or(true, |v| v != "0"))
 }
 
 impl World {
@@ -161,7 +161,7 @@ impl World {
                                 if let Some(n) = n_glass {
                                     cmd::invoke(n, Args::new().handle(ho).vec3(at).f32(3.0).vec3(Vec3::new(0.0, 0.0, -1.0)).f32(1000.0).i32(0).bool(true), 0);
                                 }
-                                // 0.0.87 test (`REVIVED_OBJ_BONES=1`): the counter case's glass top, which neither of the
+                                // 0.0.87 test (`SENCHMP_OBJ_BONES=1`): the counter case's glass top, which neither of the
                                 // two above breaks (tester 2026-12-09: "glass breaking on the table top glass did not
                                 // synch").
                                 if let Some(n) = n_bones.filter(|_| obj_bones_on()) {

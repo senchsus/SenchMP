@@ -4,4 +4,4 @@ Name tags, distance, edge arrows, HUD; later pause-map blips, player list, chat 
   larp's 16:9 picture.
 - `win.rs`: v0 draws in its own window, owned by larp's, click-through, colour-keyed black, ~30 fps, shown
   only while the game is in front. A Present hook (Agent B's lane) can replace the window and keep the layout.
-- Off with `overlay = false` in revived.toml or `REVIVED_OVERLAY=0`.
+- Off with `overlay = false` in senchmp.toml or `SENCHMP_OVERLAY=0`.

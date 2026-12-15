@@ -1,4 +1,4 @@
-# ReVIved ideas (after M3; unordered)
+# SenchMP ideas (after M3; unordered)
 
 ## Play
 - Shared waypoint: one player's map marker shows for everyone.

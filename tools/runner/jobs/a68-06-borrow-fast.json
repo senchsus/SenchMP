@@ -1,27 +1,27 @@
 {
   "id": "a68-06-borrow-fast",
-  "about": "A68 borrow test 4: revived.dll 0.0.9 writes the ped's position copies with a plain store after a VirtualQuery check (plain read-write pages only) instead of WriteProcessMemory (65 ms per drive in a68-05), so copies keep up at 60 Hz. Bot replays the recorded deck walk.",
+  "about": "A68 borrow test 4: senchmp.dll 0.0.9 writes the ped's position copies with a plain store after a VirtualQuery check (plain read-write pages only) instead of WriteProcessMemory (65 ms per drive in a68-05), so copies keep up at 60 Hz. Bot replays the recorded deck walk.",
   "console": "series-s",
   "max_seconds": 1500,
   "world_seconds": 100,
   "screenshot_every": 0,
   "saves_from": "C:\\Users\\<user>\\Downloads\\0009000000000001.zip",
   "mods": [
-    "revived-probe-0.0.3.dll",
-    "revived-0.0.9.dll"
+    "senchmp-probe-0.0.3.dll",
+    "senchmp-0.0.9.dll"
   ],
   "env": {
-    "REVIVED_SERVER": "127.0.0.1:7777",
-    "REVIVED_NAME": "choccy",
-    "REVIVED_PUPPETS": "1"
+    "SENCHMP_SERVER": "127.0.0.1:7777",
+    "SENCHMP_NAME": "choccy",
+    "SENCHMP_PUPPETS": "1"
   },
   "bot": {
-    "bin": "revived-0.0.1",
+    "bin": "senchmp-0.0.1",
     "port": 7777,
     "bots_at": "start",
     "sha256": {
-      "revived-server.exe": "48DFB31EC96D72B9D73BC9D1D517FE4EAB6728C39CF4677F8E09A7C9821BB506",
-      "revived-bot.exe": "E3D2CC1FD011E78A09651E54058D1C3F99CA04C33B63634414F4E7B4EAC3A347"
+      "senchmp-server.exe": "48DFB31EC96D72B9D73BC9D1D517FE4EAB6728C39CF4677F8E09A7C9821BB506",
+      "senchmp-bot.exe": "E3D2CC1FD011E78A09651E54058D1C3F99CA04C33B63634414F4E7B4EAC3A347"
     },
     "bots": [
       {

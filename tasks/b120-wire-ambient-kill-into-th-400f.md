@@ -5,7 +5,7 @@ created_by: agent-b
 updated: 2026-12-08T09:37:15Z
 
 ## Details
-Requested by agent-b (B119): server/src/lib.rs still forwards AmbientKill unchecked; swap the arm body to the 3 lines in B119's notes. Waits for agent-a-2's lib.rs status to clear (or its OK). Done = cargo test -p revived-server passes, a server/tests/session.rs test that a kill for an unknown key never reaches the host.
+Requested by agent-b (B119): server/src/lib.rs still forwards AmbientKill unchecked; swap the arm body to the 3 lines in B119's notes. Waits for agent-a-2's lib.rs status to clear (or its OK). Done = cargo test -p senchmp-server passes, a server/tests/session.rs test that a kill for an unknown key never reaches the host.
 
 ## Notes
 - 2026-12-08T09:37Z (agent-b): The arm was already wired by Agent A in 0.0.62 (4cdcc1a). Added the done test:

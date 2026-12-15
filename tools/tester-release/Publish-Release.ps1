@@ -1,14 +1,14 @@
-# Publish-Release.ps1: gets a ReVIved release onto GitHub with one last click from you.
+# Publish-Release.ps1: gets a SenchMP release onto GitHub with one last click from you.
 #
-# Put it beside ReVIved-<version>-Multiplayer-Windows.zip and ReVIved-<version>-release-notes.md (the newest pair
+# Put it beside SenchMP-<version>-Multiplayer-Windows.zip and SenchMP-<version>-release-notes.md (the newest pair
 # is used). It checks the zip against the SHA-256 written in the notes, shows what will be published, then:
 #  - with the GitHub CLI (gh) installed and signed in: asks you to type PUBLISH, and publishes the release on
-#    DerpyLeader/ReVIved-MP (tag v<version>, the zip attached, the notes as the text);
+#    DerpyLeader/SenchMP-MP (tag v<version>, the zip attached, the notes as the text);
 #  - without gh: opens GitHub's "new release" page with the tag, title and text filled in, puts the text on the
 #    clipboard too, and opens the folder with the zip selected: drag the zip onto the page and press Publish.
 # Nothing is published without you.
 $ErrorActionPreference = 'Stop'
-$repo = 'DerpyLeader/ReVIved-MP'
+$repo = 'DerpyLeader/SenchMP-MP'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 function Stop-WithMessage($text) {
@@ -17,20 +17,20 @@ function Stop-WithMessage($text) {
     exit 1
 }
 
-$zips = Get-ChildItem -Path $here -Filter 'ReVIved-*-Multiplayer-Windows.zip' |
-    Where-Object { $_.Name -match '^ReVIved-(\d+)\.(\d+)\.(\d+)-Multiplayer-Windows\.zip$' } |
-    Sort-Object { $null = $_.Name -match '^ReVIved-(\d+)\.(\d+)\.(\d+)-'; [int]$matches[1] * 1000000 + [int]$matches[2] * 1000 + [int]$matches[3] } -Descending
-if (-not $zips) { Stop-WithMessage "No ReVIved-<version>-Multiplayer-Windows.zip next to this script ($here)." }
+$zips = Get-ChildItem -Path $here -Filter 'SenchMP-*-Multiplayer-Windows.zip' |
+    Where-Object { $_.Name -match '^SenchMP-(\d+)\.(\d+)\.(\d+)-Multiplayer-Windows\.zip$' } |
+    Sort-Object { $null = $_.Name -match '^SenchMP-(\d+)\.(\d+)\.(\d+)-'; [int]$matches[1] * 1000000 + [int]$matches[2] * 1000 + [int]$matches[3] } -Descending
+if (-not $zips) { Stop-WithMessage "No SenchMP-<version>-Multiplayer-Windows.zip next to this script ($here)." }
 $zip = $zips[0]
-$null = $zip.Name -match '^ReVIved-(\d+\.\d+\.\d+)-'
+$null = $zip.Name -match '^SenchMP-(\d+\.\d+\.\d+)-'
 $version = $matches[1]
 $tag = "v$version"
-$title = "ReVIved $version Multi-player Test"
-$notesPath = Join-Path $here "ReVIved-$version-release-notes.md"
+$title = "SenchMP $version Multi-player Test"
+$notesPath = Join-Path $here "SenchMP-$version-release-notes.md"
 if (-not (Test-Path $notesPath)) { Stop-WithMessage "The release notes are missing: $notesPath" }
 $notes = Get-Content -Raw -Encoding UTF8 $notesPath
 
-Write-Host "ReVIved release $version" -ForegroundColor Cyan
+Write-Host "SenchMP release $version" -ForegroundColor Cyan
 Write-Host "  zip:   $($zip.Name) ($([math]::Round($zip.Length / 1MB, 1)) MB)"
 Write-Host "  notes: $(Split-Path -Leaf $notesPath)"
 Write-Host "  to:    https://github.com/$repo/releases (tag $tag)"

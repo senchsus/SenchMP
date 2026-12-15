@@ -1,6 +1,6 @@
 # A104: is RAGE's network-object layer in this build? And the RedM-derived roadmap
 
-Source of the questions: the project doc "How RedM Works Under the Hood, and What ReVIved Multiplayer Can Borrow
+Source of the questions: the project doc "How RedM Works Under the Hood, and What SenchMP Multiplayer Can Borrow
 From It" (ranks 1-8). This file answers its "decisive open question" for our build and maps its ranks to tasks.
 
 ## The network-object layer: not usable in GTA6.Xbox.v1.0.2.1 (exe PE ts 1794606036)
@@ -18,10 +18,10 @@ Checked 2026-12-07 with `tools/analysis/natdis.py` and plain string search on th
   NETWORK_IS_PLAYER_INDEX_VALID -> fn 0x4C1DD70 = `index < 32`.
 - Not checked: whether dead network code still sits in the image without any script entry. Nothing points to it.
 
-**Decision:** rank 8 (drive the game's own clones and blenders, as Cfx does) is closed for this build. ReVIved
+**Decision:** rank 8 (drive the game's own clones and blenders, as Cfx does) is closed for this build. SenchMP
 keeps its own sync: bodies, cars and ambient copies made and steered by the mod. Re-check on any newer dump.
 
-## The doc's ranks against ReVIved today
+## The doc's ranks against SenchMP today
 
 | Rank | Idea | State here | Next |
 |---|---|---|---|
@@ -46,5 +46,5 @@ Host player walked 40 m and back at 1.0-1.5 m/s; the other game logged the body'
   with two stretches at 2.4-2.7 m and 3.5-4.0 m that only ended with a snap. 490 velocity writes in that window.
 - The two windows are not the same path (the "on" one contains the turn-around), so this does not prove the
   drive makes it worse, but it shows no gain: setting a ped's velocity does not hold against its nav task.
-**Kept off by default** (`REVIVED_FOOT_VEL=1` / `footvel on` still there). The doc's version does it in a
+**Kept off by default** (`SENCHMP_FOOT_VEL=1` / `footvel on` still there). The doc's version does it in a
 pre-physics hook, which we do not have; that hook is the thing to find if this is retried.

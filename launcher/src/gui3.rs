@@ -3,9 +3,9 @@
 //! and the small building blocks (cards, rows, fields, buttons) are gui.rs's.
 
 use super::*;
-use revived_launcher::servers::{self, lobby, Listed, Source};
-use revived_launcher::update::{self, Kept, Release};
-use revived_launcher::{host::Preset, theme};
+use senchmp_launcher::servers::{self, lobby, Listed, Source};
+use senchmp_launcher::update::{self, Kept, Release};
+use senchmp_launcher::{host::Preset, theme};
 use std::net::SocketAddr;
 use std::sync::mpsc;
 
@@ -276,7 +276,7 @@ impl App {
             ui.label(text(if players == 1 { "player online" } else { "players online" }, 13.0, SILVER()));
             ui.label(text("|", 13.0, LINE()));
             let m = if a == 0 && b == 0 && c == 0 { "not found".to_string() } else { format!("{a}.{b}.{c}") };
-            ui.label(text(format!("Launcher {}  ·  Mod {m}", revived_launcher::VERSION), 11.5, MUTED()));
+            ui.label(text(format!("Launcher {}  ·  Mod {m}", senchmp_launcher::VERSION), 11.5, MUTED()));
         });
     }
 
@@ -1028,7 +1028,7 @@ impl App {
     }
 
     fn host_left(&mut self, ui: &mut Ui, running: bool) {
-        use revived_proto::info::{MAX_DESCRIPTION, MAX_SERVER_NAME, MAX_TAGS};
+        use senchmp_proto::info::{MAX_DESCRIPTION, MAX_SERVER_NAME, MAX_TAGS};
         panel(ui, |ui| {
             ui.label(strong("Server listing", 20.0, INK()));
             ui.label(text("What players see in the Servers list and in Quick stats. Changes apply when the server starts.", 13.5, MUTED()));
@@ -1303,7 +1303,7 @@ impl App {
                     let name = if h.name.trim().is_empty() {
                         "Sench MP server".to_string()
                     } else {
-                        revived_proto::info::clean(&h.name, revived_proto::info::MAX_SERVER_NAME)
+                        senchmp_proto::info::clean(&h.name, senchmp_proto::info::MAX_SERVER_NAME)
                     };
                     ui.horizontal(|ui| {
                         ui.label(strong(format!("{}{name}", if h.password.is_empty() { "" } else { "🔒 " }), 15.5, INK()));
@@ -1311,7 +1311,7 @@ impl App {
                     });
                     ui.label(text(host::tags(&h.tags).join(" · "), 13.0, MUTED()));
                     if !h.description.trim().is_empty() {
-                        ui.label(text(format!("\u{201C}{}\u{201D}", revived_proto::info::clean(&h.description, 120)), 13.0, SILVER()));
+                        ui.label(text(format!("\u{201C}{}\u{201D}", senchmp_proto::info::clean(&h.description, 120)), 13.0, SILVER()));
                     }
                     let lobby = match h.lobby.as_str() {
                         "public" => "Public",
@@ -1690,7 +1690,7 @@ impl App {
         let r = update::latest(list, self.s.update_test)?;
         let ours = self.mod_version();
         let m = r.mod_version().filter(|v| ours != [0, 0, 0] && *v > ours).map(update::version_text);
-        let l = r.launcher_version().filter(|v| Some(*v) > update::parse_version(revived_launcher::VERSION)).map(update::version_text);
+        let l = r.launcher_version().filter(|v| Some(*v) > update::parse_version(senchmp_launcher::VERSION)).map(update::version_text);
         (m.is_some() || l.is_some()).then_some((m, l))
     }
 
@@ -1706,7 +1706,7 @@ impl App {
     }
 
     fn update_tick(&mut self, ctx: &egui::Context) {
-        if self.servers.up.checked.is_none() && self.s.update_check && (self.shot.is_none() || std::env::var_os("REVIVED_LAUNCHER_CHECK").is_some()) {
+        if self.servers.up.checked.is_none() && self.s.update_check && (self.shot.is_none() || std::env::var_os("SENCHMP_LAUNCHER_CHECK").is_some()) {
             self.servers.up.checked = Some(Instant::now());
             self.check_updates();
         }
@@ -1768,7 +1768,7 @@ impl App {
         let home = self.release.clone();
         let current = update::version_text(self.mod_version());
         let exe = std::env::current_exe().ok();
-        let new_launcher = r.launcher_version().is_some_and(|v| Some(v) > update::parse_version(revived_launcher::VERSION));
+        let new_launcher = r.launcher_version().is_some_and(|v| Some(v) > update::parse_version(senchmp_launcher::VERSION));
         let (tx, rx) = mpsc::channel();
         self.servers.up.job = Some(rx);
         self.servers.up.step = 0;
@@ -1799,7 +1799,7 @@ impl App {
                     if let (Some(exe), Ok(l)) = (&exe, u.verified(update::is_launcher_file)) {
                         let _ = tx.send(Step::At(4));
                         if let Ok(old) = std::fs::read(exe) {
-                            let keep = versions.join(format!("launcher-{}", revived_launcher::VERSION));
+                            let keep = versions.join(format!("launcher-{}", senchmp_launcher::VERSION));
                             let _ = std::fs::create_dir_all(&keep);
                             let _ = std::fs::write(keep.join("SenchMP-Launcher.exe"), old);
                         }
@@ -1890,8 +1890,8 @@ impl App {
                         new(ui, Some(ours), latest.as_ref().and_then(|r| r.mod_version()));
                         ui.end_row();
                         ui.label(strong("Launcher", 15.0, INK()));
-                        ui.label(text(revived_launcher::VERSION, 15.0, SILVER()));
-                        new(ui, update::parse_version(revived_launcher::VERSION), latest.as_ref().and_then(|r| r.launcher_version()));
+                        ui.label(text(senchmp_launcher::VERSION, 15.0, SILVER()));
+                        new(ui, update::parse_version(senchmp_launcher::VERSION), latest.as_ref().and_then(|r| r.launcher_version()));
                         ui.end_row();
                     });
                     ui.add_space(6.0);
@@ -1994,7 +1994,7 @@ impl App {
                         });
                     });
                     let kind = if self.servers.up.rollback_launcher { "launcher" } else { "mod" };
-                    let current = if kind == "mod" { if self.mod_version() == [0, 0, 0] { "Mod not found".to_string() } else { update::version_text(self.mod_version()) } } else { revived_launcher::VERSION.to_string() };
+                    let current = if kind == "mod" { if self.mod_version() == [0, 0, 0] { "Mod not found".to_string() } else { update::version_text(self.mod_version()) } } else { senchmp_launcher::VERSION.to_string() };
                     egui::Frame::NONE
                         .fill(PAGE())
                         .stroke(Stroke::new(1.0, LINE()))
@@ -2125,7 +2125,7 @@ impl App {
                     ui.add_space(6.0);
                     ui.horizontal_wrapped(|ui| {
                         let m = if self.mod_version() == [0, 0, 0] { "mod not found".to_string() } else { format!("Sench MP {}", update::version_text(self.mod_version())) };
-                        ui.label(text(format!("Launcher {} · {m}", revived_launcher::VERSION), 12.5, MUTED()));
+                        ui.label(text(format!("Launcher {} · {m}", senchmp_launcher::VERSION), 12.5, MUTED()));
                         if ui.link(text("Check for updates", 12.5, ACCENT_TEXT())).clicked() {
                             check = true;
                         }

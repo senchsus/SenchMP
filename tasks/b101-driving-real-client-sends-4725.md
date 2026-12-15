@@ -16,7 +16,7 @@ Agent B (snotyep's live session): real vs bot driving-state comparison from the 
   **Trace (on foot → driver → turn → exit), field by field:**
   | stage | bot (a77-04 driver) | real client (RealGame) |
   |---|---|---|
-  | producer | bot/src/main.rs `--vehicle`: `vel = path vel` (~speed), seat 0, yaw quat; path files with vehicle columns also derive vel (revived-net path.rs `sample`) | client/src/game/vehicle.rs `vehicle_state`: model, veh_type, seat (`0xff` if the seat manager lookup fails), pos, full quat; **vel, angvel, steer, throttle, brake = 0 (`..Default::default()`)** |
+  | producer | bot/src/main.rs `--vehicle`: `vel = path vel` (~speed), seat 0, yaw quat; path files with vehicle columns also derive vel (senchmp-net path.rs `sample`) | client/src/game/vehicle.rs `vehicle_state`: model, veh_type, seat (`0xff` if the seat manager lookup fails), pos, full quat; **vel, angvel, steer, throttle, brake = 0 (`..Default::default()`)** |
   | wire | PlayerState + 76-byte vehicle part, all fields round-trip (proto state.rs tests) | same: zeros arrive as zeros |
   | server | relays State unchanged; Enter/ExitVehicle events are dropped in v0 and nobody sends them; transitions = IN_VEHICLE flip | same |
   | receiver net | InterpBuffer lerps vehicle pos/rot/vel; past the newest snapshot it extrapolates `pos += vehicle.vel·dt` | vel 0 → car **freezes** past the newest snapshot (up to 250 ms) |
@@ -30,7 +30,7 @@ Agent B (snotyep's live session): real vs bot driving-state comparison from the 
   RealGame's `quat_from_rows` give the same `quat_heading`). model: both low 32 bits of the 64-bit hash. seat: bot
   always 0; real `0xff` when `seat_of` fails, which the receiver turns into seat **15** (`v.seat.min(15)`), not the
   driver's seat. Unmeasured how often real hits 0xff.
-  **Fixture (this commit):** `revived-bot --vehicle-shape client` sends the vehicle part exactly as RealGame fills
+  **Fixture (this commit):** `senchmp-bot --vehicle-shape client` sends the vehicle part exactly as RealGame fills
   it (vel/angvel/steer/pedals 0). Tests in bot/src/main.rs: shape keeps transform, drops velocities;
   a client-shaped car freezes in InterpBuffer extrapolation while a bot-shaped one moves.
   **Owner of the fix:** the producer (A's reader). Asked in A81. Fallback offered: B derives `vehicle.vel` from

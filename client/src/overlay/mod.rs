@@ -98,7 +98,7 @@ pub fn layout(frame: &Frame, w: f32, h: f32) -> Vec<Item> {
     for g in &frame.ghosts {
         let dist = dist_text(g.dist);
         let label = format!("{} {dist}", g.name).trim().to_string();
-        let faded = !matches!(g.kind, revived_net::SampleKind::Interpolated | revived_net::SampleKind::Extrapolated);
+        let faded = !matches!(g.kind, senchmp_net::SampleKind::Interpolated | senchmp_net::SampleKind::Extrapolated);
         match g.tag.or(g.screen) {
             Some(p) if (0.0..=1.0).contains(&p[0]) && (0.0..=1.0).contains(&p[1]) => {
                 if g.dist <= MAX_TAG_DIST || !g.dist.is_finite() {
@@ -133,8 +133,8 @@ pub fn layout(frame: &Frame, w: f32, h: f32) -> Vec<Item> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use revived_net::proto::PlayerState;
-    use revived_net::SampleKind;
+    use senchmp_net::proto::PlayerState;
+    use senchmp_net::SampleKind;
 
     fn ghost(name: &str, tag: Option<[f32; 2]>, side: f32, dist: f64) -> GhostView {
         GhostView {

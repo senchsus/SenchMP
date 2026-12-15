@@ -1,6 +1,6 @@
 //! The real `GameApi` for GTA VI 1.0.2.1 under larp (Agent A, A66).
 //!
-//! Every offset here was found on the tester's PC with revived-probe snapshots through the runner (jobs a66-02,
+//! Every offset here was found on the tester's PC with senchmp-probe snapshots through the runner (jobs a66-02,
 //! a66-03) or comes from larp's source; see docs/game-facts.md "Player and camera (A66)" and
 //! docs/findings/a66-player-camera.md. Readers return `None` rather than guess.
 //!
@@ -14,7 +14,7 @@ use std::time::Instant;
 use super::mem;
 use super::puppet::{nearest_free, ped_position, Borrowed, Pool};
 use super::{Camera, GameApi, PlayerState, PuppetId};
-use revived_proto::MoveMode;
+use senchmp_proto::MoveMode;
 
 /// RVAs (game-facts.md).
 pub const LOCAL_PLAYER: usize = 0x0ab5_6e38;
@@ -214,26 +214,26 @@ impl GameApi for RealGame {
             move_mode: Self::move_mode_of(vel[0].hypot(vel[1])),
             ..Default::default()
         };
-        s.set(revived_proto::flags::PAUSED, !Self::flags_clear());
+        s.set(senchmp_proto::flags::PAUSED, !Self::flags_clear());
         s.model = super::LOCAL_MODEL.load(std::sync::atomic::Ordering::Relaxed) as u32;
         let w = super::LOCAL_WEAPON.load(std::sync::atomic::Ordering::Relaxed);
         if w >> 63 != 0 {
             s.weapon = w as u32;
-            s.set(revived_proto::flags::AIMING, w >> 32 & 1 != 0);
+            s.set(senchmp_proto::flags::AIMING, w >> 32 & 1 != 0);
             // A105: while aiming, the heading is the camera's yaw and the (otherwise unused) armor byte its pitch.
             let aim = super::LOCAL_AIM.load(std::sync::atomic::Ordering::Relaxed);
             if w >> 32 & 1 != 0 && aim >> 63 != 0 {
                 s.heading = f32::from_bits((aim >> 16) as u32);
                 s.armor = (aim & 0xff) as u8;
             }
-            s.set(revived_proto::flags::JUMPING, w >> 33 & 1 != 0);
+            s.set(senchmp_proto::flags::JUMPING, w >> 33 & 1 != 0);
             s.set(super::FLAG_CLIMBING, w >> 34 & 1 != 0);
             s.set(super::FLAG_CROUCHING, w >> 35 & 1 != 0);
         }
         let life = super::LOCAL_LIFE.load(std::sync::atomic::Ordering::Relaxed);
         if life & super::LIFE_VALID != 0 {
             s.health = (life & 0xff) as u8;
-            s.set(revived_proto::flags::DEAD, life & super::LIFE_DEAD != 0);
+            s.set(senchmp_proto::flags::DEAD, life & super::LIFE_DEAD != 0);
         }
         // A70: the car moves with the player, so the player's velocity is the car's (smooth following).
         s.set_vehicle(super::vehicle::vehicle_state(mem::base(), ped).map(|mut v| {

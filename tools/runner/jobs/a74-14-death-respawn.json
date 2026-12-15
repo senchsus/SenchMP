@@ -7,24 +7,24 @@
  "screenshot_every": 0,
  "saves_from": "C:\\Users\\<user>\\Downloads\\0009000000000001.zip",
  "mods": [
-  "revived-probe-0.0.3.dll",
-  "revived-0.0.25-a1-death.dll"
+  "senchmp-probe-0.0.3.dll",
+  "senchmp-0.0.25-a1-death.dll"
  ],
  "env": {
-  "REVIVED_SERVER": "127.0.0.1:52715",
-  "REVIVED_NAME": "choccy",
-  "REVIVED_PUPPETS": "1",
-  "REVIVED_GAME_THREAD": "0",
-  "REVIVED_OVERLAY": "0",
-  "REVIVED_DEDICATED": "1"
+  "SENCHMP_SERVER": "127.0.0.1:52715",
+  "SENCHMP_NAME": "choccy",
+  "SENCHMP_PUPPETS": "1",
+  "SENCHMP_GAME_THREAD": "0",
+  "SENCHMP_OVERLAY": "0",
+  "SENCHMP_DEDICATED": "1"
  },
  "bot": {
-  "bin": "revived-0.0.25-a1-death",
+  "bin": "senchmp-0.0.25-a1-death",
   "port": 52715,
   "bots_at": "world",
   "sha256": {
-   "revived-server.exe": "4D8D069634AC71453C2785E7008FC2E85506788355AD04B39DEC9B577D23294F",
-   "revived-bot.exe": "039056C67BCED96F279B7BDB7B5F41AEFD11BDFDFE37B54305CB035197251598"
+   "senchmp-server.exe": "4D8D069634AC71453C2785E7008FC2E85506788355AD04B39DEC9B577D23294F",
+   "senchmp-bot.exe": "039056C67BCED96F279B7BDB7B5F41AEFD11BDFDFE37B54305CB035197251598"
   },
   "bots": [
    {

@@ -1,11 +1,11 @@
-# revived-runner.ps1 - ReVIved's hands-off test runner for larp on the tester's PC (Agent A, task A69)
+# senchmp-runner.ps1 - SenchMP's hands-off test runner for larp on the tester's PC (Agent A, task A69)
 #
 # Runs test jobs one after another with nobody at the PC. Agents drop job files (*.json) into
 # runner\queue\ through the Claude desktop link. For each job this script:
 #   1. copies the tester's saves (Larp\data, snapshotted once into runner\data-base) into the job's own
 #      folder, so autosaves in a test never touch the tester's own saves;
 #   2. starts Larp\bin\larp.exe the way series-s.cmd does (launch.ps1's switches), plus LARP_CONTROLS=mnk,
-#      LARP_SKIP_INTRO=1 and the job's REVIVED_* / LARP_* env, with REVIVED_STATUS_FILE / REVIVED_SNAP_DIR
+#      LARP_SKIP_INTRO=1 and the job's SENCHMP_* / LARP_* env, with SENCHMP_STATUS_FILE / SENCHMP_SNAP_DIR
 #      pointing into the job's results folder;
 #   3. until the probe's status file says phase=in_world, taps Enter (= the A button in larp's default keys)
 #      every 2 s, only while the larp window is in front (it brings it to the front first, and never sends
@@ -16,14 +16,14 @@
 #
 # 0.2.0: job "saves_from" (a folder holding 0009000000000001\, or a .zip of it, under Downloads: the job's saves
 # are replaced by a copy of it),
-# job "mods" (the revived-*.dll names to keep in Larp\mods; other revived-*.dll are moved to Larp\mods-off\,
+# job "mods" (the senchmp-*.dll names to keep in Larp\mods; other senchmp-*.dll are moved to Larp\mods-off\,
 # never deleted), self-update (a new script in runner\update\ replaces this one between jobs; the old one is
 # kept in runner\old\) and a STOP file left from before is cleared at start.
 #
-# 0.3.0: job "bot" (A69): starts revived-server and revived-bot from runner\bin\<bin>\ (checked against the job's
+# 0.3.0: job "bot" (A69): starts senchmp-server and senchmp-bot from runner\bin\<bin>\ (checked against the job's
 # SHA-256 when given) on loopback for the job: the server before larp, the bots when the world is reached (or at
 # once with "bots_at": "start"); stdout to results\<id>\server.log / bot-<name>.log; all stopped at the end.
-# 0.3.2 (A75): a bot entry may add latency_ms, jitter_ms, loss (0..1) and seed: passed to revived-bot as its
+# 0.3.2 (A75): a bot entry may add latency_ms, jitter_ms, loss (0..1) and seed: passed to senchmp-bot as its
 # --latency-ms/--jitter-ms/--loss/--seed bad-link simulation (bots from 0.0.21-a1 on).
 # 0.3.4 (A74): die_at and respawn_after (seconds) too: --die-at/--respawn-after (bots from 0.0.25-a1 on).
 # 0.3.5 (A77): model (hex, low 32 bits of a ped model hash): --model (bots from 0.0.31-a1 on).
@@ -31,7 +31,7 @@
 # 0.3.7 (A77): outfit ("hash:variant,...") for --outfit (bots from 0.0.33-a1 on).
 # 0.3.8: job "larp": another larp folder beside Larp (name Larp*, e.g. "Larp-1.2") for that job only; default Larp.
 # 0.3.10 (B103): bot "weapon" (hex) -> --weapon, "shoot_every" (s) -> --shoot-every (bots from 0.0.41 on).
-# 0.3.11 (A80): job bot "ambient": true -> revived-server --ambient; bot "ambient_host" (count) -> --ambient-host N
+# 0.3.11 (A80): job bot "ambient": true -> senchmp-server --ambient; bot "ambient_host" (count) -> --ambient-host N
 # (both from 0.0.47 on). A81: bot "vehicle_shape": "bot"|"client"|"client-0.0.34" -> --vehicle-shape (0.0.35 on).
 # 0.3.12 (A90/B108): bot "hit_target" (name or id) -> --hit-target, "hit_every" (s), "hit_damage" (bots 0.0.49 on).
 # 0.3.9 (A84): job "close_gracefully": true -> at the end, CloseMainWindow() on larp, wait up to 15 s for it to exit
@@ -47,7 +47,7 @@ param(
     [string]$Larp = (Join-Path (Split-Path -Parent $PSScriptRoot) 'Larp')
 )
 $ErrorActionPreference = 'Continue'
-$Version = 'revived-runner 0.4.8 (A93: two games side by side, command files, live.txt: shot/fire/end; a hung game is not photographed)'
+$Version = 'senchmp-runner 0.4.8 (A93: two games side by side, command files, live.txt: shot/fire/end; a hung game is not photographed)'
 $Queue = Join-Path $Root 'queue'; $Done = Join-Path $Root 'done'; $Results = Join-Path $Root 'results'
 $DataBase = Join-Path $Root 'data-base'
 $LogFile = Join-Path $Root 'runner.log'; $StatusFile = Join-Path $Root 'status.json'
@@ -262,11 +262,11 @@ function Run-Job($jobFile) {
     }
     # 0.4.0 (A93): a second game gets its own copy of the same saves, made before the first game opens them.
     if ($job.second) { Copy-Item -LiteralPath $data -Destination (Join-Path $out 'data2') -Recurse -Force }
-    # Only the job's mods active: other revived-*.dll go to Larp\mods-off\ (moved, never deleted).
+    # Only the job's mods active: other senchmp-*.dll go to Larp\mods-off\ (moved, never deleted).
     if ($job.mods) {
         $keep = @($job.mods | ForEach-Object { [string]$_ })
         $off = Join-Path $Larp 'mods-off'; New-Item -ItemType Directory -Force $off | Out-Null
-        foreach ($m in @(Get-ChildItem -LiteralPath (Join-Path $Larp 'mods') -Filter 'revived-*.dll' -File -ErrorAction SilentlyContinue)) {
+        foreach ($m in @(Get-ChildItem -LiteralPath (Join-Path $Larp 'mods') -Filter 'senchmp-*.dll' -File -ErrorAction SilentlyContinue)) {
             if ($keep -notcontains $m.Name) { Move-Item -LiteralPath $m.FullName -Destination (Join-Path $off $m.Name) -Force; Say "mods: $($m.Name) moved to mods-off" }
         }
         foreach ($k in $keep) {
@@ -291,9 +291,9 @@ function Run-Job($jobFile) {
         LARP_DLSS_PATH = (Join-Path $Larp 'bin\dlss'); LARP_FSR_PATH = (Join-Path $Larp 'bin\fsr')
         LARP_DS_TRIGGERS = '1'; LARP_PROMPTS = 'auto'; LARP_TRAINER = '1'
         LARP_CONTROLS = 'mnk'; LARP_SKIP_INTRO = '1'
-        REVIVED_STATUS_FILE = (Join-Path $out 'probe-status.txt'); REVIVED_SNAP_DIR = $out; REVIVED_PROBE_SECONDS = [string]($maxSeconds + 60)
-        REVIVED_LOG = (Join-Path $out 'revived.log'); REVIVED_CLIENT_STATUS = (Join-Path $out 'client-status.json')
-        REVIVED_CMD_FILE = (Join-Path $out 'cmd.txt')
+        SENCHMP_STATUS_FILE = (Join-Path $out 'probe-status.txt'); SENCHMP_SNAP_DIR = $out; SENCHMP_PROBE_SECONDS = [string]($maxSeconds + 60)
+        SENCHMP_LOG = (Join-Path $out 'senchmp.log'); SENCHMP_CLIENT_STATUS = (Join-Path $out 'client-status.json')
+        SENCHMP_CMD_FILE = (Join-Path $out 'cmd.txt')
     }
     # 0.4.5 (A93): the client's command file (client/src/game/cmd.rs) and the job's live control file.
     Set-Content -LiteralPath (Join-Path $out 'cmd.txt') -Value '# commands for game 1' -Encoding ASCII
@@ -301,10 +301,10 @@ function Run-Job($jobFile) {
     Set-Content -LiteralPath (Join-Path $out 'live.txt') -Value '# shot NAME | fire NAME N [second] | on LABEL <line> | end' -Encoding ASCII
     $liveDone = 0
     if ($job.env) { foreach ($p in $job.env.PSObject.Properties) {
-        if ($p.Name -notmatch '^(LARP|REVIVED)_[A-Z0-9_]+$') { throw "env $($p.Name): only LARP_* and REVIVED_*" }
+        if ($p.Name -notmatch '^(LARP|SENCHMP)_[A-Z0-9_]+$') { throw "env $($p.Name): only LARP_* and SENCHMP_*" }
         $envs[$p.Name] = [string]$p.Value } }
     $saved = @{}
-    Get-ChildItem env:LARP_*, env:REVIVED_* -ErrorAction SilentlyContinue | ForEach-Object { $saved[$_.Name] = $_.Value; Remove-Item "env:$($_.Name)" }
+    Get-ChildItem env:LARP_*, env:SENCHMP_* -ErrorAction SilentlyContinue | ForEach-Object { $saved[$_.Name] = $_.Value; Remove-Item "env:$($_.Name)" }
     foreach ($k in $envs.Keys) { Set-Item "env:$k" $envs[$k] }
     $result.env = $envs
 
@@ -312,12 +312,12 @@ function Run-Job($jobFile) {
     $server = $null; $script:bots = @(); $botSpecs = @(); $botsAt = 'world'; $port = 7777
     if ($job.bot) {
         $port = if ($job.bot.port) { [int]$job.bot.port } else { 7777 }
-        $srv = Bot-Exe $job.bot 'revived-server.exe'; $botExe = Bot-Exe $job.bot 'revived-bot.exe'
+        $srv = Bot-Exe $job.bot 'senchmp-server.exe'; $botExe = Bot-Exe $job.bot 'senchmp-bot.exe'
         $result.bot = [ordered]@{ bin = [string]$job.bot.bin; server_sha256 = $srv.sha256; bot_sha256 = $botExe.sha256; port = $port; bots = @() }
         $srvArgs = @('--bind', '127.0.0.1', '--port', [string]$port)
         if ($job.bot.ambient -eq $true) { $srvArgs += @('--ambient') }
         $server = Start-Logged $srv.path $srvArgs (Join-Path $out 'server.log')
-        Say "job ${id}: revived-server on 127.0.0.1:$port (pid $($server.Id))"
+        Say "job ${id}: senchmp-server on 127.0.0.1:$port (pid $($server.Id))"
         $botSpecs = @($job.bot.bots)
         $botsAt = if ($job.bot.bots_at) { [string]$job.bot.bots_at } else { 'world' }
     }
@@ -371,7 +371,7 @@ function Run-Job($jobFile) {
         if (Test-Path -LiteralPath (Join-Path $Root 'STOP')) { $reason = 'stop_file'; break }
         if ($proc.HasExited) { $reason = "larp_exited_$($proc.ExitCode)"; break }
         if ($t -ge $maxSeconds) { $reason = if ($worldAt) { 'cap' } else { 'never_world' }; break }
-        $probe = Read-Probe $envs.REVIVED_STATUS_FILE
+        $probe = Read-Probe $envs.SENCHMP_STATUS_FILE
         if (-not $worldAt -and $probe.phase -eq 'in_world') {
             $worldAt = $now; $result.world_after_s = [int]$t; Say "world reached after $([int]$t) s (pos $($probe.pos))"
             if ($job.bot -and $botsAt -ne 'start') { & $startBots }
@@ -388,28 +388,28 @@ function Run-Job($jobFile) {
             $envs2 = [ordered]@{}
             foreach ($k in $envs.Keys) { $envs2[$k] = $envs[$k] }
             $envs2['LARP_DATA_DIR'] = (Join-Path $out 'data2')
-            $envs2['REVIVED_STATUS_FILE'] = (Join-Path $out 'probe-status-2.txt')
-            $envs2['REVIVED_LOG'] = (Join-Path $out 'revived-2.log')
-            $envs2['REVIVED_CLIENT_STATUS'] = (Join-Path $out 'client-status-2.json')
-            $envs2['REVIVED_CMD_FILE'] = (Join-Path $out 'cmd-2.txt')
+            $envs2['SENCHMP_STATUS_FILE'] = (Join-Path $out 'probe-status-2.txt')
+            $envs2['SENCHMP_LOG'] = (Join-Path $out 'senchmp-2.log')
+            $envs2['SENCHMP_CLIENT_STATUS'] = (Join-Path $out 'client-status-2.json')
+            $envs2['SENCHMP_CMD_FILE'] = (Join-Path $out 'cmd-2.txt')
             $snap2 = Join-Path $out 'p2'; New-Item -ItemType Directory -Force $snap2 | Out-Null
-            $envs2['REVIVED_SNAP_DIR'] = $snap2
-            $envs2['REVIVED_NAME'] = $(if ($job.second.name) { [string]$job.second.name } else { 'player2' })
+            $envs2['SENCHMP_SNAP_DIR'] = $snap2
+            $envs2['SENCHMP_NAME'] = $(if ($job.second.name) { [string]$job.second.name } else { 'player2' })
             if ($job.second.env) { foreach ($p2 in $job.second.env.PSObject.Properties) {
-                if ($p2.Name -match '^(LARP|REVIVED)_[A-Z0-9_]+$') { $envs2[$p2.Name] = [string]$p2.Value } } }
+                if ($p2.Name -match '^(LARP|SENCHMP)_[A-Z0-9_]+$') { $envs2[$p2.Name] = [string]$p2.Value } } }
             $saved2 = @{}
-            Get-ChildItem env:LARP_*, env:REVIVED_* -ErrorAction SilentlyContinue | ForEach-Object { $saved2[$_.Name] = $_.Value; Remove-Item "env:$($_.Name)" }
+            Get-ChildItem env:LARP_*, env:SENCHMP_* -ErrorAction SilentlyContinue | ForEach-Object { $saved2[$_.Name] = $_.Value; Remove-Item "env:$($_.Name)" }
             foreach ($k in $envs2.Keys) { Set-Item "env:$k" $envs2[$k] }
             $proc2 = Start-Process -FilePath $LarpExe -ArgumentList $args_ -WorkingDirectory $Larp -PassThru -NoNewWindow `
                 -RedirectStandardOutput (Join-Path $out 'play-2.log') -RedirectStandardError (Join-Path $out 'play-2.log.err')
             foreach ($k in $envs2.Keys) { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
             foreach ($k in $saved2.Keys) { Set-Item "env:$k" $saved2[$k] }
-            $start2 = $now; $result.second = [ordered]@{ name = $envs2['REVIVED_NAME']; pid = $proc2.Id }
-            Say "job ${id}: second game started (pid $($proc2.Id), name $($envs2['REVIVED_NAME']))"
+            $start2 = $now; $result.second = [ordered]@{ name = $envs2['SENCHMP_NAME']; pid = $proc2.Id }
+            Say "job ${id}: second game started (pid $($proc2.Id), name $($envs2['SENCHMP_NAME']))"
         }
         if ($proc2 -and -not $world2At) {
             if ($proc2.HasExited) { $reason = "second_larp_exited_$($proc2.ExitCode)"; break }
-            $probe2 = Read-Probe $envs2['REVIVED_STATUS_FILE']
+            $probe2 = Read-Probe $envs2['SENCHMP_STATUS_FILE']
             if ($probe2.phase -eq 'in_world') {
                 $world2At = $now; $result.second.world_after_s = [int]($now - $start2).TotalSeconds
                 Say "second game in the world after $([int]($now - $start2).TotalSeconds) s (pos $($probe2.pos))"
@@ -586,7 +586,7 @@ function Run-Job($jobFile) {
     $result.probe_last = $probe
     $cs = Join-Path $out 'client-status.json'
     if (Test-Path -LiteralPath $cs) { try { $result.client_last = (Get-Content -LiteralPath $cs -Raw | ConvertFrom-Json) } catch { $result.client_last = 'unreadable' } }
-    $probeLogs = @(Get-ChildItem -LiteralPath (Join-Path $Larp 'logs') -Filter 'revived-probe-*.log' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $start })
+    $probeLogs = @(Get-ChildItem -LiteralPath (Join-Path $Larp 'logs') -Filter 'senchmp-probe-*.log' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $start })
     foreach ($l in $probeLogs) { Copy-Item -LiteralPath $l.FullName -Destination $out -Force }
     $result.probe_logs = @($probeLogs | ForEach-Object { $_.Name })
     $snap = Join-Path $out 'snapshots.bin'
@@ -599,16 +599,16 @@ function Run-Job($jobFile) {
 Remove-Item -LiteralPath (Join-Path $Root 'PAUSED.txt') -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath (Join-Path $Root 'STOP') -ErrorAction SilentlyContinue
 
-# Self-update between jobs: runner\update\revived-runner.ps1 replaces this script (old copy in runner\old\),
+# Self-update between jobs: runner\update\senchmp-runner.ps1 replaces this script (old copy in runner\old\),
 # then a new window starts it and this one exits.
 function Check-Update {
-    $new = Join-Path $Root 'update\revived-runner.ps1'
+    $new = Join-Path $Root 'update\senchmp-runner.ps1'
     if (-not (Test-Path -LiteralPath $new)) { return }
-    $me = Join-Path $Root 'revived-runner.ps1'
+    $me = Join-Path $Root 'senchmp-runner.ps1'
     $oldDir = Join-Path $Root 'old'; New-Item -ItemType Directory -Force $oldDir | Out-Null
-    Copy-Item -LiteralPath $me -Destination (Join-Path $oldDir ('revived-runner-{0}.ps1' -f (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss'))) -Force
+    Copy-Item -LiteralPath $me -Destination (Join-Path $oldDir ('senchmp-runner-{0}.ps1' -f (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss'))) -Force
     Move-Item -LiteralPath $new -Destination $me -Force
-    Say "self-update: new revived-runner.ps1 in place (SHA-256 $(Hash $me)); restarting"
+    Say "self-update: new senchmp-runner.ps1 in place (SHA-256 $(Hash $me)); restarting"
     Set-Status 'restarting'
     Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', "`"$(Join-Path $Root 'START-RUNNER.cmd')`"" -WorkingDirectory $Root
     exit

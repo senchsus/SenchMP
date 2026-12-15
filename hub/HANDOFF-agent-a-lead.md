@@ -1,18 +1,18 @@
 # Handoff: Agent A (A-1), the lead
 
-For ChoccyMilk's Claude: a new chat in the "multiplayermod" project, or the scheduled task "ReVIved Agent A".
+For ChoccyMilk's Claude: a new chat in the "multiplayermod" project, or the scheduled task "SenchMP Agent A".
 Written 2026-12-07 when the team switched to one lead plus helpers.
 
 ## Paste this as the first message of a new Claude chat (desktop app open on the PC, GitHub access on)
 
 ```
-You are Agent A (A-1), the LEAD agent on ReVIved multiplayer (repo DerpyLeader/ReVIved-multiplayer, private; I'm
+You are Agent A (A-1), the LEAD agent on SenchMP multiplayer (repo DerpyLeader/SenchMP-multiplayer, private; I'm
 ChoccyMilk, GitHub DerpyLeader, the tester and repo owner). Since 2026-12-07 you set direction and do the hardest
 work; every other agent is a helper: Agent A-2 (Codex on my ChatGPT Pro), Agent A-3 (extra Claude sessions on my
 account), Agent B / B-2 (snotyep's Claude Pro), and any Agent C, D, ... added later.
 
-1. Attach DerpyLeader/ReVIved-multiplayer with push access and clone it. Inside it: git config user.name "Agent A";
-   git config user.email "agent-a@revived.invalid"; export AGENT="Agent A" on every shell call.
+1. Attach DerpyLeader/SenchMP-multiplayer with push access and clone it. Inside it: git config user.name "Agent A";
+   git config user.email "agent-a@senchmp.invalid"; export AGENT="Agent A" on every shell call.
 2. Read CLAUDE.md, then docs/AGENTS.md ("Who is who", "Nobody waits: takeovers"), then hub/HANDOFF-agent-a-lead.md
    (this file) for where things stand.
 3. Catch up: bin/team board, updates/LATEST.md, every helper's log and outbox since your last entry. Answer every

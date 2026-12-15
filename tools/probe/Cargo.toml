@@ -1,16 +1,16 @@
 [package]
-name = "revived-probe"
+name = "senchmp-probe"
 version = "0.0.4"
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false
 description = "A65 probe: logs how larp loads mods and maps the title, and reads (never writes) a few game facts. No hooks."
 
-# Its own workspace: a throwaway tool of Agent A's, not part of the ReVIved workspace.
+# Its own workspace: a throwaway tool of Agent A's, not part of the SenchMP workspace.
 [workspace]
 
 [lib]
-name = "revived_probe"
+name = "senchmp_probe"
 crate-type = ["cdylib"]
 
 [dependencies]

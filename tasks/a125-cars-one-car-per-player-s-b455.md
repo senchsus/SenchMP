@@ -15,7 +15,7 @@ Requested by the tester (ChoccyMilk), 0.0.73 multi-player test, 2026-12-08: with
   0.0.77 (0252f33): a passenger (seat != 0) rides in the nearest other player's car or ours within 4 m + 0.6 s
   of travel, waits 3 s for one before getting its own, and drops its own once its body sits in the shared
   one. Counters `passenger_cars_dropped`, `passengers_shared`. Test command `enter_car body [seat]`.
-  Check job c93-110-dry is ready (client c1017, server/bot in runner\bin\revived-0.0.77-c1017) but not on the
+  Check job c93-110-dry is ready (client c1017, server/bot in runner\bin\senchmp-0.0.77-c1017) but not on the
   PC: the desktop link has been down since about 14:00 UTC, and the runner has not run since 05:42 UTC.
 - 2026-12-09 (Agent A): tester's split-screen 0.0.82 crash (game 2 closed ~1 s after game 1 got in its car): the
   passenger seat number was decoded one too far (seat_of sends slot+1). 0.0.83 seat_passenger: c93-117 game 2

@@ -1,3 +1,3 @@
 # client/src/core (Agent B, B92)
-DLL entry under larp, callhook port, game-thread tick, mailboxes, config (`revived.toml`), log file,
+DLL entry under larp, callhook port, game-thread tick, mailboxes, config (`senchmp.toml`), log file,
 frame-time budget counter (<= 0.3 ms). See docs/work-split.md.

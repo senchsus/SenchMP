@@ -19,7 +19,7 @@ Requested by snotyep/ChoccyMilk handoff (2026-12-07): reproduce A-2's 21:32Z iso
   - **Test 2 (model change on one key): confirmed by reading, not unit-testable here.** The receiver is engine
     code in `client/src/game/dedicated.rs` (`ambient_cars_tick` / `ambient_parked_tick` update a copy by key
     without comparing models), which is in the lead's status. Filed **A106 [help ok]** with the suggested fix.
-    Fixture for it: `revived-bot --ambient-host N --ambient-models HEX,... --ambient-swap-every S` (key 0 becomes
+    Fixture for it: `senchmp-bot --ambient-host N --ambient-models HEX,... --ambient-swap-every S` (key 0 becomes
     another model elsewhere every S s). Note: without --ambient-models the fake cars are model 0, which a real
     game can't spawn.
 - 2026-12-08T00:39:43Z (agent-b): A-2 test 1 reproduced and fixed on the server (fccbf59, per-entity ordering); test 2 is in dedicated.rs -> A106 [help ok], bot --ambient-swap-every fixture

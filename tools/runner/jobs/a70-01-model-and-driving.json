@@ -5,26 +5,26 @@
  "max_seconds": 240,
  "world_seconds": 65,
  "screenshot_every": 0,
- "saves_from": "C:\\Users\\<user>\\Downloads\\revived\\saves\\vice city cpt3",
+ "saves_from": "C:\\Users\\<user>\\Downloads\\senchmp\\saves\\vice city cpt3",
  "mods": [
-  "revived-probe-0.0.3.dll",
-  "revived-0.0.32-a1-cars.dll"
+  "senchmp-probe-0.0.3.dll",
+  "senchmp-0.0.32-a1-cars.dll"
  ],
  "env": {
-  "REVIVED_SERVER": "127.0.0.1:52722",
-  "REVIVED_NAME": "choccy",
-  "REVIVED_PUPPETS": "1",
-  "REVIVED_GAME_THREAD": "0",
-  "REVIVED_OVERLAY": "0",
-  "REVIVED_DEDICATED": "1"
+  "SENCHMP_SERVER": "127.0.0.1:52722",
+  "SENCHMP_NAME": "choccy",
+  "SENCHMP_PUPPETS": "1",
+  "SENCHMP_GAME_THREAD": "0",
+  "SENCHMP_OVERLAY": "0",
+  "SENCHMP_DEDICATED": "1"
  },
  "bot": {
-  "bin": "revived-0.0.32-a1-cars",
+  "bin": "senchmp-0.0.32-a1-cars",
   "port": 52722,
   "bots_at": "world",
   "sha256": {
-   "revived-server.exe": "3C2F46EBA4F299B03422A09DB9E674A75AE2AA8899F7A79510ABF09B2E95976D",
-   "revived-bot.exe": "5ABD2CA97CF91B76E7D1661D869382DA78AC5E17D15B21F29CC05A3FF8160840"
+   "senchmp-server.exe": "3C2F46EBA4F299B03422A09DB9E674A75AE2AA8899F7A79510ABF09B2E95976D",
+   "senchmp-bot.exe": "5ABD2CA97CF91B76E7D1661D869382DA78AC5E17D15B21F29CC05A3FF8160840"
   },
   "bots": [
    {

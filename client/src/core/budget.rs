@@ -1,5 +1,5 @@
 //! Frame-time budget counter (A71 overflow for B92): the tick's own cost, against the 0.3 ms
-//! budget (blueprint §4.3). `revived.log` gets one line per window; B94 reads them.
+//! budget (blueprint §4.3). `senchmp.log` gets one line per window; B94 reads them.
 
 /// The tick's budget, µs.
 pub const BUDGET_US: f64 = 300.0;

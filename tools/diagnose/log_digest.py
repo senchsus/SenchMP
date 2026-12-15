@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Digest of one player's ReVIved logs, for a crash report in the repo.
+"""Digest of one player's SenchMP logs, for a crash report in the repo.
 
     python3 -I tools/diagnose/log_digest.py <Send-Logs ZIP | Larp folder | folder of logs> [--name PLAYER]
 
-Reads the client log (revived-lan-client.log or client.log) and larp's own output (play.log.err) of every
-session it finds and prints, per session: the ReVIved version, how long it ran, whether larp reported an
+Reads the client log (senchmp-lan-client.log or client.log) and larp's own output (play.log.err) of every
+session it finds and prints, per session: the SenchMP version, how long it ran, whether larp reported an
 exception (code, module+offset, the stack's module+offset lines, the registers), the last summary lines of
 the client log. User folders and IPv4 addresses are blanked.
 
@@ -12,7 +12,7 @@ The repo takes words, hashes, addresses and numbers, never raw logs: paste this 
 """
 import io, os, re, sys, zipfile
 
-CLIENT = ("revived-lan-client.log", "client.log", "client-2.log", "revived.log", "revived-2.log")
+CLIENT = ("senchmp-lan-client.log", "client.log", "client-2.log", "senchmp.log", "senchmp-2.log")
 LARP = ("play.log.err", "play-2.log.err", "play.log", "play-2.log")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -44,7 +44,7 @@ def sources(path):
 def client_digest(text):
     lines = [scrub(l) for l in text.splitlines()]
     out = []
-    ver = next((l for l in lines if "ReVIved " in l and " loaded from " in l), None)
+    ver = next((l for l in lines if "SenchMP " in l and " loaded from " in l), None)
     out.append("version: " + (re.sub(r" loaded from .*\\", lambda m: " loaded from ...\\", ver) if ver else "not found"))
     stamps = [float(m.group(1)) for l in lines for m in [re.match(r"\[\s*(\d+\.\d+)\]", l)] if m]
     out.append(f"client log: {len(lines)} lines, last line at {stamps[-1]:.0f} s" if stamps else f"client log: {len(lines)} lines")
@@ -107,8 +107,8 @@ def main():
     for session, base, text in sources(args[0]):
         found.setdefault(session, []).append((base, text))
     if not found:
-        sys.exit("no ReVIved or larp logs found there")
-    print(f"# ReVIved log digest, player {name}, {len(found)} session folder(s)")
+        sys.exit("no SenchMP or larp logs found there")
+    print(f"# SenchMP log digest, player {name}, {len(found)} session folder(s)")
     for session in sorted(found):
         print(f"\n## {session}")
         for base, text in found[session]:

@@ -2,7 +2,7 @@
 //! reads the chosen theme's colours every frame, so a change shows at once.
 //!
 //! **Original** is the launcher's palette since 2.0 (purple on black, unchanged). The other four are the colours of
-//! the tester's 2026-12-09 mockups ("ReVIved Launcher 3.0 mockups", Theme-*.dc.html), mapped role by role against
+//! the tester's 2026-12-09 mockups ("SenchMP Launcher 3.0 mockups", Theme-*.dc.html), mapped role by role against
 //! the Original screen; menu, faint and fill_hover, which the mockups don't show, are mixed from their neighbours.
 
 use std::sync::atomic::{AtomicU8, Ordering};

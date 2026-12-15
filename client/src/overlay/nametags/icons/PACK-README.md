@@ -1,4 +1,4 @@
-# ReVIved / Online play
+# SenchMP / Online play
 
 40 original multiplayer symbols. Vector coordinates share a 32 × 32 canvas. All PNGs have transparent backgrounds. No game assets or fonts are required.
 

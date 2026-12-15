@@ -1,13 +1,13 @@
 //! B92: one tick of the client, callable from whichever thread drives it.
 //!
 //! `Ticker` owns the `Session`, the game and the budget counter, and the mailboxes to and from the
-//! net thread. `revived-main` keeps it behind a `Mutex`:
+//! net thread. `senchmp-main` keeps it behind a `Mutex`:
 //! - **frame mode** (default since A82/A83, see [`hook_modes`]; needs the `look_pull` frame hook): the hook calls
 //!   `step` on the game's own thread, at most once per tick period, with `try_lock` so the game never
-//!   waits on us. `revived-main` only steps when the hook hasn't ticked for [`FRAME_STALE_US`]
+//!   waits on us. `senchmp-main` only steps when the hook hasn't ticked for [`FRAME_STALE_US`]
 //!   (loading screens, menus, a hook that never fires), so the session never stalls;
-//! - **own-thread mode** (`REVIVED_TICK_ON_FRAME=0`, or `REVIVED_GAME_THREAD=0` which also skips the
-//!   hook): `revived-main` calls `step` at `tick_hz`, as before B92.
+//! - **own-thread mode** (`SENCHMP_TICK_ON_FRAME=0`, or `SENCHMP_GAME_THREAD=0` which also skips the
+//!   hook): `senchmp-main` calls `step` at `tick_hz`, as before B92.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
@@ -17,11 +17,11 @@ use super::budget::Budget;
 use super::session::{FromNet, Session, ToNet};
 use crate::game::GameApi;
 
-/// B92: which game-thread features to turn on, from `REVIVED_TICK_ON_FRAME` and `REVIVED_GAME_THREAD`.
+/// B92: which game-thread features to turn on, from `SENCHMP_TICK_ON_FRAME` and `SENCHMP_GAME_THREAD`.
 /// Returns `(hook, tick_on_frame)`. Frame mode is the default: A82/A83 on the PC (0.0.38) measured
-/// 54 us/tick and 0 ticks over 300 us with 15 bodies, against 96 us and 3.5 % over on revived-main.
-/// `REVIVED_GAME_THREAD=0` (the tester kit and older runner jobs) keeps the hook off and so the tick on
-/// revived-main, as before; `REVIVED_TICK_ON_FRAME=0` keeps the hook (if asked for) but not the tick.
+/// 54 us/tick and 0 ticks over 300 us with 15 bodies, against 96 us and 3.5 % over on senchmp-main.
+/// `SENCHMP_GAME_THREAD=0` (the tester kit and older runner jobs) keeps the hook off and so the tick on
+/// senchmp-main, as before; `SENCHMP_TICK_ON_FRAME=0` keeps the hook (if asked for) but not the tick.
 pub fn hook_modes(tick_on_frame: Option<&str>, game_thread: Option<&str>) -> (bool, bool) {
     let off = |v: Option<&str>| v.is_some_and(|v| v.trim() == "0");
     let on = |v: Option<&str>| v.is_some_and(|v| v.trim() == "1");
@@ -37,7 +37,7 @@ pub const FRAME_STALE_US: u64 = 500_000;
 
 /// Time (µs since the DLL's epoch) of the last tick the frame hook ran; 0 = never.
 pub static LAST_FRAME_TICK_US: AtomicU64 = AtomicU64::new(0);
-/// Ticks run by the frame hook, and frames where `revived-main` held the lock (tick skipped).
+/// Ticks run by the frame hook, and frames where `senchmp-main` held the lock (tick skipped).
 pub static FRAME_TICKS: AtomicU64 = AtomicU64::new(0);
 pub static FRAME_BUSY: AtomicU64 = AtomicU64::new(0);
 
@@ -49,7 +49,7 @@ pub struct Ticker<G> {
     to_net: Sender<ToNet>,
     period_us: u64,
     last_us: Option<u64>,
-    /// Log lines from `on_net`, for `revived-main` to write (no file I/O on the game thread).
+    /// Log lines from `on_net`, for `senchmp-main` to write (no file I/O on the game thread).
     pub lines: Vec<String>,
     pub ticks: u64,
 }
@@ -93,7 +93,7 @@ impl<G: GameApi> Ticker<G> {
     }
 }
 
-/// Should `revived-main` tick itself now? Yes unless frame mode is on and the hook ticked recently.
+/// Should `senchmp-main` tick itself now? Yes unless frame mode is on and the hook ticked recently.
 pub fn main_should_tick(frame_mode: bool, now_us: u64) -> bool {
     let last = LAST_FRAME_TICK_US.load(Ordering::Relaxed);
     !frame_mode || last == 0 || now_us.saturating_sub(last) > FRAME_STALE_US
@@ -118,7 +118,7 @@ pub fn frame_step<G: GameApi>(ticker: &std::sync::Mutex<Ticker<G>>, now_us: u64)
 mod tests {
     use super::*;
     use crate::core::mock::MockGame;
-    use revived_proto::PlayerState;
+    use senchmp_proto::PlayerState;
     use std::sync::mpsc::channel;
     use std::sync::{Arc, Mutex};
 

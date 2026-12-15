@@ -4,7 +4,7 @@
 drives 15 m forward (40-55 s), gets out and stands (55-75 s).
     python3 tools/paths/make_adopt_car.py > adopt-car.txt
     python3 tools/paths/make_adopt_car.py bc7992d1 -967.3 -1835.9 2.3 2.72 40 > enter-spawned-car.txt
-(the second: the car the local player spawns with REVIVED_TEST_SPAWN_CAR at 25 s; the bot sits at 40 s)
+(the second: the car the local player spawns with SENCHMP_TEST_SPAWN_CAR at 25 s; the bot sits at 40 s)
 """
 import math, sys
 X, Y, Z, H, MODEL = -967.3, -1835.9, 2.3, 2.72, 0x45737BDD

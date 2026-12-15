@@ -4,7 +4,7 @@
 //!    there are moved to `Larp\mods-off` (never deleted), so only this build loads.
 //! 2. Optionally a chosen save replaces `Larp\data\7952987A\saves\0009000000000001`; the current one is moved to
 //!    `Larp\save-backups\<time>\` first.
-//! 3. larp starts through its own `series-s.cmd` / `series-x.cmd` with the `REVIVED_*` settings in the
+//! 3. larp starts through its own `series-s.cmd` / `series-x.cmd` with the `SENCHMP_*` settings in the
 //!    environment (larp's `bin\launch.ps1` clears inherited `LARP_*` settings only).
 
 use crate::larp::{self, Console};
@@ -29,7 +29,7 @@ pub struct JoinRequest {
     pub dll: Option<PathBuf>,
     /// `presets\locations.tsv` for the F8 menu's places, when the release has it.
     pub presets: Option<PathBuf>,
-    /// Extra `REVIVED_*=value` lines (advanced).
+    /// Extra `SENCHMP_*=value` lines (advanced).
     pub extra: String,
 }
 
@@ -72,14 +72,14 @@ pub fn parse_host(text: &str, port: u16) -> Result<(String, u16), String> {
     Ok((h.to_string(), p))
 }
 
-/// Extra settings: `REVIVED_NAME=value` lines; blank lines and `#` comments are skipped.
+/// Extra settings: `SENCHMP_NAME=value` lines; blank lines and `#` comments are skipped.
 pub fn parse_extra(text: &str) -> Result<Vec<(String, String)>, String> {
     let mut out = Vec::new();
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
         let (k, v) = line.split_once('=').ok_or_else(|| format!("\"{line}\" is not NAME=value."))?;
         let k = k.trim();
-        if !k.starts_with("REVIVED_") || !k[8..].chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || k.len() == 8 {
-            return Err(format!("\"{k}\": only REVIVED_* settings go here (larp's launcher clears LARP_* ones)."));
+        if !k.starts_with("SENCHMP_") || !k[8..].chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || k.len() == 8 {
+            return Err(format!("\"{k}\": only SENCHMP_* settings go here (larp's launcher clears LARP_* ones)."));
         }
         out.push((k.to_string(), v.trim().to_string()));
     }
@@ -90,22 +90,22 @@ pub fn parse_extra(text: &str) -> Result<Vec<(String, String)>, String> {
 pub fn environment(req: &JoinRequest, host: &str, port: u16) -> Result<Vec<(String, String)>, String> {
     let mods = req.larp_root.join("mods");
     let mut env: Vec<(String, String)> = vec![
-        ("REVIVED_SERVER".into(), format!("{host}:{port}")),
-        ("REVIVED_NAME".into(), req.name.trim().to_string()),
-        ("REVIVED_PASSWORD".into(), req.password.clone()),
-        ("REVIVED_ENABLED".into(), "1".into()),
-        ("REVIVED_PUPPETS".into(), "1".into()),
-        ("REVIVED_DEDICATED".into(), "1".into()),
-        ("REVIVED_OVERLAY".into(), "0".into()),
-        ("REVIVED_GAME_THREAD".into(), "0".into()),
+        ("SENCHMP_SERVER".into(), format!("{host}:{port}")),
+        ("SENCHMP_NAME".into(), req.name.trim().to_string()),
+        ("SENCHMP_PASSWORD".into(), req.password.clone()),
+        ("SENCHMP_ENABLED".into(), "1".into()),
+        ("SENCHMP_PUPPETS".into(), "1".into()),
+        ("SENCHMP_DEDICATED".into(), "1".into()),
+        ("SENCHMP_OVERLAY".into(), "0".into()),
+        ("SENCHMP_GAME_THREAD".into(), "0".into()),
         // World sync: always on for a player; it only does anything when the host's server has it on.
-        ("REVIVED_AMBIENT".into(), "1".into()),
-        ("REVIVED_AMBIENT_PEDS".into(), "1".into()),
-        ("REVIVED_LOG".into(), mods.join("senchmp-lan-client.log").to_string_lossy().into_owned()),
-        ("REVIVED_CLIENT_STATUS".into(), mods.join("revived-lan-status.json").to_string_lossy().into_owned()),
+        ("SENCHMP_AMBIENT".into(), "1".into()),
+        ("SENCHMP_AMBIENT_PEDS".into(), "1".into()),
+        ("SENCHMP_LOG".into(), mods.join("senchmp-lan-client.log").to_string_lossy().into_owned()),
+        ("SENCHMP_CLIENT_STATUS".into(), mods.join("senchmp-lan-status.json").to_string_lossy().into_owned()),
     ];
     if let Some(p) = req.presets.as_ref().filter(|p| p.is_file()) {
-        env.push(("REVIVED_PRESETS".into(), p.to_string_lossy().into_owned()));
+        env.push(("SENCHMP_PRESETS".into(), p.to_string_lossy().into_owned()));
     }
     for (k, v) in parse_extra(&req.extra)? {
         env.retain(|(e, _)| *e != k);
@@ -114,10 +114,10 @@ pub fn environment(req: &JoinRequest, host: &str, port: u16) -> Result<Vec<(Stri
     Ok(env)
 }
 
-/// A client DLL file name: `revived-<version>[-lan].dll` (not the probe).
+/// A client DLL file name: `senchmp-<version>[-lan].dll` (not the probe).
 pub fn is_client_dll(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    (n.starts_with("senchmp-") || n.starts_with("senchmp.") || n.starts_with("revived-") || n.starts_with("revived.")) && n.ends_with(".dll") && !n.starts_with("senchmp-probe-") && !n.starts_with("revived-probe-")
+    (n.starts_with("senchmp-") || n.starts_with("senchmp.") || n.starts_with("senchmp-") || n.starts_with("senchmp.")) && n.ends_with(".dll") && !n.starts_with("senchmp-probe-") && !n.starts_with("senchmp-probe-")
 }
 
 /// The version in a client DLL's name (`senchmp-0.0.65-lan.dll` -> [0, 0, 65]), for picking the newest.
@@ -381,10 +381,10 @@ mod tests {
 
     #[test]
     fn extra_settings() {
-        assert_eq!(parse_extra("# c\n\nREVIVED_OVERLAY=1\n").unwrap(), vec![("REVIVED_OVERLAY".into(), "1".into())]);
+        assert_eq!(parse_extra("# c\n\nSENCHMP_OVERLAY=1\n").unwrap(), vec![("SENCHMP_OVERLAY".into(), "1".into())]);
         assert!(parse_extra("LARP_X=1").is_err());
-        assert!(parse_extra("REVIVED_=1").is_err());
-        assert!(parse_extra("REVIVED_X").is_err());
+        assert!(parse_extra("SENCHMP_=1").is_err());
+        assert!(parse_extra("SENCHMP_X").is_err());
     }
 
     #[test]
@@ -424,18 +424,18 @@ mod tests {
             port: 7777,
             password: "pw".into(),
             dll: Some(dll),
-            extra: "REVIVED_OVERLAY=1".into(),
+            extra: "SENCHMP_OVERLAY=1".into(),
             ..Default::default()
         };
         let (p, warn) = plan(&req).unwrap();
         assert!(warn.is_empty());
         let get = |k: &str| p.env.iter().find(|(e, _)| e == k).map(|(_, v)| v.clone());
-        assert_eq!(get("REVIVED_SERVER").as_deref(), Some("26.0.0.7:7777"));
-        assert_eq!(get("REVIVED_NAME").as_deref(), Some("Lucia"));
-        assert_eq!(get("REVIVED_PASSWORD").as_deref(), Some("pw"));
-        assert_eq!(get("REVIVED_OVERLAY").as_deref(), Some("1")); // the extra line wins
-        assert_eq!(p.env.iter().filter(|(k, _)| k == "REVIVED_OVERLAY").count(), 1);
-        for k in ["REVIVED_ENABLED", "REVIVED_PUPPETS", "REVIVED_DEDICATED", "REVIVED_AMBIENT", "REVIVED_AMBIENT_PEDS"] {
+        assert_eq!(get("SENCHMP_SERVER").as_deref(), Some("26.0.0.7:7777"));
+        assert_eq!(get("SENCHMP_NAME").as_deref(), Some("Lucia"));
+        assert_eq!(get("SENCHMP_PASSWORD").as_deref(), Some("pw"));
+        assert_eq!(get("SENCHMP_OVERLAY").as_deref(), Some("1")); // the extra line wins
+        assert_eq!(p.env.iter().filter(|(k, _)| k == "SENCHMP_OVERLAY").count(), 1);
+        for k in ["SENCHMP_ENABLED", "SENCHMP_PUPPETS", "SENCHMP_DEDICATED", "SENCHMP_AMBIENT", "SENCHMP_AMBIENT_PEDS"] {
             assert_eq!(get(k).as_deref(), Some("1"), "{k}");
         }
         assert_eq!(p.script, root.join("series-s.cmd"));

@@ -3,9 +3,9 @@
 
 use std::net::SocketAddr;
 
-use revived_net::proto::{Event, Packet, PlayerState};
-use revived_net::{ClientConfig, ClientLink, LinkEvent};
-use revived_server::{Config, Server, TICK_US};
+use senchmp_net::proto::{Event, Packet, PlayerState};
+use senchmp_net::{ClientConfig, ClientLink, LinkEvent};
+use senchmp_server::{Config, Server, TICK_US};
 
 const V: [u16; 3] = [0, 0, 1];
 
@@ -203,7 +203,7 @@ fn bot_hit_on_a_passive_player_is_refused() {
 
 #[test]
 fn rule_off_refuses_every_player_hit() {
-    let mut w = two(Config { pvp: revived_server::pvp::Rule::Off, ..Config::default() });
+    let mut w = two(Config { pvp: senchmp_server::pvp::Rule::Off, ..Config::default() });
     shoot(&mut w, 0, 2);
     shoot(&mut w, 1, 1);
     assert!(hits(&w.clients[0]).is_empty() && hits(&w.clients[1]).is_empty());
@@ -212,7 +212,7 @@ fn rule_off_refuses_every_player_hit() {
 
 #[test]
 fn opt_in_players_start_passive() {
-    let mut w = two(Config { pvp: revived_server::pvp::Rule::OptIn, ..Config::default() });
+    let mut w = two(Config { pvp: senchmp_server::pvp::Rule::OptIn, ..Config::default() });
     shoot(&mut w, 0, 2);
     assert!(hits(&w.clients[1]).is_empty());
     say(&mut w, 0, "/pvp");
@@ -235,7 +235,7 @@ fn a_shooter_cannot_hide_in_passive_mode() {
 
 #[test]
 fn teammates_cannot_hurt_each_other() {
-    let mut w = two(Config { pvp: revived_server::pvp::Rule::Teams, ..Config::default() });
+    let mut w = two(Config { pvp: senchmp_server::pvp::Rule::Teams, ..Config::default() });
     say(&mut w, 0, "/team 1");
     say(&mut w, 1, "/team 1");
     shoot(&mut w, 0, 2);

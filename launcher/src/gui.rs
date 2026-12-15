@@ -5,7 +5,7 @@ use eframe::egui::{
     self, text::LayoutJob, Align, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Layout, Margin, RichText, Sense, Stroke,
     StrokeKind, TextFormat, TextureHandle, Ui,
 };
-use revived_launcher::{config, config::Settings, host, join, larp, larp::Console, saves, sessions, split};
+use senchmp_launcher::{config, config::Settings, host, join, larp, larp::Console, saves, sessions, split};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -17,7 +17,7 @@ macro_rules! palette {
             #[allow(non_snake_case)]
             #[inline]
             fn $name() -> Color32 {
-                let [r, g, b] = revived_launcher::theme::current().$field;
+                let [r, g, b] = senchmp_launcher::theme::current().$field;
                 Color32::from_rgb(r, g, b)
             }
         )*
@@ -45,7 +45,7 @@ fn icons() -> FontFamily {
 pub fn run() {
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Sench MP Launcher")
-        .with_inner_size([1280.0, std::env::var("REVIVED_LAUNCHER_HEIGHT").ok().and_then(|h| h.parse().ok()).unwrap_or(860.0)])
+        .with_inner_size([1280.0, std::env::var("SENCHMP_LAUNCHER_HEIGHT").ok().and_then(|h| h.parse().ok()).unwrap_or(860.0)])
         .with_min_inner_size([940.0, 640.0]);
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);
@@ -120,7 +120,7 @@ fn setup(ctx: &egui::Context) -> bool {
 
 /// The widget colours of the chosen theme (again after every theme change).
 fn apply_style(ctx: &egui::Context) {
-    let light = revived_launcher::theme::current().light;
+    let light = senchmp_launcher::theme::current().light;
     ctx.set_theme(if light { egui::Theme::Light } else { egui::Theme::Dark });
     ctx.all_styles_mut(|s| {
         use egui::TextStyle::*;
@@ -295,9 +295,9 @@ impl App {
         if s.larp_root.is_none() {
             s.larp_root = larp::find();
         }
-        // A release zip has mods\, server\ and presets\ beside the launcher; REVIVED_LAUNCHER_HOME points elsewhere.
-        let release = std::env::var_os("REVIVED_LAUNCHER_HOME").map(PathBuf::from).unwrap_or_else(revived_launcher::exe_dir);
-        let page = match std::env::var("REVIVED_LAUNCHER_PAGE").unwrap_or_default().as_str() {
+        // A release zip has mods\, server\ and presets\ beside the launcher; SENCHMP_LAUNCHER_HOME points elsewhere.
+        let release = std::env::var_os("SENCHMP_LAUNCHER_HOME").map(PathBuf::from).unwrap_or_else(senchmp_launcher::exe_dir);
+        let page = match std::env::var("SENCHMP_LAUNCHER_PAGE").unwrap_or_default().as_str() {
             "host" => Page::Host,
             "saves" => Page::Saves,
             "sessions" => Page::Sessions,
@@ -308,7 +308,7 @@ impl App {
             "settings" => Page::Settings,
             _ => Page::Servers,
         };
-        let shot = std::env::var_os("REVIVED_LAUNCHER_SHOT").map(|p| (PathBuf::from(p), 0));
+        let shot = std::env::var_os("SENCHMP_LAUNCHER_SHOT").map(|p| (PathBuf::from(p), 0));
         let mut app = App {
             saved: s.clone(),
             s,
@@ -342,13 +342,13 @@ impl App {
             live_at: Instant::now(),
             sessions: Vec::new(),
             sessions_at: None,
-            // Preview builds: REVIVED_LAUNCHER_OPEN=<start seconds> opens a session's details.
-            session_open: std::env::var("REVIVED_LAUNCHER_OPEN").ok().and_then(|v| v.parse().ok()),
-            servers: gui3::ServersPage { quick: std::env::var("REVIVED_LAUNCHER_PAGE").is_ok_and(|p| p == "quick"), ..Default::default() },
+            // Preview builds: SENCHMP_LAUNCHER_OPEN=<start seconds> opens a session's details.
+            session_open: std::env::var("SENCHMP_LAUNCHER_OPEN").ok().and_then(|v| v.parse().ok()),
+            servers: gui3::ServersPage { quick: std::env::var("SENCHMP_LAUNCHER_PAGE").is_ok_and(|p| p == "quick"), ..Default::default() },
         };
-        // A139: the saved theme (preview builds: REVIVED_LAUNCHER_THEME).
-        let theme = std::env::var("REVIVED_LAUNCHER_THEME").unwrap_or_else(|_| app.s.theme.clone());
-        revived_launcher::theme::set(&theme);
+        // A139: the saved theme (preview builds: SENCHMP_LAUNCHER_THEME).
+        let theme = std::env::var("SENCHMP_LAUNCHER_THEME").unwrap_or_else(|_| app.s.theme.clone());
+        senchmp_launcher::theme::set(&theme);
         apply_style(ctx);
         app.reload_saves();
         if app.s.hosting.bind.is_empty() {
@@ -411,7 +411,7 @@ impl App {
         // Preview builds: a screenshot after the window settled, then close.
         if let Some((path, frames)) = &mut self.shot {
             *frames += 1;
-            let at = std::env::var("REVIVED_LAUNCHER_SHOT_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(12u32);
+            let at = std::env::var("SENCHMP_LAUNCHER_SHOT_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(12u32);
             if *frames == at {
                 let path = path.clone();
                 ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |img| {
@@ -940,7 +940,7 @@ impl App {
             names,
             mode: mode.into(),
             console: self.s.console.label().into(),
-            launcher: revived_launcher::VERSION.into(),
+            launcher: senchmp_launcher::VERSION.into(),
         };
         sessions::create(&meta, &join::stamp())
     }
@@ -954,8 +954,8 @@ impl App {
         let mut plan = plan.clone();
         for (k, v) in plan.env.iter_mut() {
             match k.as_str() {
-                "REVIVED_LOG" => *v = sessions::log_path(&dir, 1).to_string_lossy().into_owned(),
-                "REVIVED_CLIENT_STATUS" => *v = sessions::status_path(&dir, 1).to_string_lossy().into_owned(),
+                "SENCHMP_LOG" => *v = sessions::log_path(&dir, 1).to_string_lossy().into_owned(),
+                "SENCHMP_CLIENT_STATUS" => *v = sessions::status_path(&dir, 1).to_string_lossy().into_owned(),
                 _ => {}
             }
         }

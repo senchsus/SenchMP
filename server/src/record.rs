@@ -1,17 +1,17 @@
 //! B107: session recording. Owner: Agent B.
 //!
-//! `revived-server --record DIR` (or `record = "DIR"` in revived-server.toml) writes one path file per
+//! `senchmp-server --record DIR` (or `record = "DIR"` in senchmp-server.toml) writes one path file per
 //! player stint (join to leave) from the states the server relays: `DIR/<nn>-<name>.path`, in the
-//! revived-net `path` format (`t x y z heading move [veh…]`, the same as `REVIVED_RECORD` and
-//! `revived-bot --path`). `t` is seconds since the recording started, at most 10 lines a second per
+//! senchmp-net `path` format (`t x y z heading move [veh…]`, the same as `SENCHMP_RECORD` and
+//! `senchmp-bot --path`). `t` is seconds since the recording started, at most 10 lines a second per
 //! player. `bot/replay/replay.py DIR` plays the files back with one bot each.
 //!
 //! [`Recorder`] does no I/O: it turns states into [`Rec`] items and `main.rs` writes them.
 
 use std::collections::BTreeMap;
 
-use revived_net::path::format_line;
-use revived_net::proto::PlayerState;
+use senchmp_net::path::format_line;
+use senchmp_net::proto::PlayerState;
 
 /// Least time between two lines of one player (10 Hz; the bot interpolates in between).
 pub const RECORD_GAP_US: u64 = 100_000;
@@ -66,7 +66,7 @@ impl Recorder {
                 self.opened += 1;
                 let file = format!("{:02}-{}.path", self.opened, file_safe(name));
                 let header = format!(
-                    "# revived-server {} recording (B107): player #{id} {name:?}\n\
+                    "# senchmp-server {} recording (B107): player #{id} {name:?}\n\
                      # t = seconds since the recording started; replay: bot/replay/replay.py\n\
                      # name: {name}\n",
                     self.version
@@ -111,8 +111,8 @@ fn file_safe(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use revived_net::path::Path;
-    use revived_net::proto::{MoveMode, VehicleState};
+    use senchmp_net::path::Path;
+    use senchmp_net::proto::{MoveMode, VehicleState};
 
     fn st(x: f64) -> PlayerState {
         PlayerState { pos: [x, 2.0, 3.0], heading: 0.5, move_mode: MoveMode::Run, health: 200, ..Default::default() }

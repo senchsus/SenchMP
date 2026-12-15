@@ -1,6 +1,6 @@
 //! A139 (Launcher 3.0, Servers): the server list before the list service exists (P2.6). Servers come from the
 //! player's favourites and recent servers, plus every server that answers on the local network (a broadcast of
-//! the status query on the game port). Each is asked for its status ([`revived_proto::info`]) and timed, in a
+//! the status query on the game port). Each is asked for its status ([`senchmp_proto::info`]) and timed, in a
 //! background thread; the window reads the results. Quick Join picks the best match.
 
 use std::collections::BTreeMap;
@@ -8,7 +8,7 @@ use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, ToSocketAddrs, UdpSocket};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-pub use revived_proto::info::{lobby, ServerInfo};
+pub use senchmp_proto::info::{lobby, ServerInfo};
 
 /// Where a listed server came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -51,7 +51,7 @@ pub fn query_round(targets: &[(String, u16, Source)], broadcast_port: Option<u16
             continue;
         }
         nonce = nonce.wrapping_add(1);
-        let _ = sock.send_to(&revived_proto::info::query(nonce), addr);
+        let _ = sock.send_to(&senchmp_proto::info::query(nonce), addr);
         sent.insert(nonce, (addr, Instant::now()));
         out.push(Listed { addr, host: host.clone(), port: *port, source: *source, info: None, ping_ms: None, ping_low: None, ping_high: None });
     }
@@ -59,7 +59,7 @@ pub fn query_round(targets: &[(String, u16, Source)], broadcast_port: Option<u16
     if let Some(port) = broadcast_port {
         for b in broadcast_addresses() {
             nonce = nonce.wrapping_add(1);
-            let _ = sock.send_to(&revived_proto::info::query(nonce), SocketAddrV4::new(b, port));
+            let _ = sock.send_to(&senchmp_proto::info::query(nonce), SocketAddrV4::new(b, port));
             broadcast_nonces.insert(nonce, Instant::now());
         }
     }
@@ -289,13 +289,13 @@ mod tests {
 
     #[test]
     fn a_real_server_answers_on_loopback() {
-        // A stand-in server: answers one query like revived-server does.
+        // A stand-in server: answers one query like senchmp-server does.
         let srv = UdpSocket::bind("127.0.0.1:0").unwrap();
         let port = srv.local_addr().unwrap().port();
         let t = std::thread::spawn(move || {
             let mut buf = [0u8; 64];
             let (n, from) = srv.recv_from(&mut buf).unwrap();
-            let nonce = revived_proto::info::parse_query(&buf[..n]).unwrap();
+            let nonce = senchmp_proto::info::parse_query(&buf[..n]).unwrap();
             let info = ServerInfo { name: "Loop".into(), players: 1, max_players: 8, ..Default::default() };
             srv.send_to(&info.answer(nonce), from).unwrap();
         });

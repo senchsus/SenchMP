@@ -24,7 +24,7 @@
 
 use std::fmt;
 
-use revived_net::proto::{info, parse_hex32};
+use senchmp_net::proto::{info, parse_hex32};
 
 use crate::pvp::Rule;
 
@@ -49,7 +49,7 @@ pub struct Config {
     pub record: String,
     /// B129: who may hurt whom (players' passive mode works under every rule but `off`).
     pub pvp: Rule,
-    /// A139: how the launcher lists this server (see `revived_proto::info`).
+    /// A139: how the launcher lists this server (see `senchmp_proto::info`).
     pub name: String,
     pub description: String,
     pub tags: Vec<String>,

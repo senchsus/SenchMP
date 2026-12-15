@@ -57,7 +57,7 @@ HANDOFF (Agent A, 2026-12-08)
     via SET_PED_CHANCE_OF_FIRING_BLANKS) for every batch of shots. 151 given in c93-57; whether the copy
     visibly fires is still to be seen in a screenshot (c93-58 puts game 2 next to the fight).
   - A watching player got a wanted level of its own (c93-51/54/55). c981: a follower's maximum wanted level
-    is 0 while its host is wanted (`REVIVED_WANTED_CAP=0` off). Side effect: a follower cannot become wanted
+    is 0 while its host is wanted (`SENCHMP_WANTED_CAP=0` off). Side effect: a follower cannot become wanted
     while the host already is.
   HANDOFF: next = read c93-58 (combat lines, screenshots cops*), then cover; `copyfire N` plays N shots on
   every armed copy without the host.

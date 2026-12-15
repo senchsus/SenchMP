@@ -62,7 +62,7 @@ struct Peer {
     climbing: bool,
     crouching: bool,
     /// The vehicle the remote player is in, if any (A70).
-    vehicle: Option<revived_proto::VehicleState>,
+    vehicle: Option<senchmp_proto::VehicleState>,
     /// No fresh state from this player for longer than the extrapolation limit (lost link or a
     /// crashed client): the body and car hold still and the tag dims until they're back or leave.
     lost: bool,
@@ -101,7 +101,7 @@ pub fn publish(views: &[GhostView], camera: Option<&super::Camera>, interactive:
             if at.is_finite() && v.state.heading.is_finite() {
                 // A held (Frozen) sample still carries its last velocity; moving along it made a lost
                 // driver's car drive on, then warp back. Stand still instead.
-                let lost = v.kind == revived_net::SampleKind::Frozen;
+                let lost = v.kind == senchmp_net::SampleKind::Frozen;
                 let mut vehicle = v.state.vehicle;
                 if lost {
                     if let Some(car) = vehicle.as_mut() {
@@ -118,13 +118,13 @@ pub fn publish(views: &[GhostView], camera: Option<&super::Camera>, interactive:
                     gait: (v.state.move_mode as u8).clamp(1, 3) as f32,
                     velocity: if lost { [0.0; 3] } else { v.state.vel },
                     lost,
-                    dead: v.state.has(revived_proto::flags::DEAD),
+                    dead: v.state.has(senchmp_proto::flags::DEAD),
                     model: v.state.model,
                     vehicle,
                     weapon: v.state.weapon,
-                    aiming: v.state.has(revived_proto::flags::AIMING),
-                    aim_pitch: if v.state.has(revived_proto::flags::AIMING) { super::pitch_of(v.state.armor) } else { None },
-                    jumping: v.state.has(revived_proto::flags::JUMPING),
+                    aiming: v.state.has(senchmp_proto::flags::AIMING),
+                    aim_pitch: if v.state.has(senchmp_proto::flags::AIMING) { super::pitch_of(v.state.armor) } else { None },
+                    jumping: v.state.has(senchmp_proto::flags::JUMPING),
                     climbing: v.state.has(FLAG_CLIMBING),
                     crouching: v.state.has(FLAG_CROUCHING),
                     tag: None,
@@ -251,22 +251,22 @@ pub fn install(base: usize) -> Result<(), String> {
     WORLD.get_or_init(|| {
         Mutex::new(World {
             dead_scale_min: f32::INFINITY,
-            self_kill_at: std::env::var("REVIVED_TEST_SELF_KILL_AT").ok().and_then(|v| v.parse().ok()),
-            test_car: std::env::var("REVIVED_TEST_SPAWN_CAR").ok().and_then(|v| {
+            self_kill_at: std::env::var("SENCHMP_TEST_SELF_KILL_AT").ok().and_then(|v| v.parse().ok()),
+            test_car: std::env::var("SENCHMP_TEST_SPAWN_CAR").ok().and_then(|v| {
                 // "model_hex32,x,y,z,heading,at_seconds" (runner tests only)
                 let f: Vec<&str> = v.split(',').map(str::trim).collect();
                 let n = |i: usize| f.get(i).and_then(|x| x.parse::<f32>().ok());
                 Some((u32::from_str_radix(f.first()?.trim_start_matches("0x"), 16).ok()?, Vec3::new(n(1)?, n(2)?, n(3)?), n(4)?, n(5)?))
             }),
             paint: paint::PaintProbe::from_env(),
-            test_suppress: std::env::var("REVIVED_TEST_SUPPRESS").is_ok_and(|v| v == "1"),
-            test_ambient_echo: std::env::var("REVIVED_TEST_AMBIENT_ECHO").is_ok_and(|v| v == "1"),
-            test_ambient_scan: std::env::var("REVIVED_TEST_AMBIENT_SCAN").is_ok_and(|v| v == "1"),
-            test_damage_body: std::env::var("REVIVED_TEST_DAMAGE_BODY").ok().and_then(|v| {
+            test_suppress: std::env::var("SENCHMP_TEST_SUPPRESS").is_ok_and(|v| v == "1"),
+            test_ambient_echo: std::env::var("SENCHMP_TEST_AMBIENT_ECHO").is_ok_and(|v| v == "1"),
+            test_ambient_scan: std::env::var("SENCHMP_TEST_AMBIENT_SCAN").is_ok_and(|v| v == "1"),
+            test_damage_body: std::env::var("SENCHMP_TEST_DAMAGE_BODY").ok().and_then(|v| {
                 let (d, e) = v.split_once(',')?;
                 Some((d.trim().parse().ok()?, e.trim().parse().ok()?))
             }),
-            test_hit_self: std::env::var("REVIVED_TEST_HIT_SELF").ok().and_then(|v| {
+            test_hit_self: std::env::var("SENCHMP_TEST_HIT_SELF").ok().and_then(|v| {
                 let (d, e) = v.split_once(',')?;
                 Some((d.trim().parse().ok()?, e.trim().parse().ok()?))
             }),
@@ -306,15 +306,15 @@ fn translated_lock(base: usize, site: viper_rt::layout::Site) -> bool {
         && thunk[16] == 0xc3
 }
 
-/// Death announcer on screen; `REVIVED_DEATH_ALERTS=0` turns it off.
+/// Death announcer on screen; `SENCHMP_DEATH_ALERTS=0` turns it off.
 fn death_alerts() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_DEATH_ALERTS").map_or(true, |v| v != "0"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_DEATH_ALERTS").map_or(true, |v| v != "0"))
 }
 
 fn any_thread() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_ANY_THREAD").map_or(true, |v| v != "0"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_ANY_THREAD").map_or(true, |v| v != "0"))
 }
 
 /// Why callbacks didn't tick: another thread than HOME, WORLD busy, DESIRED busy; and ticks run.
@@ -329,7 +329,7 @@ unsafe extern "C" fn callback(_: *mut hook::Regs) {
     // The game runs this per-frame function on whichever worker is free: pinned to the first thread, the
     // world ticked on ~1 frame in 5 (a87-01: 80% skip_thread). Now it ticks on every call (a87-02: 36/s, car
     // error 0.2 m instead of 3 m, 233 s with no crash); the WORLD lock keeps one tick at a time.
-    // REVIVED_ANY_THREAD=0 pins it to the first thread again.
+    // SENCHMP_ANY_THREAD=0 pins it to the first thread again.
     if HOME
         .compare_exchange(0, tid, Relaxed, Relaxed)
         .is_err_and(|v| v != tid)
@@ -606,10 +606,10 @@ struct World {
     local_was_dead: bool,
     deaths_announced: u64,
     last_death_msg: String,
-    /// REVIVED_TEST_HIT_SELF "damage,every_s" (runner tests only): fake remote hits on us.
+    /// SENCHMP_TEST_HIT_SELF "damage,every_s" (runner tests only): fake remote hits on us.
     test_hit_self: Option<(u16, f32)>,
     test_hit_last: Option<Instant>,
-    /// REVIVED_TEST_DAMAGE_BODY "damage,every_s" (runner tests only): as if our shot hurt a body.
+    /// SENCHMP_TEST_DAMAGE_BODY "damage,every_s" (runner tests only): as if our shot hurt a body.
     test_damage_body: Option<(f32, f32)>,
     test_damage_last: Option<Instant>,
     /// A79: when the local player last fired (ammo drop), hits sent / received, damage taken.
@@ -664,9 +664,9 @@ struct World {
     world_since: Option<Instant>,
     wanted_probe_step: usize,
     road_probe: RoadProbe,
-    /// REVIVED_TEST_SELF_KILL_AT (seconds), runner tests only.
+    /// SENCHMP_TEST_SELF_KILL_AT (seconds), runner tests only.
     self_kill_at: Option<f32>,
-    /// REVIVED_TEST_SPAWN_CAR: a car this player spawns (like a menu spawn) for a bot to get into.
+    /// SENCHMP_TEST_SPAWN_CAR: a car this player spawns (like a menu spawn) for a bot to get into.
     test_car: Option<(u32, Vec3, f32, f32)>,
     test_cars: Vec<Car>,
     /// death_state of the last killed body, read 1 s after the kill (0 alive .. 5 dying).
@@ -716,15 +716,15 @@ struct World {
     undeletable: BTreeMap<usize, u32>,
     /// A117: of those, the ones hidden because a copy of the host's stands on their spot.
     staff_hidden: BTreeSet<usize>,
-    /// REVIVED_TEST_SUPPRESS=1 (runner tests only): suppress as if another player hosted.
+    /// SENCHMP_TEST_SUPPRESS=1 (runner tests only): suppress as if another player hosted.
     test_suppress: bool,
     /// A80 receiver: the host's traffic cars here, by key (car, the newest state, when last relayed).
-    amb_cars: BTreeMap<u16, (Car, revived_proto::AmbientEntity, Instant)>,
+    amb_cars: BTreeMap<u16, (Car, senchmp_proto::AmbientEntity, Instant)>,
     amb_made: u64,
     amb_gone: u64,
     amb_warps: u64,
     /// A101 receiver: the host's parked cars here, by key (car or our own matching car, newest state, last relayed).
-    amb_parked: BTreeMap<u16, (Car, revived_proto::AmbientEntity, Instant)>,
+    amb_parked: BTreeMap<u16, (Car, senchmp_proto::AmbientEntity, Instant)>,
     park_made: u64,
     park_adopted: u64,
     park_cleared: u64,
@@ -738,9 +738,9 @@ struct World {
     spot_cleared: u64,
     /// A101: vehicles the local player has been in (never cleared as "our own parked cars").
     local_cars: Vec<usize>,
-    /// A80 receiver, peds (REVIVED_AMBIENT_PEDS=1, off by default: no outfit on the wire yet): by key
+    /// A80 receiver, peds (SENCHMP_AMBIENT_PEDS=1, off by default: no outfit on the wire yet): by key
     /// (ped, pool generation, newest state, when last relayed, last nav order).
-    amb_peds: BTreeMap<u16, (Actor, revived_proto::AmbientEntity, Instant, Option<Instant>)>,
+    amb_peds: BTreeMap<u16, (Actor, senchmp_proto::AmbientEntity, Instant, Option<Instant>)>,
     /// A109: the scenario type each ped copy was last put in (by the host's key).
     amb_ped_scn: BTreeMap<u16, u32>,
     /// A110: copies whose death here was reported to the host.
@@ -865,11 +865,11 @@ struct World {
     /// A80 host: (kind, key) of the last report, for stickiness.
     amb_last_keys: BTreeSet<(u8, u16)>,
     amb_peds_made: u64,
-    amb_ped_in: Vec<revived_proto::AmbientEntity>,
+    amb_ped_in: Vec<senchmp_proto::AmbientEntity>,
     amb_outfit_last: Option<Instant>,
     amb_outfit_note: String,
     amb_err_max: f32,
-    /// REVIVED_TEST_AMBIENT_ECHO=1 (runner tests only): feed our own traffic scan back in, as if a host
+    /// SENCHMP_TEST_AMBIENT_ECHO=1 (runner tests only): feed our own traffic scan back in, as if a host
     /// had sent it, so copies follow the real cars (offset 6 m to the side).
     test_ambient_echo: bool,
     /// A80: host reports made / entities in them, and what the last scan saw.
@@ -878,15 +878,15 @@ struct World {
     ambient_seen: String,
     /// A100: when the title's clock was last compared with the server's.
     clock_checked: Option<Instant>,
-    /// REVIVED_TEST_AMBIENT_SCAN=1 (runner tests only): scan every 5 s without a session.
+    /// SENCHMP_TEST_AMBIENT_SCAN=1 (runner tests only): scan every 5 s without a session.
     test_ambient_scan: bool,
     ambient_scan_last: Option<Instant>,
     ambient_echo_last: Option<Instant>,
-    /// A86: paint discovery probe (REVIVED_PAINT_PROBE, off by default).
+    /// A86: paint discovery probe (SENCHMP_PAINT_PROBE, off by default).
     paint: paint::PaintProbe,
-    /// A92: grey-area probes (REVIVED_GREY, off by default).
+    /// A92: grey-area probes (SENCHMP_GREY, off by default).
     grey: grey::Grey,
-    /// A93: command-file test driver (REVIVED_CMD_FILE, runner jobs only).
+    /// A93: command-file test driver (SENCHMP_CMD_FILE, runner jobs only).
     cmd: cmd_file::Cmd,
 }
 
@@ -894,7 +894,7 @@ impl World {
     /// Runner-only A/B/A comparison. Never deletes entities or changes density.
     fn probe_ambient_road(&mut self, local: usize, interactive: bool) {
         static ENABLED: OnceLock<bool> = OnceLock::new();
-        if !*ENABLED.get_or_init(|| std::env::var("REVIVED_TEST_AMBIENT_ROAD").as_deref() == Ok("1")) {
+        if !*ENABLED.get_or_init(|| std::env::var("SENCHMP_TEST_AMBIENT_ROAD").as_deref() == Ok("1")) {
             return;
         }
         if self.road_probe.started.is_none() && interactive {
@@ -979,7 +979,7 @@ impl World {
         const INCIDENT: u64 = 0xEA75345552BFE39C;
         const WITNESSES: u64 = 0xD7790B74961E7E88;
         static MODE: OnceLock<u8> = OnceLock::new();
-        let mode = *MODE.get_or_init(|| match std::env::var("REVIVED_TEST_WANTED").as_deref() {
+        let mode = *MODE.get_or_init(|| match std::env::var("SENCHMP_TEST_WANTED").as_deref() {
             Ok("1") => 1,
             Ok("engine") => 2,
             Ok("law") => 3,
@@ -1059,7 +1059,7 @@ impl World {
 
     /// A70: makes sure player `id`'s car exists (their model, else any loaded vehicle model), keeps
     /// the body in its seat, and moves the car to their transform with a matching velocity.
-    fn drive_car(&mut self, id: u8, driver:u8, v: &revived_proto::VehicleState, body: usize, vel_hint: [f32; 3]) {
+    fn drive_car(&mut self, id: u8, driver:u8, v: &senchmp_proto::VehicleState, body: usize, vel_hint: [f32; 3]) {
         let at = Vec3::new(v.pos[0] as f32, v.pos[1] as f32, v.pos[2] as f32);
         let heading = quat_heading(v.rot);
         if let Some(c) = v.colours {
@@ -1579,7 +1579,7 @@ impl World {
                     // 0.0.88 (c93-120: the client drew a gun in the store and the guard's copy shot it dead, the
                     // host's guard did nothing): copies don't decide on their own. Every ambient ped here is a copy
                     // of the host's (or our own staff standing in for one); the host's ped reacts and its copy
-                    // follows. `REVIVED_COPY_EVENTS=1` lets copies react again.
+                    // follows. `SENCHMP_COPY_EVENTS=1` lets copies react again.
                     if !copy_events_on() {
                         if let Some(n) = self.native(N_BLOCK_AMBIENT_EVENTS_THIS_FRAME) {
                             unsafe { cmd::invoke(n, Args::new().bool(true), 0) };
@@ -1686,7 +1686,7 @@ impl World {
                 if let Some(items) = unsafe { read_outfit(local) } {
                     if let Ok(mut o) = super::LOCAL_OUTFIT.lock() {
                         if *o != items {
-                            // Logged when it changes (A77 tests replay it with revived-bot --outfit).
+                            // Logged when it changes (A77 tests replay it with senchmp-bot --outfit).
                             let list: Vec<String> = items.iter().map(|[h, v]| format!("{h:08x}:{v}")).collect();
                             self.menu.log = Some(format!("local outfit ({} items): {}", items.len(), list.join(",")));
                         }
@@ -1793,7 +1793,7 @@ impl World {
             }
             // 0.0.86 (tester 2026-12-09: "turn the slow mo off during focus"): with other players around, no
             // slow motion at all here (focus aiming included): the game's time scale goes back to 1 whenever it
-            // is below. `REVIVED_SLOWMO=1` lets it be (single player feel).
+            // is below. `SENCHMP_SLOWMO=1` lets it be (single player feel).
             if !dead && !peers.is_empty() && slowmo_blocked_on() {
                 if let Some(v) = time_scale_now().filter(|v| *v < 0.99) {
                     SLOWMO_MIN.fetch_min((v.max(0.0) * 1000.0) as u64, Relaxed);
@@ -1879,7 +1879,7 @@ impl World {
                 *l = format!("dir={:.2},{:.2},{:.2} target={:.1},{:.1},{:.1}", dir[0], dir[1], dir[2], target.x, target.y, target.z);
             }
             let body = Handle(unsafe { engine::script_handle(actor.ptr) });
-            // A108 (opt-in, REVIVED_BODY_FIRE=1): the title ignored SET_PED_SHOOTS_AT_COORD for our bodies
+            // A108 (opt-in, SENCHMP_BODY_FIRE=1): the title ignored SET_PED_SHOOTS_AT_COORD for our bodies
             // (a78-01). Try with a full, endless clip, so the body's own gun fires and plays its animation.
             if body_fire() {
                 for hash in [N_SET_PED_INFINITE_AMMO_CLIP, N_REFILL_AMMO_IN_CURRENT_PED_WEAPON] {
@@ -1911,7 +1911,7 @@ impl World {
                     unsafe { engine::set_ped_heading(actor.ptr, h) };
                     actor.aim = Some((h, Instant::now() + Duration::from_millis(1500)));
                     let from = Vec3::new(at.x + fx * 0.5 + fy * 0.2, at.y + fy * 0.5 - fx * 0.2, at.z + 0.45);
-                    // Runner proof (REVIVED_TEST_BULLET_AT_ME=damage): aim at the local player with damage,
+                    // Runner proof (SENCHMP_TEST_BULLET_AT_ME=damage): aim at the local player with damage,
                     // so our health dropping shows the bullet is real.
                     let (from, target, damage) = match test_bullet_at_me() {
                         Some(d) => {
@@ -1922,7 +1922,7 @@ impl World {
                         None => (from, target, 0),
                     };
                     // a78-06: the game drops the bullet when the owner/ignore entity is one of our bodies (a78-03..05:
-                    // no effect), and fires it with no owner (bit 1). Bits for runner tests (REVIVED_BULLET_VARIANT,
+                    // no effect), and fires it with no owner (bit 1). Bits for runner tests (SENCHMP_BULLET_VARIANT,
                     // default 1): 1 = no owner/ignore, 2 = 4th arg false, 4 = speed 1000 instead of -1.
                     let v = bullet_variant();
                     unsafe {
@@ -2419,9 +2419,9 @@ impl World {
                         cmd_file::VEL_DRIVES.fetch_add(1, Relaxed);
                     }
                 }
-                // A92 (runner only, REVIVED_GREY=aim): the aim task in place of the nav task.
+                // A92 (runner only, SENCHMP_GREY=aim): the aim task in place of the nav task.
                 let mut grey_aim = grey::AIM.lock().ok().and_then(|a| *a);
-                // A91 (opt-in, REVIVED_AIM_TASK=1): an aiming player's body walks to its goal while
+                // A91 (opt-in, SENCHMP_AIM_TASK=1): an aiming player's body walks to its goal while
                 // aiming 20 m along the player's heading (a92-07: the gun task starts with this call).
                 let aim_handler = grey::AIM_HANDLER.load(Relaxed);
                 let mut aim_mbr: Option<f32> = None;
@@ -2576,7 +2576,7 @@ impl World {
             match unsafe {
                 Movie::create(
                     include_bytes!("../overlay/nametags/tags.gfx"),
-                    "revived_player_tags",
+                    "senchmp_player_tags",
                     0x7100,
                 )
             } {
@@ -2689,9 +2689,9 @@ pub fn take_menu_log() -> Option<String> {
 }
 
 /// A80 (host side): the ambient vehicles and peds near us and the players we know, nearest first, at
-/// most `max`. Leaves out the local player, our car, and everything ReVIved made (bodies, their cars,
+/// most `max`. Leaves out the local player, our car, and everything SenchMP made (bodies, their cars,
 /// parked and test cars). `key` = the entity id's low 16 bits (stable while it exists).
-pub fn ambient_report(max: usize) -> Vec<revived_proto::AmbientEntity> {
+pub fn ambient_report(max: usize) -> Vec<senchmp_proto::AmbientEntity> {
     let Some(mut w) = WORLD.get().and_then(|m| m.try_lock().ok()) else { return Vec::new() };
     let out = w.ambient_scan(max);
     w.ambient_reported += out.len() as u64;
@@ -2700,8 +2700,8 @@ pub fn ambient_report(max: usize) -> Vec<revived_proto::AmbientEntity> {
 }
 
 impl World {
-    fn ambient_scan(&mut self, max: usize) -> Vec<revived_proto::AmbientEntity> {
-        use revived_proto::{ambient_flags as af, AmbientEntity, AmbientKind, AMBIENT_RADIUS_M};
+    fn ambient_scan(&mut self, max: usize) -> Vec<senchmp_proto::AmbientEntity> {
+        use senchmp_proto::{ambient_flags as af, AmbientEntity, AmbientKind, AMBIENT_RADIUS_M};
         let local = engine::local_ped();
         if engine::Pool::Peds.slot_of(local).is_none() {
             return Vec::new();
@@ -2754,7 +2754,7 @@ impl World {
             if d.is_nan() || d > radius {
                 continue;
             }
-            // Ped copies are off unless REVIVED_AMBIENT_PEDS=1; unsent, they leave the report's places to cars
+            // Ped copies are off unless SENCHMP_AMBIENT_PEDS=1; unsent, they leave the report's places to cars
             // (c93-19: 25 drivers and 15 walkers pushed moving cars in and out of the 48).
             if !send_peds {
                 continue;
@@ -3235,7 +3235,7 @@ impl World {
                 let is_driver = self
                     .amb_cars
                     .values()
-                    .any(|(_, c, _)| c.flags & revived_proto::ambient_flags::DRIVEN != 0 && Vec3::new(c.pos[0] as f32, c.pos[1] as f32, c.pos[2] as f32).distance(at0) < 3.0);
+                    .any(|(_, c, _)| c.flags & senchmp_proto::ambient_flags::DRIVEN != 0 && Vec3::new(c.pos[0] as f32, c.pos[1] as f32, c.pos[2] as f32).distance(at0) < 3.0);
                 // 0.0.58: 40 walkers (was 16) and up to 64 with drivers (was 32): the tester saw NPCs on the
                 // host's screen that the other players did not have; the server now relays up to 60 per player.
                 // 0.0.63: 60 walkers and up to 88 with drivers (40 and 64 before): with the server no longer
@@ -3514,7 +3514,7 @@ impl World {
         let driven_cars: Vec<(usize, Vec3)> = self
             .amb_cars
             .values()
-            .filter(|(c, e, _)| c.live() && e.flags & revived_proto::ambient_flags::DRIVEN != 0)
+            .filter(|(c, e, _)| c.live() && e.flags & senchmp_proto::ambient_flags::DRIVEN != 0)
             .map(|(c, e, _)| (c.ptr, Vec3::new(e.pos[0] as f32, e.pos[1] as f32, e.pos[2] as f32)))
             .collect();
         let mut seated_now = 0u64;
@@ -3527,14 +3527,14 @@ impl World {
             .collect::<Vec<_>>()
             .join(",");
         static ACT_ENV: OnceLock<bool> = OnceLock::new();
-        let act_on = ACT_ON.load(Relaxed) && *ACT_ENV.get_or_init(|| std::env::var("REVIVED_NPC_ACT").map_or(true, |v| v != "0"));
+        let act_on = ACT_ON.load(Relaxed) && *ACT_ENV.get_or_init(|| std::env::var("SENCHMP_NPC_ACT").map_or(true, |v| v != "0"));
         let n_force_death = self.native(N_FORCE_PED_DEATH);
         let n_copy_bullet = self.native(N_SHOOT_SINGLE_BULLET_IGNORE_ENTITY);
         let killer_body: Option<usize> = self.actors.values().find(|b| b.live()).map(|b| b.ptr);
         let me_pos = unsafe { engine::position(engine::local_ped()) };
         let me_handle = Handle(unsafe { engine::script_handle(engine::local_ped()) });
         static NO_COLLIDE: OnceLock<bool> = OnceLock::new();
-        let n_no_collide = self.native(N_SET_ENTITY_NO_COLLISION_ENTITY).filter(|_| *NO_COLLIDE.get_or_init(|| std::env::var("REVIVED_NPC_NO_COLLIDE").map_or(true, |v| v != "0")));
+        let n_no_collide = self.native(N_SET_ENTITY_NO_COLLISION_ENTITY).filter(|_| *NO_COLLIDE.get_or_init(|| std::env::var("SENCHMP_NPC_NO_COLLIDE").map_or(true, |v| v != "0")));
         let n_scn = self.native(N_TASK_START_SCENARIO_IN_PLACE_HASH);
         let n_clear = self.native(N_CLEAR_PED_TASKS);
         let mut scn_started = std::mem::take(&mut self.amb_ped_scn);
@@ -3574,7 +3574,7 @@ impl World {
             .then(|| {
                 self.amb_peds
                     .iter()
-                    .filter(|(_, (a, e, _, _))| a.live() && e.flags & revived_proto::ambient_flags::DEAD == 0 && unsafe { engine::ped_vehicle(a.ptr).is_none() })
+                    .filter(|(_, (a, e, _, _))| a.live() && e.flags & senchmp_proto::ambient_flags::DEAD == 0 && unsafe { engine::ped_vehicle(a.ptr).is_none() })
                     .map(|(k, (a, _, _, _))| (unsafe { engine::position(a.ptr) }.distance(me_pos), *k))
                     .min_by(|x, y| x.0.total_cmp(&y.0))
                     .map(|(_, k)| k)
@@ -3612,7 +3612,7 @@ impl World {
             // 200 ms, in steps of 2 points): the original takes it there even though it stands a little off
             // from where we see the copy.
             // SAFETY: a live ped of ours; health is read only with its component present.
-            if e.flags & revived_proto::ambient_flags::DEAD == 0 {
+            if e.flags & senchmp_proto::ambient_flags::DEAD == 0 {
                 // c93-64: most copies have no health component (the health read found 8 hits of 2 points
                 // in 12 shots). The title's own record is asked instead: "has this ped been damaged by
                 // that ped" for the local player, cleared after each yes. Each yes counts as 30 points
@@ -3676,7 +3676,7 @@ impl World {
             // A110: our copy died here (shot, run over...) while the host's ped lives: tell the host once, so
             // the ped dies there and, through the host's report, on every other screen. A dead copy is left be.
             if unsafe { engine::death_state(*p) } >= g::death_state::DYING {
-                if e.flags & revived_proto::ambient_flags::DEAD == 0 && a.high_since.is_some_and(|t| t.elapsed() >= Duration::from_secs(2)) && kill_sent.insert(e.key) {
+                if e.flags & senchmp_proto::ambient_flags::DEAD == 0 && a.high_since.is_some_and(|t| t.elapsed() >= Duration::from_secs(2)) && kill_sent.insert(e.key) {
                     if let Ok(mut q) = super::AMBIENT_KILLS_OUT.lock() {
                         q.push((e.key, 1));
                     }
@@ -3686,7 +3686,7 @@ impl World {
             }
             // A110: down but alive (knocked out, knocked over, writhing). The host's ped is down: so is the
             // copy. The copy went down here first (a player's punch, a car): the host is told, once.
-            if e.flags & revived_proto::ambient_flags::DEAD == 0 && unsafe { engine::ped_vehicle(*p) }.is_none() {
+            if e.flags & senchmp_proto::ambient_flags::DEAD == 0 && unsafe { engine::ped_vehicle(*p) }.is_none() {
                 let hd = Handle(unsafe { engine::script_handle(*p) });
                 let ask = |n: Option<usize>| n.is_some_and(|n| unsafe { cmd::invoke(n, Args::new().handle(hd), 1).bool() });
                 // c93-53: the writhe query reads a component unchecked; only a ped that has it is asked.
@@ -3756,7 +3756,7 @@ impl World {
                 continue;
             }
             unsafe {
-                if e.flags & revived_proto::ambient_flags::DEAD != 0 {
+                if e.flags & senchmp_proto::ambient_flags::DEAD != 0 {
                     // Once a second until it takes (dying shows a frame or two after the call).
                     if last_nav.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
                         *last_nav = Some(Instant::now());
@@ -3932,7 +3932,7 @@ impl World {
                 // title's go-to-while-aiming task, standing or moving as the original does.
                 if let Some((weapon, target, cflags, _)) = combat.get(&key).copied() {
                     arm(a, weapon);
-                    if cflags & revived_proto::combat_flags::AIMING != 0 && aim_handler != 0 && a.weapon_shown != 0 {
+                    if cflags & senchmp_proto::combat_flags::AIMING != 0 && aim_handler != 0 && a.weapon_shown != 0 {
                         let aim = targets.get(&target).copied().unwrap_or_else(|| {
                             let h = ped_yaw(e);
                             Vec3::new(at.x - h.sin() * 20.0, at.y + h.cos() * 20.0, at.z + 0.5)
@@ -4048,10 +4048,10 @@ impl World {
     /// open, doors broken off, tyres burst, windows gone) and sent when it changed, and every 15 s while not
     /// all zero; (2) as world host, the ambient vehicles of the last report are read, 12 per pass, the same
     /// way; (3) states received are applied to that player's car copy or to our copy of the host's vehicle,
-    /// part by part, only where they differ from what we last applied. `REVIVED_VEH_STATUS=0` turns it off.
+    /// part by part, only where they differ from what we last applied. `SENCHMP_VEH_STATUS=0` turns it off.
     fn veh_status_tick(&mut self, local: usize) {
         static ON: OnceLock<bool> = OnceLock::new();
-        if !*ON.get_or_init(|| std::env::var("REVIVED_VEH_STATUS").map_or(true, |v| v != "0")) {
+        if !*ON.get_or_init(|| std::env::var("SENCHMP_VEH_STATUS").map_or(true, |v| v != "0")) {
             return;
         }
         if self.veh_status_at.is_some_and(|t| t.elapsed() < Duration::from_millis(250)) {
@@ -4082,7 +4082,7 @@ impl World {
             }
         }
         if AMBIENT_HOST.load(Relaxed) & 0x100 != 0 {
-            let keys: Vec<u16> = self.amb_last_keys.iter().filter(|(kind, _)| *kind == revived_proto::AmbientKind::Vehicle as u8).map(|(_, k)| *k).collect();
+            let keys: Vec<u16> = self.amb_last_keys.iter().filter(|(kind, _)| *kind == senchmp_proto::AmbientKind::Vehicle as u8).map(|(_, k)| *k).collect();
             if !keys.is_empty() {
                 let by_key: BTreeMap<u16, usize> = engine::Pool::Vehicles.live().into_iter().map(|c| ((unsafe { engine::entity_id(c) } & 0xffff) as u16, c)).collect();
                 for i in 0..12.min(keys.len()) {
@@ -4186,12 +4186,12 @@ impl World {
         // soon as armed police copies were around it (c93-51, -54, -55: 2-3 stars before any shot; the server
         // then made it the host and its officers arrested it). While the host we follow is wanted, the title's
         // maximum wanted level is 0 here; it goes back to what it was when that ends.
-        // `REVIVED_WANTED_CAP=0` turns this off.
+        // `SENCHMP_WANTED_CAP=0` turns this off.
         {
             static ON: OnceLock<bool> = OnceLock::new();
             let h = AMBIENT_HOST.load(Relaxed);
             let host = (h & 0xff) as u8;
-            let cap = *ON.get_or_init(|| std::env::var("REVIVED_WANTED_CAP").map_or(true, |v| v != "0"))
+            let cap = *ON.get_or_init(|| std::env::var("SENCHMP_WANTED_CAP").map_or(true, |v| v != "0"))
                 && host != 0
                 && h & 0x100 == 0
                 && self.wanted.get(&host).is_some_and(|(l, _)| *l > 0);
@@ -4238,11 +4238,11 @@ impl World {
     /// then watched every tick for shots. Changes go out at once, the rest every 3 s while it is armed.
     /// Police near a wanted player who follows us are sent after that player's body (the title's combat
     /// task), up to 4 every 2 s: on this game that player is a ped we made, the title's wanted system does
-    /// not know it. `REVIVED_NPC_COMBAT=0` turns all of it off.
+    /// not know it. `SENCHMP_NPC_COMBAT=0` turns all of it off.
     fn npc_combat_host(&mut self, local: usize) {
         static ON: OnceLock<bool> = OnceLock::new();
         let hosting = AMBIENT_HOST.load(Relaxed) & 0x100 != 0;
-        if !hosting || !ambient_peds_on() || !*ON.get_or_init(|| std::env::var("REVIVED_NPC_COMBAT").map_or(true, |v| v != "0")) {
+        if !hosting || !ambient_peds_on() || !*ON.get_or_init(|| std::env::var("SENCHMP_NPC_COMBAT").map_or(true, |v| v != "0")) {
             self.npc_combat.clear();
             self.law_peds.clear();
             return;
@@ -4304,7 +4304,7 @@ impl World {
                         bodies.iter().find(|(_, b)| *b == target_ptr).map_or(0, |(id, _)| *id)
                     };
                     let cover = full && [n_cover_aim, n_cover_go].into_iter().flatten().any(|n| cmd::invoke(n, Args::new().handle(hd), 1).i32() != 0);
-                    use revived_proto::combat_flags as cf;
+                    use senchmp_proto::combat_flags as cf;
                     let flags = if target_ptr != 0 { cf::COMBAT | cf::AIMING } else { 0 } | if cover { cf::COVER } else { 0 } | if law { cf::LAW } else { 0 };
                     let c = self.npc_combat.entry(key).or_insert(NpcCombat { ped, weapon, target, flags, shots: 0, shot_at: None, sent: None, ammo: None });
                     (c.ped, c.weapon, c.target, c.flags) = (ped, weapon, target, flags);
@@ -4514,12 +4514,12 @@ impl World {
     /// player is a ped we made and its shots are ownerless bullets; the title's AI gets none of the events
     /// its own player raises. So the NPCs on foot within 30 m of a shot we played are given the title's
     /// flee task away from that player's body (up to 12 per shot, each at most once in 15 s). The other
-    /// players see it through the copies. `REVIVED_NPC_SCARE=0` turns it off.
+    /// players see it through the copies. `SENCHMP_NPC_SCARE=0` turns it off.
     fn scare_npcs(&mut self, local: usize) {
         let scares = std::mem::take(&mut self.scares);
         let aims = std::mem::take(&mut self.aim_scares);
         static ON: OnceLock<bool> = OnceLock::new();
-        if (scares.is_empty() && aims.is_empty()) || AMBIENT_HOST.load(Relaxed) & 0x100 == 0 || !*ON.get_or_init(|| std::env::var("REVIVED_NPC_SCARE").map_or(true, |v| v != "0")) {
+        if (scares.is_empty() && aims.is_empty()) || AMBIENT_HOST.load(Relaxed) & 0x100 == 0 || !*ON.get_or_init(|| std::env::var("SENCHMP_NPC_SCARE").map_or(true, |v| v != "0")) {
             return;
         }
         let Some(n_flee) = self.native(N_TASK_FLEE_PED) else { return };
@@ -4600,10 +4600,10 @@ impl World {
     /// A113: weather. Once a second the title's weather state is read (GET_CURR_WEATHER_STATE: the two types
     /// it blends and how far) for the session to report; the authority's state, when one has arrived, is
     /// set with SET_CURR_WEATHER_STATE if ours differs (a type, or the blend by more than 0.03).
-    /// `REVIVED_WEATHER_SYNC=0` turns it off.
+    /// `SENCHMP_WEATHER_SYNC=0` turns it off.
     fn weather_sync(&mut self) {
         static ON: OnceLock<bool> = OnceLock::new();
-        if !*ON.get_or_init(|| std::env::var("REVIVED_WEATHER_SYNC").map_or(true, |v| v != "0")) {
+        if !*ON.get_or_init(|| std::env::var("SENCHMP_WEATHER_SYNC").map_or(true, |v| v != "0")) {
             return;
         }
         if self.weather_read.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
@@ -4678,7 +4678,7 @@ impl World {
             flags |= act::SURRENDER;
         }
         // c93-121: these types ran on most peds in the store (the copies turned 627 times in a minute): off until
-        // the real "telling off" task is known. `REVIVED_CONFRONT=1` turns it on.
+        // the real "telling off" task is known. `SENCHMP_CONFRONT=1` turns it on.
         if confront_on() && TASK_TYPES_CONFRONT.iter().any(|t| runs(*t)) {
             flags |= act::CONFRONT;
         }
@@ -4876,7 +4876,7 @@ let full = ped_has_health(ped);
                         cmd::invoke(n, Args::new().handle(h).bool(true), 0);
                     }
                 }
-                if engine::death_state(a.ptr) != 0 || e.flags & revived_proto::ambient_flags::DEAD != 0 {
+                if engine::death_state(a.ptr) != 0 || e.flags & senchmp_proto::ambient_flags::DEAD != 0 {
                     still += 1;
                 } else if let Some(car) = engine::ped_vehicle(a.ptr) {
                     if let Some(n) = n_drive {
@@ -5112,7 +5112,7 @@ let full = ped_has_health(ped);
         HANDED_REMOVED.fetch_add(removed, Relaxed);
     }
 
-    /// A80 (with REVIVED_AMBIENT_PEDS): delete up to `max` of our own on-foot ambient peds within 150 m, since
+    /// A80 (with SENCHMP_AMBIENT_PEDS): delete up to `max` of our own on-foot ambient peds within 150 m, since
     /// the host's arrive as copies. Never the player, our bodies or copies.
     /// A117 (0.0.87): our own ped `own` on foot, standing within 1 m of a copy of the host's ped of the same
     /// model, replaces that copy (keeps its key, report and state); the copy we made is deleted.
@@ -5343,7 +5343,7 @@ let full = ped_has_health(ped);
     }
 
     /// A80: delete up to `max` of our own moving/driven traffic cars within 150 m (and the peds in them),
-    /// never the player's car or anything ReVIved made.
+    /// never the player's car or anything SenchMP made.
     fn clear_local_traffic(&mut self, local: usize, max: usize) {
         let me = unsafe { engine::position(local) };
         let mine = unsafe { engine::ped_vehicle(local) };
@@ -5390,7 +5390,7 @@ let full = ped_has_health(ped);
     /// model is not the sample's is that old car: remove it (traffic or parked) so the spawn path makes a fresh
     /// one, instead of steering the old copy to the new car's spot (A-2's test: cars at x=0 and x=8 became one
     /// car at x=4). Model 0 means "unknown" on either side and never counts as a change.
-    fn drop_reused_key(&mut self, e: &revived_proto::AmbientEntity) {
+    fn drop_reused_key(&mut self, e: &senchmp_proto::AmbientEntity) {
         if !model_changed(self.amb_cars.get(&e.key).map(|s| s.0.model), e.model)
             && !model_changed(self.amb_parked.get(&e.key).map(|s| s.0.model), e.model)
         {
@@ -5409,7 +5409,7 @@ let full = ped_has_health(ped);
 
     /// A101 receiver: the host's parked cars. For each one, use our own car if the same model stands within
     /// 2.5 m, else make one there; gone 5 s after the host stops sending it (ours: just forgotten).
-    fn ambient_parked_tick(&mut self, active: bool, incoming: Vec<revived_proto::AmbientEntity>, now: Instant) {
+    fn ambient_parked_tick(&mut self, active: bool, incoming: Vec<senchmp_proto::AmbientEntity>, now: Instant) {
         if active {
             let mine = unsafe { engine::ped_vehicle(engine::local_ped()) };
             for e in incoming {
@@ -5569,8 +5569,8 @@ let full = ped_has_health(ped);
     /// host's transform with the host's velocity (as A70's drive_car), and remove it ~1.5 s after the
     /// host stops sending it. Only while another player hosts (or the echo test runs).
     fn ambient_cars_tick(&mut self, suppress: bool) {
-        use revived_proto::AmbientKind;
-        let mut incoming: Vec<revived_proto::AmbientEntity> = AMBIENT_IN.lock().map(|mut q| q.drain(..).collect()).unwrap_or_default();
+        use senchmp_proto::AmbientKind;
+        let mut incoming: Vec<senchmp_proto::AmbientEntity> = AMBIENT_IN.lock().map(|mut q| q.drain(..).collect()).unwrap_or_default();
         // A114: a vehicle's preset rides in the two quaternion slots a yaw never uses; taken out here so the
         // rest sees a plain yaw quaternion.
         for e in incoming.iter_mut().filter(|e| e.kind == AmbientKind::Vehicle) {
@@ -6226,7 +6226,7 @@ pub(super) const OUTFIT_EXT: u32 = 0x5256_4F31;
 pub(super) fn outfit_pack(mut items: Vec<[u32; 2]>, scale: f32, refs: &[[u32; 3]]) -> Vec<[u32; 2]> {
     let refs = &refs[..refs.len().min(6)];
     if refs.is_empty() {
-        items.truncate(revived_proto::MAX_OUTFIT);
+        items.truncate(senchmp_proto::MAX_OUTFIT);
         return items;
     }
     let mut tail: Vec<u32> = vec![OUTFIT_EXT, refs.len() as u32, scale.to_bits(), 0];
@@ -6234,7 +6234,7 @@ pub(super) fn outfit_pack(mut items: Vec<[u32; 2]>, scale: f32, refs: &[[u32; 3]
     if tail.len() % 2 == 1 {
         tail.push(0);
     }
-    items.truncate(revived_proto::MAX_OUTFIT - tail.len() / 2);
+    items.truncate(senchmp_proto::MAX_OUTFIT - tail.len() / 2);
     items.extend(tail.chunks(2).map(|c| [c[0], c[1]]));
     items
 }
@@ -6276,15 +6276,15 @@ pub(super) unsafe fn outfit_refs(h: u32) -> (f32, Vec<[u32; 3]>) {
 }
 /// A115: writes asset references and the float into outfit `h` the way the capture does (its code at
 /// 0x1AD90AB..0x1AD910D: array from the title's allocator, 12 bytes each; fn 0x2778A70 for the float), under
-/// the outfit lock, after checking the title's bytes at those places. Only with `REVIVED_OUTFIT_REFS=1`.
+/// the outfit lock, after checking the title's bytes at those places. Only with `SENCHMP_OUTFIT_REFS=1`.
 static FORCE_REFS: AtomicBool = AtomicBool::new(false);
 unsafe fn outfit_set_refs(h: u32, scale: f32, refs: &[[u32; 3]]) -> bool {
     static OK: OnceLock<bool> = OnceLock::new();
     static ENV: OnceLock<bool> = OnceLock::new();
     // c93-56: game 2 went down in a title worker (image+0x50B42E7, read of 0) ten seconds after it began
     // dressing copies this way (their assets were not streamed first), so it is off unless
-    // REVIVED_OUTFIT_REFS=1, or for a reference whose asset is loaded (`body_ref_mode` 3).
-    if !(*ENV.get_or_init(|| std::env::var("REVIVED_OUTFIT_REFS").is_ok_and(|v| v == "1")) || FORCE_REFS.load(Relaxed)) {
+    // SENCHMP_OUTFIT_REFS=1, or for a reference whose asset is loaded (`body_ref_mode` 3).
+    if !(*ENV.get_or_init(|| std::env::var("SENCHMP_OUTFIT_REFS").is_ok_and(|v| v == "1")) || FORCE_REFS.load(Relaxed)) {
         return false;
     }
     let ok = *OK.get_or_init(|| {
@@ -6334,14 +6334,14 @@ unsafe fn outfit_set_refs(h: u32, scale: f32, refs: &[[u32; 3]]) -> bool {
     leave(lock);
     done
 }
-/// A115: how copies get the outfit asset of their original: `REVIVED_OUTFIT_PRESET` = 3 (the default) the
+/// A115: how copies get the outfit asset of their original: `SENCHMP_OUTFIT_PRESET` = 3 (the default) the
 /// asset alone, 0 not at all (items only, as up to 0.0.63), 1 the asset and then the items, 2 the asset alone
 /// for even keys and the asset then the items for odd ones. c93-57 measured mode 2: with the asset alone 22
 /// of 23 copies wore exactly their original's outfit (737 of 738 items); with the items applied after it 7
 /// of 18 (396 of 550 items) — the item outfit replaces what the asset put on.
 pub(super) fn outfit_preset_mode() -> u8 {
     static M: OnceLock<u8> = OnceLock::new();
-    *M.get_or_init(|| std::env::var("REVIVED_OUTFIT_PRESET").ok().and_then(|v| v.trim().parse().ok()).filter(|m| *m <= 3).unwrap_or(3))
+    *M.get_or_init(|| std::env::var("SENCHMP_OUTFIT_PRESET").ok().and_then(|v| v.trim().parse().ok()).filter(|m| *m <= 3).unwrap_or(3))
 }
 /// A115: starts streaming the outfit asset behind a 12-byte reference, the way the title's script outfit
 /// request does for its own reference (fn 0x27993D0 at 0x2799457: `OutfitRef_Stream(out, ref, owner, 16 zero
@@ -6431,10 +6431,10 @@ enum Arm {
     Unknown,
 }
 
-/// A99: on-foot body correction (snap and stand hold); REVIVED_FOOT_SYNC=0 turns it off.
+/// A99: on-foot body correction (snap and stand hold); SENCHMP_FOOT_SYNC=0 turns it off.
 fn foot_sync() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_FOOT_SYNC").as_deref() != Ok("0"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_FOOT_SYNC").as_deref() != Ok("0"))
 }
 
 const N_TASK_STAND_STILL: u64 = 0x126C_E6A6_6E64_1EC1;
@@ -6566,13 +6566,13 @@ fn item_of_info(info_hash: u32) -> Option<u32> {
 }
 pub(super) static INFO_NOTE: Mutex<String> = Mutex::new(String::new());
 
-/// A103: velocity-driven following for on-foot bodies. `REVIVED_FOOT_VEL=1` turns it on at start; the test
+/// A103: velocity-driven following for on-foot bodies. `SENCHMP_FOOT_VEL=1` turns it on at start; the test
 /// command `footvel on|off` switches it while running.
 pub(super) static FOOT_VEL: AtomicU32 = AtomicU32::new(2);
 fn foot_vel() -> bool {
     match FOOT_VEL.load(Relaxed) {
         2 => {
-            let on = std::env::var("REVIVED_FOOT_VEL").is_ok_and(|v| v == "1");
+            let on = std::env::var("SENCHMP_FOOT_VEL").is_ok_and(|v| v == "1");
             FOOT_VEL.store(on as u32, Relaxed);
             on
         }
@@ -6591,12 +6591,12 @@ pub(super) static TEST_AMB_CAP: AtomicU32 = AtomicU32::new(24);
 /// Traffic copies are only made within this many metres of the local player (test command `amb radius N`).
 pub(super) static TEST_AMB_RADIUS: AtomicU32 = AtomicU32::new(150);
 
-/// c93-24 (opt-in, REVIVED_AMB_MISSION=1): traffic copies are marked as mission entities so the title's
+/// c93-24 (opt-in, SENCHMP_AMB_MISSION=1): traffic copies are marked as mission entities so the title's
 /// population code leaves them alone (it removes, reuses or takes over empty random cars on a road), and
 /// released again just before we delete them.
 fn amb_mission() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_AMB_MISSION").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_AMB_MISSION").is_ok_and(|v| v == "1"))
 }
 pub(super) static MISSION_MARKED: AtomicU64 = AtomicU64::new(0);
 /// A106: ambient copies removed because the host's key came back for a car of another model.
@@ -6621,14 +6621,14 @@ unsafe fn release_and_delete(veh: usize) {
     }
 }
 
-/// A111: the jack guard (`REVIVED_CAR_GUARD=0` turns it off).
+/// A111: the jack guard (`SENCHMP_CAR_GUARD=0` turns it off).
 fn car_guard_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_CAR_GUARD").map_or(true, |v| v != "0"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_CAR_GUARD").map_or(true, |v| v != "0"))
 }
 fn body_fire() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_BODY_FIRE").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_BODY_FIRE").is_ok_and(|v| v == "1"))
 }
 pub(super) static BODY_SHOOTING_TICKS: AtomicU64 = AtomicU64::new(0);
 const N_SET_PED_INFINITE_AMMO_CLIP: u64 = 0x4943_58BE_0455_E1F9;
@@ -6777,7 +6777,7 @@ pub(super) mod act {
 }
 /// A135: task types seen on staff telling a player off (c93-106; 18 left out: it runs on most peds).
 const TASK_TYPES_CONFRONT: [u16; 4] = [338, 343, 398, 402];
-pub(super) fn ped_act(e: &revived_proto::AmbientEntity) -> PedAct {
+pub(super) fn ped_act(e: &senchmp_proto::AmbientEntity) -> PedAct {
     let ok = |v: f32| v.is_finite() && (0.0..16_777_216.0).contains(&v) && v.fract() == 0.0;
     if !ok(e.rot[0]) || !ok(e.rot[1]) {
         return PedAct::default();
@@ -6800,7 +6800,7 @@ pub(super) fn mbr_for_speed(v: f32) -> f32 {
     }
 }
 /// A ped entity's heading: from the yaw half of its quaternion only (the other two slots carry `PedAct`).
-pub(super) fn ped_yaw(e: &revived_proto::AmbientEntity) -> f32 {
+pub(super) fn ped_yaw(e: &senchmp_proto::AmbientEntity) -> f32 {
     quat_heading([0.0, 0.0, e.rot[2], e.rot[3]])
 }
 /// Kills an NPC (ours to kill: the host's ped, or a copy the host reports dead). Health to 0 kills a ped that
@@ -6918,7 +6918,7 @@ pub(super) unsafe fn ped_has_tasks(ped: usize) -> bool {
     PED_TASK_COMP.load(Relaxed) != 0
 }
 /// A109: ped copies take the host ped's scenario. On by default from 0.0.57 (four two-game runs with it on);
-/// `REVIVED_NPC_ACT=0` turns it off, `amb act on|off` switches it in a test.
+/// `SENCHMP_NPC_ACT=0` turns it off, `amb act on|off` switches it in a test.
 pub(super) static ACT_ON: AtomicBool = AtomicBool::new(true);
 pub(super) static ACT_SCENARIOS: AtomicU64 = AtomicU64::new(0);
 pub(super) static PED_WARPS: AtomicU64 = AtomicU64::new(0);
@@ -6970,14 +6970,14 @@ pub(super) struct NpcCombat {
 /// wore about half of its original's items (c93-48..54: 248-324 adds refused; a direct fill changed
 /// nothing; 17 of 34 items; some copies were left with accessories only or no body at all). Here the body
 /// key of each item is added to that list with the title's own add (fn 0x2776A40, no duplicates), under the
-/// outfit lock, after checking both functions' first bytes. `REVIVED_OUTFIT_ALLOW=0` turns it off.
+/// outfit lock, after checking both functions' first bytes. `SENCHMP_OUTFIT_ALLOW=0` turns it off.
 unsafe fn outfit_allow(items: &[[u32; 2]]) {
     static OK: OnceLock<bool> = OnceLock::new();
     static SEEN: Mutex<BTreeSet<[u32; 2]>> = Mutex::new(BTreeSet::new());
     let (find_at, add_at) = (viper_rt::link::game_addr(0x03E4_9960), viper_rt::link::game_addr(0x0277_6A40));
     let ok = *OK.get_or_init(|| {
         let (mut a, mut b) = ([0u8; 17], [0u8; 11]);
-        std::env::var("REVIVED_OUTFIT_ALLOW").map_or(true, |v| v != "0")
+        std::env::var("SENCHMP_OUTFIT_ALLOW").map_or(true, |v| v != "0")
             && super::mem::read_into(find_at, &mut a)
             && a == [0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x20, 0x89, 0xd6, 0x89, 0xca, 0x44, 0x89, 0xc3, 0x44, 0x89, 0xc1]
             && super::mem::read_into(add_at, &mut b)
@@ -7062,7 +7062,7 @@ pub(super) static PASSENGER_SEAT_MOVED: AtomicU64 = AtomicU64::new(0);
 pub(super) static PASSENGER_NO_SEAT: AtomicU64 = AtomicU64::new(0);
 /// 0.0.83: the last passenger seating, for the 5 s report.
 pub(super) static PASSENGER_LAST: Mutex<String> = Mutex::new(String::new());
-/// `REVIVED_BODY_REFS=1` turns the extra outfit asset on players' bodies on. Off since 0.0.72: c93-102-play,
+/// `SENCHMP_BODY_REFS=1` turns the extra outfit asset on players' bodies on. Off since 0.0.72: c93-102-play,
 /// the first time a player carried the stash bag with it on: the body went from 48 items to 0 and the bag's
 /// asset was all that was drawn (the tester: "people are invisible when holding bags"; both screens showed
 /// the other player as a floating bag). Applying an asset replaces what the body wears, as it does on NPC
@@ -7074,13 +7074,13 @@ fn body_refs_on() -> bool {
 /// asset applied to the dressed body (0.0.69 to 0.0.71: the body became the bag); 2 the same with the apply
 /// command's last argument true; 3 the asset is streamed first and its reference is then written into the
 /// outfit the body's items go into, the way the title's own capture of a ped holds both.
-/// `REVIVED_BODY_REFS=<mode>`; the test command `bodyref` overrides it. Mode 2 is the default since 0.0.73:
+/// `SENCHMP_BODY_REFS=<mode>`; the test command `bodyref` overrides it. Mode 2 is the default since 0.0.73:
 /// c93-106-dry, shot bag2: the other player's body, dressed as before, with the bag on its back and the red
 /// strap across its chest; mode 3 (shot bag3) drew no bag.
 pub(super) fn body_ref_mode() -> u8 {
     static ENV: OnceLock<u8> = OnceLock::new();
     match BODY_REF_TEST.load(Relaxed) {
-        0xff => *ENV.get_or_init(|| std::env::var("REVIVED_BODY_REFS").ok().and_then(|v| v.trim().parse().ok()).filter(|m| *m <= 3).unwrap_or(2)),
+        0xff => *ENV.get_or_init(|| std::env::var("SENCHMP_BODY_REFS").ok().and_then(|v| v.trim().parse().ok()).filter(|m| *m <= 3).unwrap_or(2)),
         m => m,
     }
 }
@@ -7133,10 +7133,10 @@ unsafe fn outfit_fill(h: u32, items: &[[u32; 2]]) -> bool {
             && super::mem::read_into(free_at, &mut b)
             && b == [0xe8, 0x75, 0xde, 0x00, 0x03]
     });
-    // Off unless REVIVED_OUTFIT_FILL=1: c93-49 showed the same result as the add-item command (a copy keeps
+    // Off unless SENCHMP_OUTFIT_FILL=1: c93-49 showed the same result as the add-item command (a copy keeps
     // about half of its original's items either way: the model's own items do not take), so the direct write
     // buys nothing yet.
-    if !ok || items.is_empty() || items.len() > 255 || !*ON.get_or_init(|| std::env::var("REVIVED_OUTFIT_FILL").is_ok_and(|v| v == "1")) {
+    if !ok || items.is_empty() || items.len() > 255 || !*ON.get_or_init(|| std::env::var("SENCHMP_OUTFIT_FILL").is_ok_and(|v| v == "1")) {
         return false;
     }
     let alloc: extern "C" fn(u32, usize) -> usize = core::mem::transmute(viper_rt::link::game_addr(0x04D9_C140));
@@ -7202,17 +7202,17 @@ const N_TASK_FORCE_FIRE_AT_ENTITY_WHILE_AIMING: u64 = 0xCE08_AD99_DBE9_13D0;
 const N_SET_PED_CHANCE_OF_FIRING_BLANKS: u64 = 0x6DD4_FCE4_5896_28AC;
 /// The series' burst-fire pattern name hash; this build's code uses the value 15 times.
 const FIRING_PATTERN_BURST: u32 = 0xD6FF_6D61;
-/// `REVIVED_NPC_FIRE_TASK=0` turns the copies' fire task off (bullets only, as up to 0.0.63).
+/// `SENCHMP_NPC_FIRE_TASK=0` turns the copies' fire task off (bullets only, as up to 0.0.63).
 fn npc_fire_task() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_NPC_FIRE_TASK").map_or(true, |v| v != "0"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_NPC_FIRE_TASK").map_or(true, |v| v != "0"))
 }
 pub(super) static LAW_SENT: AtomicU64 = AtomicU64::new(0);
 /// A116: what one NPC bullet aimed at the local player does (the bullet native's damage argument);
-/// `REVIVED_NPC_BULLET_DAMAGE` (default 8, 0 = harmless).
+/// `SENCHMP_NPC_BULLET_DAMAGE` (default 8, 0 = harmless).
 fn npc_bullet_damage() -> i32 {
     static D: OnceLock<i32> = OnceLock::new();
-    *D.get_or_init(|| std::env::var("REVIVED_NPC_BULLET_DAMAGE").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(8))
+    *D.get_or_init(|| std::env::var("SENCHMP_NPC_BULLET_DAMAGE").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(8))
 }
 /// A118 (NativeDB 1794606036): TASK_WANDER_STANDARD(ped, float heading, int flags), fn 0x44CA780;
 /// TASK_VEHICLE_DRIVE_WANDER(ped, vehicle, float speed, uint driving style, bool), fn 0x44C9430.
@@ -7241,11 +7241,11 @@ pub(super) static CLAIM_MISS: (AtomicU64, AtomicU64, AtomicU64, AtomicU64) = (At
 pub(super) static CARS_CLAIMED: AtomicU64 = AtomicU64::new(0);
 pub(super) static HANDED_REMOVED: AtomicU64 = AtomicU64::new(0);
 pub(super) static HANDOVER_NOTE: Mutex<String> = Mutex::new(String::new());
-/// A118: keep the copies when this game becomes the host of its area; `REVIVED_HANDOVER=0` turns it off (the
+/// A118: keep the copies when this game becomes the host of its area; `SENCHMP_HANDOVER=0` turns it off (the
 /// copies are removed and the game fills the place with its own NPCs, as before 0.0.62).
 fn handover_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_HANDOVER").map_or(true, |v| v != "0"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_HANDOVER").map_or(true, |v| v != "0"))
 }
 const N_SET_ENTITY_VISIBLE: u64 = 0x37B2_7ED0_E86B_4B03;
 const N_SET_ENTITY_COLLISION: u64 = 0xF6BA_C473_0990_7DF6;
@@ -7261,7 +7261,7 @@ const N_IS_PED_IN_COMBAT: u64 = 0x9959_D871_B7A6_0E03;
 const N_TASK_TURN_PED_TO_FACE_ENTITY: u64 = 0xEEAC_AC53_A52D_C2BF;
 fn confront_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_CONFRONT").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_CONFRONT").is_ok_and(|v| v == "1"))
 }
 /// 0.0.89: threats that found no body to give in to, or a ped already giving in; threats received.
 pub(super) static NPC_THREATS_NO_BODY: AtomicU64 = AtomicU64::new(0);
@@ -7275,10 +7275,10 @@ pub(super) static SHADOWS_BACK: AtomicU64 = AtomicU64::new(0);
 pub(super) static ROB_ASKED: AtomicU64 = AtomicU64::new(0);
 pub(super) static SHADOWS_STRAYED: AtomicU64 = AtomicU64::new(0);
 
-/// P4.7 (0.0.90): `REVIVED_ROB_TAKEOVER=0` turns the store take-over (and the shadows) off.
+/// P4.7 (0.0.90): `SENCHMP_ROB_TAKEOVER=0` turns the store take-over (and the shadows) off.
 fn rob_takeover_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_ROB_TAKEOVER").map_or(true, |v| v != "0"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_ROB_TAKEOVER").map_or(true, |v| v != "0"))
 }
 /// A135: copies turned to a player they tell off.
 pub(super) static NPC_CONFRONTS: AtomicU64 = AtomicU64::new(0);
@@ -7289,12 +7289,12 @@ const N_CLEAR_PED_TASKS_D: u64 = 0xE950_0D32_1E10_C3ED;
 pub(super) static ROGUE_COPIES: AtomicU64 = AtomicU64::new(0);
 fn copy_events_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_COPY_EVENTS").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_COPY_EVENTS").is_ok_and(|v| v == "1"))
 }
 pub(super) static SLOWMO_MIN: AtomicU64 = AtomicU64::new(1000);
 fn slowmo_blocked_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_SLOWMO").map_or(true, |v| v != "1"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_SLOWMO").map_or(true, |v| v != "1"))
 }
 
 /// A117 (0.0.86): counters for the "two clerks" work, in the 5 s report.
@@ -7302,12 +7302,12 @@ pub(super) static WALKERS_UNDELETABLE: AtomicU64 = AtomicU64::new(0);
 pub(super) static STAFF_CLAIMED: AtomicU64 = AtomicU64::new(0);
 pub(super) static STAFF_HIDDEN: AtomicU64 = AtomicU64::new(0);
 
-/// A117: `REVIVED_CLAIM_STAFF=1` turns the same-model claim on.
+/// A117: `SENCHMP_CLAIM_STAFF=1` turns the same-model claim on.
 fn staff_claim_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     // 0.0.88: off by default. c93-120: our own store staff, made copies, kept their store's own behaviour and
     // beat and shot the client to death on its screen only (tester: "by the duplicate npcs"). `=1` turns it on.
-    *ON.get_or_init(|| std::env::var("REVIVED_CLAIM_STAFF").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_CLAIM_STAFF").is_ok_and(|v| v == "1"))
 }
 pub(super) static HIDDEN_UNDRESSED: AtomicU64 = AtomicU64::new(0);
 pub(super) static NO_COLLIDE_NEAR: AtomicU64 = AtomicU64::new(0);
@@ -7501,7 +7501,7 @@ pub(super) fn veh_items(veh: usize) -> Vec<u32> {
     // SAFETY: as `veh_preset`; every pointer is checked before it is read.
     unsafe {
         let Some(c) = veh_look_comp(veh) else { return Vec::new() };
-        let n = super::mem::read::<u32>(c + 0x304).min(revived_proto::MAX_LOOK as u32) as usize;
+        let n = super::mem::read::<u32>(c + 0x304).min(senchmp_proto::MAX_LOOK as u32) as usize;
         let list = super::mem::read::<usize>(c + 0x308);
         if n == 0 || !super::mem::ptr_ok(list) {
             return Vec::new();
@@ -7532,7 +7532,7 @@ fn veh_preset_pack(q: [f32; 4], preset: u32) -> [f32; 4] {
 }
 
 /// A114: takes the preset out of a vehicle entity and leaves a plain yaw quaternion. 0 = none sent.
-fn veh_preset_unpack(e: &mut revived_proto::AmbientEntity) -> u32 {
+fn veh_preset_unpack(e: &mut senchmp_proto::AmbientEntity) -> u32 {
     let ok = |v: f32| v.is_finite() && (0.0..=65535.0).contains(&v) && v.fract() == 0.0;
     let preset = if ok(e.rot[0]) && ok(e.rot[1]) { e.rot[0] as u32 | (e.rot[1] as u32) << 16 } else { 0 };
     e.rot[0] = 0.0;
@@ -7547,10 +7547,10 @@ impl World {
     /// A114: gives our copies of the host's vehicles and of the other players' cars the look they have
     /// there: the title's own "apply preset" on a copy whose preset differs. Up to 3 copies per pass (twice a
     /// second), each at most 3 times: a preset that is not for the copy's model (a stand-in model) is refused
-    /// by the title, which then uses the model's default. `REVIVED_VEH_PRESET=0` turns it off.
+    /// by the title, which then uses the model's default. `SENCHMP_VEH_PRESET=0` turns it off.
     fn veh_preset_tick(&mut self) {
         static ON: OnceLock<bool> = OnceLock::new();
-        if !*ON.get_or_init(|| std::env::var("REVIVED_VEH_PRESET").map_or(true, |v| v != "0")) {
+        if !*ON.get_or_init(|| std::env::var("SENCHMP_VEH_PRESET").map_or(true, |v| v != "0")) {
             return;
         }
         if self.veh_preset_at.is_some_and(|t| t.elapsed() < Duration::from_millis(500)) {
@@ -7802,18 +7802,18 @@ pub(super) const N_TASK_JUMP: u64 = 0xFB1F_984E_F51B_F79E;
 pub(super) const N_TASK_CLIMB: u64 = 0xBCAE_ED0E_7626_033D;
 const N_TASK_DUCK: u64 = 0x6794_53DC_5EB4_A040;
 
-/// A101: parked cars are part of ambient sync (`REVIVED_AMBIENT_PARKED=0` turns that off). The flag bit is
+/// A101: parked cars are part of ambient sync (`SENCHMP_AMBIENT_PARKED=0` turns that off). The flag bit is
 /// ours until the protocol names it (B116).
 const AMB_PARKED: u8 = 1 << 6;
 fn ambient_parked_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_AMBIENT_PARKED").map_or(true, |v| v != "0"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_AMBIENT_PARKED").map_or(true, |v| v != "0"))
 }
 
-/// A100: follow the server's game clock (`REVIVED_CLOCK_SYNC=0` turns it off).
+/// A100: follow the server's game clock (`SENCHMP_CLOCK_SYNC=0` turns it off).
 fn clock_sync_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_CLOCK_SYNC").map_or(true, |v| v != "0"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_CLOCK_SYNC").map_or(true, |v| v != "0"))
 }
 pub(super) static CLOCK_SETS: AtomicU64 = AtomicU64::new(0);
 /// (last event value, when it came, real seconds per game minute as measured between events)
@@ -7981,9 +7981,9 @@ const N_SET_VEHICLE_DENSITY_MULTIPLIER: u64 = 0x03D8_4ECC_9F9C_8B14;
 static AMBIENT_HOST: AtomicU32 = AtomicU32::new(0);
 
 /// A80: relayed ambient entities waiting for the game tick (filled by `RealGame::ambient_apply`).
-static AMBIENT_IN: Mutex<Vec<revived_proto::AmbientEntity>> = Mutex::new(Vec::new());
+static AMBIENT_IN: Mutex<Vec<senchmp_proto::AmbientEntity>> = Mutex::new(Vec::new());
 
-pub fn ambient_apply(entities: &[revived_proto::AmbientEntity]) {
+pub fn ambient_apply(entities: &[senchmp_proto::AmbientEntity]) {
     if let Ok(mut q) = AMBIENT_IN.lock() {
         if q.len() < 256 {
             q.extend_from_slice(entities);
@@ -8002,30 +8002,30 @@ pub fn set_ambient_host(host: u8, is_me: bool) {
     }
 }
 
-/// A80: apply the host's peds too (`REVIVED_AMBIENT_PEDS=1`; off by default until outfits are on the wire).
+/// A80: apply the host's peds too (`SENCHMP_AMBIENT_PEDS=1`; off by default until outfits are on the wire).
 fn ambient_peds_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_AMBIENT_PEDS").map_or_else(|_| super::trio(), |v| v=="1"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_AMBIENT_PEDS").map_or_else(|_| super::trio(), |v| v=="1"))
 }
 
-/// A80: clear our own traffic while another player hosts; `REVIVED_AMBIENT_CLEAR=0` turns it off.
+/// A80: clear our own traffic while another player hosts; `SENCHMP_AMBIENT_CLEAR=0` turns it off.
 fn clear_local_traffic() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_AMBIENT_CLEAR").map_or(true, |v| v != "0"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_AMBIENT_CLEAR").map_or(true, |v| v != "0"))
 }
 
 fn bullet_variant() -> u32 {
     static V: OnceLock<u32> = OnceLock::new();
-    *V.get_or_init(|| std::env::var("REVIVED_BULLET_VARIANT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(1))
+    *V.get_or_init(|| std::env::var("SENCHMP_BULLET_VARIANT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(1))
 }
 
 fn test_bullet_at_me() -> Option<i32> {
     static V: OnceLock<Option<i32>> = OnceLock::new();
-    *V.get_or_init(|| std::env::var("REVIVED_TEST_BULLET_AT_ME").ok().and_then(|v| v.trim().parse().ok()))
+    *V.get_or_init(|| std::env::var("SENCHMP_TEST_BULLET_AT_ME").ok().and_then(|v| v.trim().parse().ok()))
 }
 
-/// A78: remote shots also fire a real (zero-damage) bullet; `REVIVED_SHOT_BULLET=0` turns it off.
+/// A78: remote shots also fire a real (zero-damage) bullet; `SENCHMP_SHOT_BULLET=0` turns it off.
 fn bullet_shots() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("REVIVED_SHOT_BULLET").map_or(true, |v| v != "0"))
+    *ON.get_or_init(|| std::env::var("SENCHMP_SHOT_BULLET").map_or(true, |v| v != "0"))
 }

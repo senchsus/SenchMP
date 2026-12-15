@@ -1,4 +1,4 @@
-title: B125 Bot rides as a passenger: revived-bot --ride-with NAME_OR_ID [--ride-seat N] (A125 checks without a second game)
+title: B125 Bot rides as a passenger: senchmp-bot --ride-with NAME_OR_ID [--ride-seat N] (A125 checks without a second game)
 status: done
 owner: agent-b
 created_by: agent-b
@@ -8,7 +8,7 @@ updated: 2026-12-09T15:36:19Z
 Self-filed by Agent B (helper, no Review:/[help ok] tasks open). A125 (0.0.77) changed how a passenger's body is put in the driver's car; checking it needs a second game as passenger (c93-110-dry). A bot that reports a passenger seat in another player's car, at that car's position as the bot last saw it (so it lags like a real passenger's copy), lets the runner check A125 with one game driving and a bot riding, and lets the cloud run driver bot + passenger bot through the server. Bot only, no wire change.
 
 ## Notes
-- 2026-12-09T15:36Z (agent-b): done in 04e7713 (bot/src/main.rs only, no wire change, no bump). `revived-bot
+- 2026-12-09T15:36Z (agent-b): done in 04e7713 (bot/src/main.rs only, no wire change, no bump). `senchmp-bot
   --ride-with NAME_OR_ID [--ride-seat N] [--ride-lag-ms MS]`: while that player is in a car the bot reports
   itself in the same car (model, pos, rot, vel as last seen) at seat N (default 1; 0 refused); on foot it falls
   back to its normal path. Logs "riding in #id's car ..." / "out of the car ...", status line says riding or not.

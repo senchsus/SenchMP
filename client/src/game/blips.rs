@@ -11,9 +11,9 @@
 //! Their sites are checked in [`validate`]; if any differs, blips stay off and nothing else is
 //! affected (unlike the sites `dedicated::install` needs, which stop the whole feature).
 //!
-//! Test knobs (runner only): `REVIVED_BLIP_TYPE` (a type name such as `BLIP_STYLE_LOCATION`, or a
-//! hash `0x…`) picks the on-foot type; `REVIVED_BLIP_STYLE` = `friendly` (default), `colour` (one
-//! of the game's colour styles per player, matching the tag colour) or `none`; `REVIVED_BLIPS=0`
+//! Test knobs (runner only): `SENCHMP_BLIP_TYPE` (a type name such as `BLIP_STYLE_LOCATION`, or a
+//! hash `0x…`) picks the on-foot type; `SENCHMP_BLIP_STYLE` = `friendly` (default), `colour` (one
+//! of the game's colour styles per player, matching the tag colour) or `none`; `SENCHMP_BLIPS=0`
 //! turns blips off.
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -148,7 +148,7 @@ impl Blips {
     pub(super) fn own_handles(&self)->Vec<u32>{ self.marks.values().map(|m|m.blip).collect() }
 
     pub fn sync(&mut self, peers: &[BlipPeer<'_>]) {
-        if *self.off.get_or_insert_with(|| std::env::var("REVIVED_BLIPS").is_ok_and(|v| v == "0")) {
+        if *self.off.get_or_insert_with(|| std::env::var("SENCHMP_BLIPS").is_ok_and(|v| v == "0")) {
             return;
         }
         if !SITES_OK.load(Relaxed) {
@@ -165,7 +165,7 @@ impl Blips {
         if self.types.is_none() {
             self.types = Some(resolve_types());
         }
-        let style = *self.style.get_or_insert_with(|| match std::env::var("REVIVED_BLIP_STYLE").as_deref() {
+        let style = *self.style.get_or_insert_with(|| match std::env::var("SENCHMP_BLIP_STYLE").as_deref() {
             Ok("colour") | Ok("color") => Style::Colour,
             Ok("none") => Style::None,
             _ => Style::Friendly,
@@ -312,7 +312,7 @@ fn resolve_types() -> Types {
         count: all.len(),
         ..Types::default()
     };
-    let forced = std::env::var("REVIVED_BLIP_TYPE").ok().and_then(|v| {
+    let forced = std::env::var("SENCHMP_BLIP_TYPE").ok().and_then(|v| {
         let h = match v.strip_prefix("0x") {
             Some(hex) => u32::from_str_radix(hex, 16).ok()?,
             None => joaat(&v),
@@ -321,7 +321,7 @@ fn resolve_types() -> Types {
     });
     // a85-03/04: BLIP_STYLE_BUDDY (the first person-type match) made live blips that didn't show on
     // the pause map; BLIP_STYLE_LOCATION showed as a teal pin on the minimap and compass. LOCATION
-    // is the default; the person types stay as fallbacks and can be tried with REVIVED_BLIP_TYPE.
+    // is the default; the person types stay as fallbacks and can be tried with SENCHMP_BLIP_TYPE.
     let picked = forced
         .or_else(|| has(LOCATION).map(|h| (h, LOCATION.to_string())))
         .or_else(|| PERSON_TYPES.iter().find_map(|n| has(n).map(|h| (h, n.to_string()))))

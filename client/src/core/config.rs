@@ -1,14 +1,14 @@
-//! `revived.toml` (next to revived.dll in larp's `mods\`) and `REVIVED_*` environment overrides.
+//! `senchmp.toml` (next to senchmp.dll in larp's `mods\`) and `SENCHMP_*` environment overrides.
 //! (A71 overflow for B92.)
 //!
 //! **Off by default:** with no `server`, the client logs one line and does nothing else, so a
-//! revived.dll dropped into `mods\` without a config changes nothing.
+//! senchmp.dll dropped into `mods\` without a config changes nothing.
 //!
 //! ```toml
-//! server = "127.0.0.1:7777"   # host:port; empty = ReVIved stays off
+//! server = "127.0.0.1:7777"   # host:port; empty = SenchMP stays off
 //! name = "ChoccyMilk"         # shown to the others (1..24 chars)
 //! password = ""               # the server's password, if it has one
-//! enabled = true              # false turns ReVIved off without removing the server line
+//! enabled = true              # false turns SenchMP off without removing the server line
 //! tick_hz = 60                # how often the tick reads the game (10..240)
 //! overlay = true              # name tags and edge arrows over the game (A67)
 //! puppets = false             # A68 test: borrow nearby peds as bodies for other players
@@ -18,9 +18,9 @@
 //! Only a flat `key = value` subset of TOML: strings in double quotes, numbers, true/false, `#`
 //! comments. Unknown keys are an error, so a typo doesn't silently do nothing.
 //!
-//! Environment (the runner sets these; they win over the file): `REVIVED_SERVER`, `REVIVED_NAME`,
-//! `REVIVED_PASSWORD`, `REVIVED_ENABLED` (0/1), `REVIVED_TICK_HZ`, `REVIVED_OVERLAY` (0/1), `REVIVED_PUPPETS` (0/1), `REVIVED_AMBIENT` (0/1), `REVIVED_LOG` (log file path),
-//! `REVIVED_CLIENT_STATUS` (status JSON path, off when unset), `REVIVED_PAD` (A121 split screen: `none` or 0-3,
+//! Environment (the runner sets these; they win over the file): `SENCHMP_SERVER`, `SENCHMP_NAME`,
+//! `SENCHMP_PASSWORD`, `SENCHMP_ENABLED` (0/1), `SENCHMP_TICK_HZ`, `SENCHMP_OVERLAY` (0/1), `SENCHMP_PUPPETS` (0/1), `SENCHMP_AMBIENT` (0/1), `SENCHMP_LOG` (log file path),
+//! `SENCHMP_CLIENT_STATUS` (status JSON path, off when unset), `SENCHMP_PAD` (A121 split screen: `none` or 0-3,
 //! the one XInput controller this game reads; see `pads.rs`).
 
 use std::fmt;
@@ -38,7 +38,7 @@ pub struct Config {
     pub puppets: bool,
     /// B99/A80: ambient sync. On: offer to host, and pass the host's traffic/peds to the game. Off by default.
     pub ambient: bool,
-    /// Log file; `None` = `revived.log` next to the DLL.
+    /// Log file; `None` = `senchmp.log` next to the DLL.
     pub log: Option<String>,
     /// Status JSON for the runner; `None` = none written.
     pub status_file: Option<String>,
@@ -73,9 +73,9 @@ pub struct ConfigError {
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.line == 0 {
-            write!(f, "revived config: {}", self.msg)
+            write!(f, "senchmp config: {}", self.msg)
         } else {
-            write!(f, "revived.toml line {}: {}", self.line, self.msg)
+            write!(f, "senchmp.toml line {}: {}", self.line, self.msg)
         }
     }
 }
@@ -165,20 +165,20 @@ impl Config {
         Ok(())
     }
 
-    /// Applies `REVIVED_*` overrides from `get` (normally `std::env::var`).
+    /// Applies `SENCHMP_*` overrides from `get` (normally `std::env::var`).
     pub fn apply_env(&mut self, get: impl Fn(&str) -> Option<String>) -> Result<(), ConfigError> {
         for (var, key) in [
-            ("REVIVED_SERVER", "server"),
-            ("REVIVED_NAME", "name"),
-            ("REVIVED_PASSWORD", "password"),
-            ("REVIVED_ENABLED", "enabled"),
-            ("REVIVED_TICK_HZ", "tick_hz"),
-            ("REVIVED_OVERLAY", "overlay"),
-            ("REVIVED_PUPPETS", "puppets"),
-            ("REVIVED_AMBIENT", "ambient"),
-            ("REVIVED_LOG", "log"),
-            ("REVIVED_CLIENT_STATUS", "status_file"),
-            ("REVIVED_PAD", "pad"),
+            ("SENCHMP_SERVER", "server"),
+            ("SENCHMP_NAME", "name"),
+            ("SENCHMP_PASSWORD", "password"),
+            ("SENCHMP_ENABLED", "enabled"),
+            ("SENCHMP_TICK_HZ", "tick_hz"),
+            ("SENCHMP_OVERLAY", "overlay"),
+            ("SENCHMP_PUPPETS", "puppets"),
+            ("SENCHMP_AMBIENT", "ambient"),
+            ("SENCHMP_LOG", "log"),
+            ("SENCHMP_CLIENT_STATUS", "status_file"),
+            ("SENCHMP_PAD", "pad"),
         ] {
             if let Some(v) = get(var) {
                 self.set(key, &v, 0).map_err(|e| err(0, format!("{var}: {}", e.msg)))?;
@@ -187,7 +187,7 @@ impl Config {
         self.check(0)
     }
 
-    /// True when ReVIved should connect: enabled and a server is set.
+    /// True when SenchMP should connect: enabled and a server is set.
     pub fn active(&self) -> bool {
         self.enabled && !self.server.is_empty()
     }
@@ -233,15 +233,15 @@ mod tests {
     fn env_wins_and_can_turn_off() {
         let mut c = Config::parse("server = \"a:1\"\nname = \"file\"").unwrap();
         c.apply_env(|k| match k {
-            "REVIVED_NAME" => Some("env".into()),
-            "REVIVED_CLIENT_STATUS" => Some("C:\\s.json".into()),
+            "SENCHMP_NAME" => Some("env".into()),
+            "SENCHMP_CLIENT_STATUS" => Some("C:\\s.json".into()),
             _ => None,
         })
         .unwrap();
         assert_eq!((c.name.as_str(), c.status_file.as_deref()), ("env", Some("C:\\s.json")));
         assert!(c.active());
-        c.apply_env(|k| (k == "REVIVED_ENABLED").then(|| "0".into())).unwrap();
+        c.apply_env(|k| (k == "SENCHMP_ENABLED").then(|| "0".into())).unwrap();
         assert!(!c.active());
-        assert!(c.apply_env(|k| (k == "REVIVED_TICK_HZ").then(|| "x".into())).is_err());
+        assert!(c.apply_env(|k| (k == "SENCHMP_TICK_HZ").then(|| "x".into())).is_err());
     }
 }

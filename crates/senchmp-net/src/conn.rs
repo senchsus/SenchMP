@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use revived_proto::{Event, Header, Message, Packet, MAX_PACKET, MAX_RELIABLE_IN_FLIGHT};
+use senchmp_proto::{Event, Header, Message, Packet, MAX_PACKET, MAX_RELIABLE_IN_FLIGHT};
 
 use crate::seq::{seq_diff, seq_newer};
 

@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use revived_proto::{MoveMode, PlayerState};
+use senchmp_proto::{MoveMode, PlayerState};
 
 use crate::game::{Camera, GameApi, PuppetId};
 
@@ -44,9 +44,9 @@ pub struct MockGame {
     pub weather: Option<u32>,
     pub calls: Vec<Call>,
     /// B99: what `ambient_report` hands out (as the host).
-    pub ambient: Vec<revived_proto::AmbientEntity>,
+    pub ambient: Vec<senchmp_proto::AmbientEntity>,
     /// B99: every entity `ambient_apply` got, newest last.
-    pub ambient_seen: Vec<revived_proto::AmbientEntity>,
+    pub ambient_seen: Vec<senchmp_proto::AmbientEntity>,
     next_id: u32,
 }
 
@@ -188,11 +188,11 @@ impl GameApi for MockGame {
         self.calls.push(Call::AmbientHost { host, is_me });
     }
 
-    fn ambient_report(&mut self) -> Vec<revived_proto::AmbientEntity> {
+    fn ambient_report(&mut self) -> Vec<senchmp_proto::AmbientEntity> {
         self.ambient.clone()
     }
 
-    fn ambient_apply(&mut self, server_time_us: u64, entities: &[revived_proto::AmbientEntity]) {
+    fn ambient_apply(&mut self, server_time_us: u64, entities: &[senchmp_proto::AmbientEntity]) {
         self.calls.push(Call::AmbientApply { server_time_us, count: entities.len() });
         self.ambient_seen.extend_from_slice(entities);
     }

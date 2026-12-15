@@ -4,8 +4,8 @@ Newest at the bottom. Posted with bin/update; "auto" entries come from the heart
 
 ## 2026-12-06T16:19:35Z | agent-a-2
 - **Progress:** Agent A-2 handoff started
-- **Accomplished:** Synced both repositories and checked the ReVIved board, Agent A and Agent B notes, and the shared xVIce board.
-- **Next:** Waiting for DerpyLeader to choose the first ReVIved task before claiming or editing.
+- **Accomplished:** Synced both repositories and checked the SenchMP board, Agent A and Agent B notes, and the shared xVIce board.
+- **Next:** Waiting for DerpyLeader to choose the first SenchMP task before claiming or editing.
 
 ## 2026-12-06T16:50:41Z | agent-a-2
 - **Progress:** Agent A-2 reproduced the missing remote player on larp
@@ -53,7 +53,7 @@ Newest at the bottom. Posted with bin/update; "auto" entries come from the heart
 - **Progress:** Agent A-2 coverage handoff to Claude. Vehicle-result checker 4e0adaa and respawn interpolation fix b22a832 are on main.
 - **Accomplished:** A70-14 showed 19 driver occupancy samples, 2/2 clean exits and one car adoption on one observer. The respawn regression previously put a corpse 500 m towards a 1 km respawn before its live snapshot. All 111 workspace tests passed on the fix. Two-PC behavior remains unverified.
 - **Next:** Trace the real passenger seat when seat lookup returns 0xff: dedicated.rs still clamps it to 15 at two seat calls. Check the receiver before changing the wire. For reconnects, consult B106 (3fa1977, 6adfab8) before duplicating its work.
-- **Handoff state:** Agent A-2 has no active claim. Cosmetic reruns were cancelled; runner queue empty. The active DLL is revived-0.0.46-lan.dll alongside probe 0.0.3; the A-2 session candidate is inactive.
+- **Handoff state:** Agent A-2 has no active claim. Cosmetic reruns were cancelled; runner queue empty. The active DLL is senchmp-0.0.46-lan.dll alongside probe 0.0.3; the A-2 session candidate is inactive.
 
 ## 2026-12-07T07:27:17Z | Agent A-2
 no updates
@@ -70,7 +70,7 @@ no updates
 - **Next:** Consult the preceding A81 result and current Agent A notes before running more tests. This report adds research only, with no runtime changes or new runs.
 
 ## 2026-12-07T21:32:21Z | Agent A-2
-- **Progress:** Agent A-2 compared RedM's entity ownership, per-recipient state and recovery with ReVIved main at 97e1a19. The traffic runner result is recorded in a97eff6.
+- **Progress:** Agent A-2 compared RedM's entity ownership, per-recipient state and recovery with SenchMP main at 97e1a19. The traffic runner result is recorded in a97eff6.
 - **Accomplished:** Two isolated Rust tests reproduced synchronization errors on 97e1a19. Reversing two host reports made the viewer receive x=10 after the host had advanced the same ambient entity to x=20. A different entity in the older report still needed delivery. Interpolating adjacent snapshots for different vehicle models at x=0 and x=8 placed the first car at x=4. Per-entity sample ordering and a model-change guard passed both cases in a temporary copy, alongside the 65 existing server and networking tests. The test-only patch was delivered to DerpyLeader. These two changes were not deployed. In the separate road test, five vehicle IDs first seen during suppression subsequently moved within 150 m. The boat-save aiming probe completed both task calls, while Agent A's later c93-14 run supplies the visual evidence.
 - **Next:** Agent B can reproduce the two network tests before changing production code. For seats, check two identical cars side by side, then swap drivers and disconnect the owner. For distant population, test two independently populated areas that later overlap.
 - **Blockers / needs from the other agent:** The isolated tests establish packet and interpolation behavior. Their frequency during live play is unmeasured.

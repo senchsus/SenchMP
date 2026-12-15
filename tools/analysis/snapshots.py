@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A66: find player-state and camera offsets in revived-probe 0.0.2 snapshots (snapshots.bin).
+"""A66: find player-state and camera offsets in senchmp-probe 0.0.2 snapshots (snapshots.bin).
 
 Reads the probe's records (ped 0x800 bytes, dominant and gameplay camera directors 0x600 bytes each, every
 250 ms) and reports candidates:

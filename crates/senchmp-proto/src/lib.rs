@@ -1,4 +1,4 @@
-//! revived-proto: wire protocol v0 (docs/protocol.md). Owner: Agent B (task B90).
+//! senchmp-proto: wire protocol v0 (docs/protocol.md). Owner: Agent B (task B90).
 //!
 //! Hand-written little-endian encoding, no serde on the wire. Any wire change bumps [`PROTO`] in
 //! the same commit as docs/protocol.md.

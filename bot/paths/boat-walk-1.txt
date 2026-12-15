@@ -1,4 +1,4 @@
-# revived-bot path: the local player walking on the boat-save deck (recorded by ReVIved 0.0.7, runner job a68-04,
+# senchmp-bot path: the local player walking on the boat-save deck (recorded by SenchMP 0.0.7, runner job a68-04,
 # scripted W/A/D/S). Follows the ground: z 5.9..8.0. t x y z heading move
 0.00 -2350.040 -5528.482 6.997 -0.0000 0
 0.12 -2350.040 -5528.482 6.997 -0.0000 0

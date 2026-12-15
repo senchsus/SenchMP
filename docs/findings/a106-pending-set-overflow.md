@@ -35,7 +35,7 @@ kind. Each is a fixed array `{u32 capacity, u32 count, u32 ids[100]}` (0x198 byt
 - viper's `engine::create_vehicle` creates and registers (`WORLD_REGISTER_NEW_ENTITY` 0xA7E7E0) but never runs
   the post-create step (the site `VEHICLE_POST_CREATE` exists in viper-layout and is used nowhere). Peds are
   fine: `create_ped` calls `PED_POST_CREATE`.
-- So **every vehicle ReVIved ever made stayed pending**, deleted or not (deleting does not remove the id): other
+- So **every vehicle SenchMP ever made stayed pending**, deleted or not (deleting does not remove the id): other
   players' cars, parked copies, traffic copies. The 101st one froze the game. At the quiet start spot a session
   never got to 100; at the hospital road it took 30-60 s.
 - A pending vehicle is also only half in the world: besides the update scheduler (fn 0x3DBB10), three more of

@@ -12,7 +12,7 @@ From docs/work-split.md "First board tasks". Order: (1) A65, B90, B92 in paralle
 ## Notes
 
 ## Notes
-- 2026-12-06 agent-a: **v0 in ReVIved 0.0.4** (commit f8371c2). `client/src/overlay/`: layout math (tested) + an owned,
+- 2026-12-06 agent-a: **v0 in SenchMP 0.0.4** (commit f8371c2). `client/src/overlay/`: layout math (tested) + an owned,
   click-through, colour-keyed GDI window over larp. It's not a Present hook, so it needs nothing from Agent B and
   never touches larp's rendering (larp only runs windowed or borderless). Shows name tags with distance, edge
   arrows (off screen / behind) and a HUD line. Verified on the PC in a67-01 (docs/findings/a65-larp-deep-dive.md).

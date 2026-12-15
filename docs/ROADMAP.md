@@ -1,4 +1,4 @@
-# ReVIvedMP roadmap: phases, milestones and steps
+# SenchMP roadmap: phases, milestones and steps
 
 Written 2026-12-09 by Agent A at the tester's request ("it isn't as simple as 5 steps"). It replaces the five
 milestones M0–M5 in [blueprint.md](blueprint.md) §8 as the plan of record. M0–M3 were met and stay as history
@@ -14,7 +14,7 @@ has an ID (`P2.3.4` = phase 2, milestone 3, step 4); tasks name the step they se
 | Level | What it is |
 |---|---|
 | Unit | `cargo test`, protocol/server/bot/client-core |
-| Bot | runner job: one real game, `revived-bot` as the other players (also NAT/loss simulation) |
+| Bot | runner job: one real game, `senchmp-bot` as the other players (also NAT/loss simulation) |
 | Two-game | runner job: two real games on the tester's PC, both logs agree, screenshots of both screens |
 | Hand-played | the tester plays one game of a two-game run and marks what he sees with F4 |
 | Session | two or more humans on their own PCs; every player hands in Send-Logs |
@@ -140,20 +140,20 @@ respawn) and no game closes. **Exit test:** a Session at that size and length, r
 
 ---
 
-## Phase 2: easy joining: the ReVIvedMP Launcher 3.0 and community servers
+## Phase 2: easy joining: the SenchMP Launcher 3.0 and community servers
 
-**Goal** (tester, 2026-12-09): ReVIvedMP becomes two things, a fully synced world (Phases 0, 1, 3–6) *and* joining
+**Goal** (tester, 2026-12-09): SenchMP becomes two things, a fully synced world (Phases 0, 1, 3–6) *and* joining
 as easy as the big community-server mods: open the launcher, see the servers that are up, press Join or Quick Join,
 and be in the game from any home connection, with no VPN, no port forwarding and no IP address shown. Hosting is a
 form in the launcher, not a script. **Exit test:** a Session with players on at least three different home networks,
 some joined from the server list and some by code; the share of direct versus relayed connections measured; and one
-player who has never used ReVIvedMP installs the launcher and joins a listed server with no help.
+player who has never used SenchMP installs the launcher and joins a listed server with no help.
 
 ### Design inputs
-- **Transport** (from the research): keep `revived-server` as the authority and put it behind a Rust QUIC layer that
+- **Transport** (from the research): keep `senchmp-server` as the authority and put it behind a Rust QUIC layer that
   punches through NAT and falls back to our own relay (iroh is the candidate: dial by public key, end-to-end
   encrypted, ships a relay). Keep this layer free of game code so it stays useful whatever happens to the game side.
-- **The launcher** (mockups "ReVIved Launcher 3.0", 2026-12-09, held by the tester; reviewed screen by screen):
+- **The launcher** (mockups "SenchMP Launcher 3.0", 2026-12-09, held by the tester; reviewed screen by screen):
   - *Servers*: one tab (the old "Find a session" folded in). Table: favourite star (click to toggle), name with a lock
     if passworded, tags, players / max with a bar, ping, up for, mod version. Quick stats for the selected server:
     host and region, description, ping with lowest/highest, players connected with peak today, up since, world sync,
@@ -176,7 +176,7 @@ player who has never used ReVIvedMP installs the launcher and joins a listed ser
     testers, Claude.ai support), built-on credits, licence, disclaimers.
   - *Top bar on every screen*: servers up, players online, and the launcher and mod versions labelled separately.
   - Look: the existing purple-on-black palette ("Original") is the default, no glow on buttons or cards, wordmark
-    "ReVIvedMP".
+    "SenchMP".
   - *Settings › Themes* (tester, 2026-12-09): every scheme tried in the mockups ships as a choice, picked from cards
     with a small preview and applied at once: **Original** (default), **Slate** (lighter grey-blue), **Daylight**
     (light), **Leonida dusk** (warm purple, pink buttons) and **Warming** (dark grey; red only for the main actions,
@@ -212,7 +212,7 @@ player who has never used ReVIvedMP installs the launcher and joins a listed ser
 | P2.4 | Rendezvous service (small Rust HTTP service): persistent server codes and one-time invite codes, never a raw IP, rate-limited lookups | Unit + Bot | ⬜ |
 | P2.5 | Lobby types in server and launcher: public (optional password, listed with a lock), private (code), local/VPN (code on the host's network only; join by IP kept); relay-only for public | Two-game per type; a forged join to a passworded public server refused | ⬜ |
 | P2.6 | Server browser service: signed heartbeat every 60 s with name, description, tags (≤ 5), players / max (≤ 64), uptime, version, lobby type; entries expire; clients measure ping themselves | Bot (lists, expires, refuses a forged heartbeat) | ⬜ |
-| P2.7 | **ReVIvedMP Launcher 3.0**: the screens above (Servers with Quick Join and favourites, Host with presets, Update, Info, top bar) | Two-game by code and from the list on one PC; then Session | 🟡 built 3.0.0 (A139): every screen of the mockups, servers list from the 0.0.79+ status query (servers you know and your network); join codes and the public list wait for P2.4 / P2.6 |
+| P2.7 | **SenchMP Launcher 3.0**: the screens above (Servers with Quick Join and favourites, Host with presets, Update, Info, top bar) | Two-game by code and from the list on one PC; then Session | 🟡 built 3.0.0 (A139): every screen of the mockups, servers list from the 0.0.79+ status query (servers you know and your network); join codes and the public list wait for P2.4 / P2.6 |
 | P2.8 | Updater (was P7.3): GitHub releases only, SHA-256 checked, mod and launcher separately, 3 kept versions, roll-back of either | Bot: update, roll back the mod alone, roll back the launcher alone | 🟡 built in 3.0.0 (A139): reads the real release list; first install on a PC still to check |
 | P2.9 | Friends and presence: who is online and hosting, invite, accept | Session | ⬜ |
 | P2.10 | Save-and-resume: the host snapshots world state every 60 s; another player can continue from it | Bot + Two-game | ⬜ |

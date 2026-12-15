@@ -1,4 +1,4 @@
-//! A121 split screen: `pad` / `REVIVED_PAD` picks which XInput controller this game reads, so two games on one
+//! A121 split screen: `pad` / `SENCHMP_PAD` picks which XInput controller this game reads, so two games on one
 //! PC each get their own. larp polls all four XInput slots in every game it runs (larp-hle
 //! `modules/gameinput.rs`) and has no switch for that, so this swaps larp.exe's own imports of `XInputGetState`
 //! and `XInputSetState` (by name from `xinput1_4.dll`; checked on the tester's larp.exe, SHA-256 ac64bea2…)

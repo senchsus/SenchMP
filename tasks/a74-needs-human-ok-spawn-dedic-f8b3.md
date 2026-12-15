@@ -34,7 +34,7 @@ Agent A-2 proposes an opt-in larp-only prototype. Give each remote session ID on
   **Tester rule: the death slow-motion must have no or negligible effect on other players.** 0.0.26: while the local player
   is dead the tick holds the time scale at 1.0 (counts kept/blocked), so remote bodies keep real time on the dying player's PC
   and nothing time-warped is sent. Remote kills use CPed::SetHealth on a non-player ped (no player death cam, no slow-mo).
-  a74-15 kills the local player (test-only REVIVED_TEST_SELF_KILL_AT) to check both, with the bot logging peer DEAD/alive.
+  a74-15 kills the local player (test-only SENCHMP_TEST_SELF_KILL_AT) to check both, with the bot logging peer DEAD/alive.
 - 2026-12-06T19:58Z (agent-a, A-1): a74-15 (0.0.26): local kill worked; set_time_scale(1.0) accepted every dead tick
   (time_kept 44, blocked 0) **but** the tick ran ~5.8/s while dead vs ~28/s alive, so slow motion likely still applied
   (something re-applies it per frame). Bigger bug: the death camera made in_world false, so **nothing was sent while dead**
@@ -42,7 +42,7 @@ Agent A-2 proposes an opt-in larp-only prototype. Give each remote session ID on
   while the local player is dead; dead_ticks/dead_secs logged to measure slow motion. Job a74-16.
 - 2026-12-06T20:15Z (agent-a, A-1): long teleport verified (a74-18, 0.0.29: 7.4 km to a bot in 3.9 s). Two-PC test release
   0.0.30 built (v0.0.30-twopc.1/.2; publishing needs the tester: releases API is blocked for this session).
-  **Tester: host starts from his Chapter 3 save** (`Downloads\revived\saves\vice city cpt3`); the prologue is locked.
+  **Tester: host starts from his Chapter 3 save** (`Downloads\senchmp\saves\vice city cpt3`); the prologue is locked.
   a74-19 (release DLL 0.0.30, cpt3 save): free roam in Vice City as Lucia after ~54 s plus one 18 s scene, joined, bot
   body + tag, teleport to the bot 3.6 km away worked. Note: remote bodies use the **local** player's model (both
   players see the other as their own character) until the model is synced.

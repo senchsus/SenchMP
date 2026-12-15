@@ -1,6 +1,6 @@
 # The F8 menu redesign (A143)
 
-The design is the tester's canvas "ReVIvedMP in-game menu" (claude.ai Design artifact, 2026-12-09): a GTA-style
+The design is the tester's canvas "SenchMP in-game menu" (claude.ai Design artifact, 2026-12-09): a GTA-style
 side menu with a header, page title and row counter, rows of five kinds, a description box, key hints, a preview
 panel for the loadout and the character, and the launcher's five themes plus Classic. **It replaces the F8 menu
 of 0.0.82** (the text block in `client/src/game/menu.rs` shown by `root.debugMenu`). Every feature on the canvas
@@ -25,7 +25,7 @@ Status: ✅ built · 🔨 build now (known commands) · 🔬 research first (nam
   slider; F search on pages that have it; Shift+Enter favourite/save. "Classic" layout keeps F7/F9/F10/F11/F6.
   🔬 While open the game must not also see those keys (Enter gets into cars, arrows move the phone):
   `DISABLE_CONTROL_ACTION` (F863094301664992) is in VI, but VI's control ids are not known yet.
-- Settings are saved in `revived-menu.toml` next to the DLL (theme, selected-row style, side, size, sounds,
+- Settings are saved in `senchmp-menu.toml` next to the DLL (theme, selected-row style, side, size, sounds,
   layout, hotkeys, favourites, saved spots, saved outfits, saved loadouts). Nothing goes to the server.
 
 ## Every feature on the canvas
@@ -36,7 +36,7 @@ Status: ✅ built · 🔨 build now (known commands) · 🔬 research first (nam
 | Panel: logo header, "MULTIPLAYER MENU", page title, row counter, 12 visible rows with scrolling, description box with accent rule, key-hint footer, toast line | `MenuPanel` in Main.hx | 🔨 |
 | Five row kinds, locked rows with reason, value text, NEW badge, favourite star | Rust rows + panel | 🔨 |
 | Themes: Original, Slate, Daylight, Leonida dusk, Warming; default follows the launcher | colours sent with each page; default read from the launcher's `launcher.toml` theme | 🔨 |
-| Selected row: ReVIvedMP or Classic (Rockstar's white bar) | panel | 🔨 |
+| Selected row: SenchMP or Classic (Rockstar's white bar) | panel | 🔨 |
 | Menu side left/right, size 90/100/115 % | panel position and scale | 🔨 |
 | Sounds: the game's own menu sounds on move/select/back | 🔬 `PLAY_SOUND_FRONTEND` is not in the SHVI list; find VI's frontend sound command and sound names | 🔬 |
 | Controls: Arrows and Enter, or Classic F6–F11 | both read every tick | 🔨 |
@@ -134,7 +134,7 @@ Status: ✅ built · 🔨 build now (known commands) · 🔬 research first (nam
 ## Order of work
 1. 0.0.91: the new panel and tree with every ✅ row, the 🔨 rows that need no research (settings, themes,
    favourites, saved spots, back, coordinates, waypoint to a player, run speed, stamina, armor, noclip), the
-   old menu kept behind `REVIVED_MENU=classic` until a runner job and the tester have seen the new one.
+   old menu kept behind `SENCHMP_MENU=classic` until a runner job and the tester have seen the new one.
 2. Research tasks on the board: A144 keys (control ids and blocking, controller, mouse); A145 weapons (names and
    hashes, equip, attachments, tints); A146 appearance (100 presets, outfit slots, preview); A147 HUD and camera
    (hide HUD, photo mode, spectate, sounds); A148 wanted level, super jump, vehicle colours/parts and names.

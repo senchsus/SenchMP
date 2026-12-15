@@ -1,5 +1,5 @@
 [package]
-name = "revived"
+name = "senchmp"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,8 +10,8 @@ description = "senchmp.dll: the Sench MP client mod, loaded by larp from mods\\"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-revived-proto = { path = "../crates/revived-proto" }
-revived-net = { path = "../crates/revived-net" }
+senchmp-proto = { path = "../crates/senchmp-proto" }
+senchmp-net = { path = "../crates/senchmp-net" }
 sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
@@ -31,4 +31,4 @@ windows-sys = { version = "0.59", features = [
 ] }
 
 [dev-dependencies]
-revived-server = { path = "../server" }
+senchmp-server = { path = "../server" }

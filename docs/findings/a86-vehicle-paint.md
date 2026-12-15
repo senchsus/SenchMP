@@ -24,13 +24,13 @@ A car's paint is most likely one or more installed items in a paint slot, maybe 
 keep sending `colours: None` (B102's fallback: the receiver keeps the car's own paint, nothing breaks).
 
 ## Probe (in the client, off by default)
-`REVIVED_PAINT_PROBE=1` logs, every 2 s, for the local player's car or the nearest car within 15 m:
+`SENCHMP_PAINT_PROBE=1` logs, every 2 s, for the local player's car or the nearest car within 15 m:
 model, tint RGB, installed items with their slot, and the allowed items per slot, as ` paint=[...]` on the
 dedicated report line. `=2` also, once per car after 4 s, sets the tint to 255,32,32 and installs the first allowed
 item that isn't installed using VIper's ADD hash, then reads back after 3 s (`write: tint_readback=… add_0xBAF4=…`).
 Source: `client/src/game/paint.rs`.
 
-Runner job `a86-01-paint-probe` (cpt3 save, test car spawned 10 s in, one bot; DLL `revived-0.0.48-a86paint.dll`,
+Runner job `a86-01-paint-probe` (cpt3 save, test car spawned 10 s in, one bot; DLL `senchmp-0.0.48-a86paint.dll`,
 SHA-256 `ccf4a62de7ab0e511896813b40a661e197ac57725488f96788cdf71298bd552f`) is queued on the PC.
 
 ## Results

@@ -198,7 +198,7 @@ impl Painter {
 
 /// Starts the overlay thread. It finds larp's window on its own (retrying), so it can start early.
 pub fn start(frame: Arc<Mutex<Frame>>, log: impl Fn(String) + Send + 'static) {
-    let spawned = std::thread::Builder::new().name("revived-overlay".into()).spawn(move || run(frame, log));
+    let spawned = std::thread::Builder::new().name("senchmp-overlay".into()).spawn(move || run(frame, log));
     if spawned.is_err() {
         // Nothing to draw with; the rest of Sench MP carries on.
     }

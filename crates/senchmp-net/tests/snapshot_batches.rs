@@ -4,8 +4,8 @@
 
 use std::collections::HashMap;
 
-use revived_net::proto::{Header, Message, Packet, PlayerState, SnapshotEntry};
-use revived_net::{ClientConfig, ClientLink, Connection, LinkEvent};
+use senchmp_net::proto::{Header, Message, Packet, PlayerState, SnapshotEntry};
+use senchmp_net::{ClientConfig, ClientLink, Connection, LinkEvent};
 
 const SESSION: u32 = 0x5EED;
 

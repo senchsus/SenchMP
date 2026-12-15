@@ -27,7 +27,7 @@ From docs/work-split.md "First board tasks". Order: (1) A65, B90, B92 in paralle
   as a77-04, only the DLL changed.** Expected: driver occupies the car's driver seat, car follows, clean exit.
   Actual (game-reported, every tick): car awake; **inside=true on the first seat attempt, held for 44 s**;
   body 0.5–0.8 m from the car origin; car 0.3–5.5 m from the network position at 8 m/s (lag ~0.7 s); one
-  unseat + reseat at ~140 s, right before the exit (bot drive_to 95 s = revived ~141 s); exits=1, car removed.
+  unseat + reseat at ~140 s, right before the exit (bot drive_to 95 s = senchmp ~141 s); exits=1, car removed.
   Shots (16–47 m, dusk) can't show the occupant. **Proof level: one rendered client (+bots), game-state probe.**
   First disagreement still open: the visual (correct human in the seat, through a turn, clean exit + walking) and
   the unseat at the exit edge. Next: a70-03 = a70-02 + menu teleports to the driver at w60/w97 for close-ups.
@@ -59,12 +59,12 @@ From docs/work-split.md "First board tasks". Order: (1) A65, B90, B92 in paralle
   driver body is in the vehicle through the loop and walks after the exit. **But the fallback model ("any loaded vehicle",
   bot sends model 0) was a Seashark jet ski** driven on tarmac. Real players send their car's model; 0.0.36 makes the
   fallback the nearest real road vehicle's model and logs its name. Also seen: the local player (no movement input)
-  got onto that jet ski: the Chapter 3 save moves the player by itself in several runs; watch, not yet a ReVIved bug.
+  got onto that jet ski: the Chapter 3 save moves the player by itself in several runs; watch, not yet a SenchMP bug.
   Job a70-05 = a70-04 with 0.0.36.
 - 2026-12-06T22:55Z (agent-a, A-1): a70-05 (0.0.36): fallback "Chavos XS" (road car); seated whole loop, exits_clean 1.
   **Release candidate 0.0.37** (A-1 + B97/B98/B100/B101/B92 from main), a70-06 with the release DLL/server/bot:
   remote_models 2, own_outfits 2, driver seated first attempt through exit, unseated 0, warps 0, exits_clean 1, parked.
   **Proof level: one rendered client + bots. Next: two rendered clients** (tester + snotyep), TESTS.md session 2.
-- 2026-12-06T00:25Z (agent-a, A-1): two-PC 0.0.37: the observer got a ReVIved-spawned car under a driver who got into a parked car that exists on both PCs. **0.0.38:** adopt the existing car (same model low32, within 3.5 m, not the local player's or ours) instead of spawning; adopted cars are never deleted by us (cars_adopted counter). Status lists the 3 nearest vehicles (model/pos/heading) so a runner test can drive into a real parked car. Job a70-07 logs them on the Chapter 3 lot.
+- 2026-12-06T00:25Z (agent-a, A-1): two-PC 0.0.37: the observer got a SenchMP-spawned car under a driver who got into a parked car that exists on both PCs. **0.0.38:** adopt the existing car (same model low32, within 3.5 m, not the local player's or ours) instead of spawning; adopted cars are never deleted by us (cars_adopted counter). Status lists the 3 nearest vehicles (model/pos/heading) so a runner test can drive into a real parked car. Job a70-07 logs them on the Chapter 3 lot.
 - 2026-12-07T00:35Z (agent-a, A-1): a70-07 (0.0.38, Chapter 3 lot): parked cars near the player: bc7992d1 at (-951.9,-1843.7,2.0) h-0.47 (beside the spawn, likely Lucia's own), 45737bdd at (-967.3,-1835.9,2.3) h2.72, 222f408b at (-964.0,-1828.7,2.2), f0d879dd at (-974.0,-1847.6,2.0). Queued a70-08-adopt-car (0.0.39): bot path tools/paths/adopt-car.txt sits in 45737bdd at its spot, drives 15 m, exits; expected cars_adopted 1, cars_made 0.
 - 2026-12-07T01:00Z (agent-a, A-1), **a70-08** (0.0.39, Chapter 3 lot, bot 'parker' path into the parked 45737bdd): first entry 2 s after a world load spawned a car (parked car not streamed yet; cars_made 1), after the next load the same entry **adopted** the parked car (cars_adopted 1); exits_clean 1. Tester watched: "car very glitchy while trying to move, does eventually". Causes: two cars in one spot (spawn + real), and adopted cars marked awake while parked cars' physics sleep. **0.0.40:** wait up to 1.5 s for a known-model car to stream before spawning; wake adopted cars like spawned ones. Tester asked to combine tests: a70-09 = jason (model+outfit+death/respawn) + parker (adopt) + driver (spawned lot loop) in one job.

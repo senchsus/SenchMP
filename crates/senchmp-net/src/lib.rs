@@ -1,4 +1,4 @@
-//! revived-net: acks and reliable events, clock sync, interpolation, and a small UDP wrapper.
+//! senchmp-net: acks and reliable events, clock sync, interpolation, and a small UDP wrapper.
 //! Owner: Agent B (tasks B90, B91). See docs/protocol.md.
 //!
 //! `Connection`, `ClockSync` and `InterpBuffer` do no I/O and read no clock: callers pass times in
@@ -20,4 +20,4 @@ pub use interp::{InterpBuffer, SampleKind, DEFAULT_DELAY_US, DEFAULT_MAX_EXTRAPO
 pub use seq::{seq_diff, seq_newer};
 pub use udp::Socket;
 
-pub use revived_proto as proto;
+pub use senchmp_proto as proto;

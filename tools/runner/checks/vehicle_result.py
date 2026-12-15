@@ -27,7 +27,7 @@ def check(folder, peer, require_adoption):
     bot = read(f"bot-{peer}.log")
     if not re.search(rf"joined as #{ids[0]}\b", bot) or not re.search(r"\b[1-9]\d* snapshots\b", bot):
         raise ValueError("named bot did not confirm the same join and receive snapshots")
-    samples = [line for line in read("revived.log").splitlines() if "] dedicated:" in line]
+    samples = [line for line in read("senchmp.log").splitlines() if "] dedicated:" in line]
     required = ["exits", "exits_clean"] + (["cars_adopted"] if require_adoption else [])
     if not samples:
         raise ValueError("no observer telemetry")

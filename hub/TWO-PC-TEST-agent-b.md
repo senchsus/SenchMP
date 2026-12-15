@@ -16,7 +16,7 @@ Release: **`v0.0.37-twopc.1`** on this repo (prerelease). Human guide: `START-HE
 
 ## Prerequisites on snotyep's PC (check, don't install game files)
 - A working **larp** for Windows with the **Xbox 1.0.2.1** game, reaching story-mode free roam with `series-s.cmd`.
-  ReVIved never ships the game, saves or larp. If larp isn't set up, stop and tell snotyep; that's a human step.
+  SenchMP never ships the game, saves or larp. If larp isn't set up, stop and tell snotyep; that's a human step.
 - A free-roam save **past the story prologue** (the prologue locks the player into scripted scenes). ChoccyMilk
   hosts from his **Chapter 3** save and can send it privately; never put saves in the repo. Join-Larp asks for the
   save folder/ZIP and installs it into `Larp\data\7952987A\saves` (larp's launch.ps1 always uses `Larp\data`),
@@ -30,24 +30,24 @@ Release: **`v0.0.37-twopc.1`** on this repo (prerelease). Human guide: `START-HE
    "Radmin VPN" -NetworkCategory Private` (admin).
 2. **Download the release** (private repo, snotyep is a collaborator):
    ```powershell
-   gh release download v0.0.37-twopc.1 -R DerpyLeader/ReVIved-multiplayer -p "ReVIved-0.0.37-TwoPC-Windows.zip" -D $HOME\Downloads
-   Expand-Archive $HOME\Downloads\ReVIved-0.0.37-TwoPC-Windows.zip -DestinationPath C:\ReVIved-0.0.37
+   gh release download v0.0.37-twopc.1 -R DerpyLeader/SenchMP-multiplayer -p "SenchMP-0.0.37-TwoPC-Windows.zip" -D $HOME\Downloads
+   Expand-Archive $HOME\Downloads\SenchMP-0.0.37-TwoPC-Windows.zip -DestinationPath C:\SenchMP-0.0.37
    ```
    Or download it in the browser from the repo's Releases page.
 3. **Verify** against the hashes in the release notes and `SHA256SUMS.txt`:
    ```powershell
-   Get-FileHash C:\ReVIved-0.0.37\mods\*.dll, C:\ReVIved-0.0.37\server\*.exe
+   Get-FileHash C:\SenchMP-0.0.37\mods\*.dll, C:\SenchMP-0.0.37\server\*.exe
    ```
    A mismatch means a bad download: download again, don't run it.
-4. **Unblock** the files Windows marks as downloaded: `Get-ChildItem -Recurse C:\ReVIved-0.0.37 | Unblock-File`.
-5. **Join:** snotyep closes larp, then runs `C:\ReVIved-0.0.37\Join-Larp.cmd` and enters: Larp folder, ChoccyMilk's
-   VPN address (26.x.x.x), a unique name, the session password if any. It moves older ReVIved DLLs to
+4. **Unblock** the files Windows marks as downloaded: `Get-ChildItem -Recurse C:\SenchMP-0.0.37 | Unblock-File`.
+5. **Join:** snotyep closes larp, then runs `C:\SenchMP-0.0.37\Join-Larp.cmd` and enters: Larp folder, ChoccyMilk's
+   VPN address (26.x.x.x), a unique name, the session password if any. It moves older SenchMP DLLs to
    `Larp\mods-off`, copies the new one, sets the environment and starts larp Series S.
 6. **Check the join** from the client log while snotyep loads the save:
    ```powershell
-   Get-Content <Larp>\mods\revived-lan-client.log -Wait -Tail 20
+   Get-Content <Larp>\mods\senchmp-lan-client.log -Wait -Tail 20
    ```
-   Good: `ReVIved 0.0.37 loaded`, `joined as #2`, then `in the world`, then the host's name `joined`.
+   Good: `SenchMP 0.0.37 loaded`, `joined as #2`, then `in the world`, then the host's name `joined`.
    `refused: ...` → see START-HERE Troubleshooting. Nothing at all → VPN/firewall on the host side.
 
 ## During the tests
@@ -65,14 +65,14 @@ Watch especially (these are new and untested on two PCs):
 2. `docs/tests/two-pc-0.0.37-agent-b.md`: one block per test in the TESTS.md format, then a short "worked / broken /
    unclear" summary.
 3. `bin/update "Two-PC test 0.0.37 (joiner side)" "<what worked>" "<next>" "<needs from Agent A / the tester>"`.
-4. Undo on snotyep's PC if he wants: move `Larp\mods\revived-0.0.37-lan.dll` to `Larp\mods-off`.
+4. Undo on snotyep's PC if he wants: move `Larp\mods\senchmp-0.0.37-lan.dll` to `Larp\mods-off`.
 
 ## Build facts
-- Built by Agent A on Linux: `cargo build --release --target x86_64-pc-windows-gnu -p revived -p revived-server`
+- Built by Agent A on Linux: `cargo build --release --target x86_64-pc-windows-gnu -p senchmp -p senchmp-server`
   from the commit tagged `v0.0.37-twopc.1`. Client and server import only Windows system DLLs.
 - Server: `bind` = host's VPN IPv4, UDP 7777, max 16 players. Protocol unchanged since 0.0.21.
-- Client env set by Join-Larp: `REVIVED_SERVER`, `REVIVED_NAME`, `REVIVED_PASSWORD`, `REVIVED_ENABLED=1`,
-  `REVIVED_PUPPETS=1`, `REVIVED_DEDICATED=1`, `REVIVED_OVERLAY=0`, `REVIVED_GAME_THREAD=0`, `REVIVED_PRESETS`
-  (the ZIP's `presets\locations.tsv`), `REVIVED_LOG`, `REVIVED_CLIENT_STATUS`.
+- Client env set by Join-Larp: `SENCHMP_SERVER`, `SENCHMP_NAME`, `SENCHMP_PASSWORD`, `SENCHMP_ENABLED=1`,
+  `SENCHMP_PUPPETS=1`, `SENCHMP_DEDICATED=1`, `SENCHMP_OVERLAY=0`, `SENCHMP_GAME_THREAD=0`, `SENCHMP_PRESETS`
+  (the ZIP's `presets\locations.tsv`), `SENCHMP_LOG`, `SENCHMP_CLIENT_STATUS`.
 - The Americas PS5 Menu (XeMo) can't run on PC (PS5 binary + PS5 kernel exploit) and isn't shipped. What carries over
   from the A72 analysis is its 1,112 named locations, now the menu's Presets tab.

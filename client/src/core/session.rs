@@ -3,14 +3,14 @@
 //! thread, returns messages for it, and keeps what the overlay (A67) and the status file need.
 //!
 //! M1 (ghosts) only reads the game: local state goes out at 20 Hz, remote players are
-//! interpolated (revived-net `InterpBuffer`) and projected with the game camera. Puppets (M2) will
+//! interpolated (senchmp-net `InterpBuffer`) and projected with the game camera. Puppets (M2) will
 //! call `puppet_*` from here.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use revived_net::proto::{AmbientEntity, Event, PlayerState, RefuseReason};
-use revived_net::{InterpBuffer, SampleKind};
+use senchmp_net::proto::{AmbientEntity, Event, PlayerState, RefuseReason};
+use senchmp_net::{InterpBuffer, SampleKind};
 
 use crate::game::{Camera, GameApi, PuppetId};
 
@@ -80,7 +80,7 @@ const MAX_AMBIENT_OUTFITS_PER_TICK: usize = 8;
 /// B99: ambient sync as the session sees it.
 #[derive(Debug, Default)]
 pub struct AmbientSync {
-    /// The `ambient` switch (revived.toml / REVIVED_AMBIENT).
+    /// The `ambient` switch (senchmp.toml / SENCHMP_AMBIENT).
     pub on: bool,
     /// The host's player id, 0 = nobody.
     pub host: u8,
@@ -634,7 +634,7 @@ impl Session {
         // dead. Keep sending (others must see the death for as long as it lasts) and keep the
         // others' bodies (A74).
         let local = game.local_state();
-        let dead = local.is_some_and(|s| s.has(revived_proto::flags::DEAD));
+        let dead = local.is_some_and(|s| s.has(senchmp_proto::flags::DEAD));
         if !self.in_world && !dead {
             self.shots_dropped += shots.len() as u64;
             self.hits_dropped += hits.len() as u64;
@@ -710,8 +710,8 @@ impl Session {
         self.puppets.len()
     }
 
-    /// The local player's state as a revived-bot path line (`t x y z heading move`), for recording a
-    /// real walk that follows the ground (`REVIVED_RECORD_PATH`). `None` outside the world.
+    /// The local player's state as a senchmp-bot path line (`t x y z heading move`), for recording a
+    /// real walk that follows the ground (`SENCHMP_RECORD_PATH`). `None` outside the world.
     pub fn path_line(&self, t_s: f64) -> Option<String> {
         let l = self.local.filter(|_| self.in_world)?;
         Some(format!("{t_s:.2} {:.3} {:.3} {:.3} {:.4} {}", l.pos[0], l.pos[1], l.pos[2], l.heading, l.move_mode as u8))
@@ -778,7 +778,7 @@ impl Session {
     /// The status file for the runner (JSON, written by the entry thread about once a second).
     pub fn status_json(&self, version: &str, budget: Option<&super::budget::BudgetReport>) -> String {
         let mut j = format!(
-            "{{\"revived\":\"{version}\",\"phase\":\"{}\",\"player_id\":{},\"in_world\":{},\"states_sent\":{},\"snapshots\":{},\"rtt_ms\":{}",
+            "{{\"senchmp\":\"{version}\",\"phase\":\"{}\",\"player_id\":{},\"in_world\":{},\"states_sent\":{},\"snapshots\":{},\"rtt_ms\":{}",
             self.phase.name(),
             self.player_id.map_or("null".into(), |p| p.to_string()),
             self.in_world,

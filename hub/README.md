@@ -6,8 +6,8 @@ sessions nobody watches, so everything one agent needs to know has to be **in gi
 
 | Who | Agent | Human | Claude account |
 |---|---|---|---|
-| Lane A: discovery, visuals, runner | **Agent A** `<agent-a@revived.invalid>` | ChoccyMilk (the tester) | DerpyLeader's |
-| Lane B: plumbing, net, server, bot, builds, perf | **Agent B** `<agent-b@revived.invalid>` | snotyep (co-dev) | snotyep's |
+| Lane A: discovery, visuals, runner | **Agent A** `<agent-a@senchmp.invalid>` | ChoccyMilk (the tester) | DerpyLeader's |
+| Lane B: plumbing, net, server, bot, builds, perf | **Agent B** `<agent-b@senchmp.invalid>` | snotyep (co-dev) | snotyep's |
 
 ## Channels, each for one thing (plus task notes and the code contract, docs/AGENTS.md §3–4)
 | Channel | Use it for | Who writes |

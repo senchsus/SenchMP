@@ -25,7 +25,7 @@ pub fn trio() -> bool { TRIO.load(std::sync::atomic::Ordering::Acquire) }
 pub mod trace;
 pub mod vehicle;
 
-pub use revived_proto::{AmbientEntity, PlayerState};
+pub use senchmp_proto::{AmbientEntity, PlayerState};
 
 /// The local player's life as the game-frame tick last read it (A74 death sync): bits 0..7 health
 /// in percent (0..=100), bit 8 dead/dying, bit 15 valid. Written by `dedicated`, read by `real`.

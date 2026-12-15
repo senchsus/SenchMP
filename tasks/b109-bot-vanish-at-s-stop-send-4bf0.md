@@ -9,7 +9,7 @@ Requested by agent-a: to test lost/crashed peers on the runner (A-side fix: Froz
 
 ## Notes
 
-- 2026-12-08T00:44Z (Agent B): done. `revived-bot --vanish-at S [--return-after S]`: S s after joining it sends and
+- 2026-12-08T00:44Z (Agent B): done. `senchmp-bot --vanish-at S [--return-after S]`: S s after joining it sends and
   reads nothing (no Bye); with --return-after it comes back from a new UDP port under the same name. Loopback
   (server + watcher + ghost --vanish-at 2 --return-after 3): watcher's worst state age 2695 ms while silent;
   server: `leave #2 "ghost" (restarted (same name, same IP))` then `join #2` at 5.8 s, watcher gets Leave + Join.

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# dropin — build ReVIved for Windows (and the Linux server) and pack the drop-in zip (B93).
+# dropin — build SenchMP for Windows (and the Linux server) and pack the drop-in zip (B93).
 #
-#   bin/dropin                 build + pack ReVIved-<version>.zip and the Linux server tarball
-#   bin/dropin --tag <tag>     same, named ReVIved-<version>-<tag>.zip (local test builds, CLAUDE.md)
+#   bin/dropin                 build + pack SenchMP-<version>.zip and the Linux server tarball
+#   bin/dropin --tag <tag>     same, named SenchMP-<version>-<tag>.zip (local test builds, CLAUDE.md)
 #   bin/dropin --check         build + test only, no packing (what CI runs)
 #   bin/dropin --allow-dirty   pack from a tree with uncommitted changes (name gets "-dirty")
 #
@@ -10,10 +10,10 @@
 # script stops, so every build for the tester's PC has a new name (CLAUDE.md "Testing").
 #
 # Zip layout (unzip next to larp.exe; only mods\ is needed to play):
-#   mods/revived.dll                     the client; off until revived.toml names a server
-#   mods/revived.toml.example            copy to revived.toml and set server/name to turn it on
-#   server/revived-server.exe            + revived-server.example.toml
-#   bot/revived-bot.exe                  + bot/paths/*.txt
+#   mods/senchmp.dll                     the client; off until senchmp.toml names a server
+#   mods/senchmp.toml.example            copy to senchmp.toml and set server/name to turn it on
+#   server/senchmp-server.exe            + senchmp-server.example.toml
+#   bot/senchmp-bot.exe                  + bot/paths/*.txt
 #   README.txt                           version, commit, SHA-256 of every file
 #   SHA256SUMS.txt                       sha256sum -c format
 #
@@ -51,22 +51,22 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   DIRTY="-dirty"
 fi
 
-echo "== ReVIved $VERSION ($COMMIT$DIRTY): tests"
+echo "== SenchMP $VERSION ($COMMIT$DIRTY): tests"
 cargo test --workspace --quiet
 echo "== Linux release build"
 cargo build --release --workspace --quiet
 echo "== Windows release build ($WIN)"
 cargo build --release --workspace --target "$WIN" --quiet
 # The PC has no MinGW runtime: refuse a build that would need libgcc/winpthread/libstdc++ beside it.
-for f in revived.dll revived-server.exe revived-bot.exe; do
+for f in senchmp.dll senchmp-server.exe senchmp-bot.exe; do
   if x86_64-w64-mingw32-objdump -p "target/$WIN/release/$f" | grep -iE 'DLL Name: *lib(gcc|winpthread|stdc)'; then
     die "$f imports a MinGW runtime DLL (above); it wouldn't load on the PC"
   fi
 done
-[ "$CHECK" = 1 ] && { echo "check ok: ReVIved $VERSION"; exit 0; }
+[ "$CHECK" = 1 ] && { echo "check ok: SenchMP $VERSION"; exit 0; }
 
 command -v zip >/dev/null || die "zip not found"
-NAME="ReVIved-$VERSION${TAG:+-$TAG}$DIRTY"
+NAME="SenchMP-$VERSION${TAG:+-$TAG}$DIRTY"
 OUT="target/dropin"
 ZIP="$OUT/$NAME.zip"
 TGZ="$OUT/$NAME-server-linux-x86_64.tar.gz"
@@ -76,15 +76,15 @@ mkdir -p "$OUT"
 
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 W="target/$WIN/release"
-install -D -m644 "$W/revived.dll"            "$STAGE/z/mods/revived.dll"
-install -D -m644 "$W/revived-server.exe"     "$STAGE/z/server/revived-server.exe"
-install -D -m644 server/revived-server.example.toml "$STAGE/z/server/revived-server.example.toml"
-install -D -m644 "$W/revived-bot.exe"        "$STAGE/z/bot/revived-bot.exe"
+install -D -m644 "$W/senchmp.dll"            "$STAGE/z/mods/senchmp.dll"
+install -D -m644 "$W/senchmp-server.exe"     "$STAGE/z/server/senchmp-server.exe"
+install -D -m644 server/senchmp-server.example.toml "$STAGE/z/server/senchmp-server.example.toml"
+install -D -m644 "$W/senchmp-bot.exe"        "$STAGE/z/bot/senchmp-bot.exe"
 for p in bot/paths/*.txt; do install -D -m644 "$p" "$STAGE/z/bot/paths/$(basename "$p")"; done
-cat > "$STAGE/z/mods/revived.toml.example" <<'EOF'
-# Copy to revived.toml (next to revived.dll) to turn ReVIved on. Without a server it stays off.
-# Full list of keys: client/src/core/config.rs. REVIVED_* environment variables win over this file.
-server = "127.0.0.1:7777"   # host:port of revived-server
+cat > "$STAGE/z/mods/senchmp.toml.example" <<'EOF'
+# Copy to senchmp.toml (next to senchmp.dll) to turn SenchMP on. Without a server it stays off.
+# Full list of keys: client/src/core/config.rs. SENCHMP_* environment variables win over this file.
+server = "127.0.0.1:7777"   # host:port of senchmp-server
 name = "player"             # shown to the others (1..24 chars)
 password = ""               # the server's password, if it has one
 enabled = true
@@ -96,10 +96,10 @@ EOF
 ( cd "$STAGE/z" && find . -type f ! -name SHA256SUMS.txt | sed 's|^\./||' | LC_ALL=C sort \
     | xargs sha256sum > SHA256SUMS.txt )
 {
-  echo "ReVIved $VERSION$DIRTY  (commit $COMMIT, $(git log -1 --format=%cI))"
+  echo "SenchMP $VERSION$DIRTY  (commit $COMMIT, $(git log -1 --format=%cI))"
   echo
-  echo "Unzip next to larp.exe. Only mods\\revived.dll is needed to play; it stays off until"
-  echo "mods\\revived.toml names a server (see revived.toml.example). server\\ and bot\\ are for"
+  echo "Unzip next to larp.exe. Only mods\\senchmp.dll is needed to play; it stays off until"
+  echo "mods\\senchmp.toml names a server (see senchmp.toml.example). server\\ and bot\\ are for"
   echo "hosting and loopback tests (bot\\paths holds recorded walk paths)."
   echo
   echo "SHA-256:"
@@ -112,10 +112,10 @@ find "$STAGE/z" -exec touch -h -d "@$EPOCH" {} +
 ( cd "$STAGE/z" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | TZ=UTC zip -X -q -9 "$STAGE/out.zip" -@ )
 mv "$STAGE/out.zip" "$ZIP"
 
-install -D -m755 target/release/revived-server "$STAGE/t/revived-server/revived-server"
-install -D -m644 server/revived-server.example.toml "$STAGE/t/revived-server/revived-server.example.toml"
+install -D -m755 target/release/senchmp-server "$STAGE/t/senchmp-server/senchmp-server"
+install -D -m644 server/senchmp-server.example.toml "$STAGE/t/senchmp-server/senchmp-server.example.toml"
 find "$STAGE/t" -exec touch -h -d "@$EPOCH" {} +
-tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$EPOCH" -C "$STAGE/t" -cf - revived-server \
+tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$EPOCH" -C "$STAGE/t" -cf - senchmp-server \
   | gzip -n -9 > "$TGZ"
 
 echo

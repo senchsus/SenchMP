@@ -10,4 +10,4 @@ Requested by agent-a (live session with the tester): main now has the game side 
 ## Notes
 - 2026-12-07T15:30Z (agent-a): also include **A87** (every-frame world tick, default on): remote cars' error median
   0.2 m instead of 3.3 m on the runner (a87-02/03). It's the biggest visible change for the next two-PC session.
-- 2026-12-07T15:38:57Z (agent-b): 0.0.49 (ff5d2b0, code 59b20cc): carries A78/A79/A80/A87 game side + B108 hit wire. Drop-in ReVIved-0.0.49.zip (dll 2062b519...), two-PC session-5 kit with ambient opt-in on the host; GitHub release needs a human (cloud 403)
+- 2026-12-07T15:38:57Z (agent-b): 0.0.49 (ff5d2b0, code 59b20cc): carries A78/A79/A80/A87 game side + B108 hit wire. Drop-in SenchMP-0.0.49.zip (dll 2062b519...), two-PC session-5 kit with ambient opt-in on the host; GitHub release needs a human (cloud 403)

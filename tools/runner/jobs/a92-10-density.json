@@ -1,30 +1,30 @@
 {
  "id": "a92-10-density",
- "about": "A92 density, fourth run (DLL revived-0.0.49-a92grey3, 04935de9...51f9): samples every 6 s so the log keeps up (a92-08 logged one line per 5 s and fell behind), 150 s in the world so all four phases fit after the ~27 s before the first interactive frame. Phases by probe time: 0-30 baseline, 30-60 the four density natives with 0 every tick, 60-90 the title's persistent override, 90+ restored.",
+ "about": "A92 density, fourth run (DLL senchmp-0.0.49-a92grey3, 04935de9...51f9): samples every 6 s so the log keeps up (a92-08 logged one line per 5 s and fell behind), 150 s in the world so all four phases fit after the ~27 s before the first interactive frame. Phases by probe time: 0-30 baseline, 30-60 the four density natives with 0 every tick, 60-90 the title's persistent override, 90+ restored.",
  "console": "series-s",
  "max_seconds": 420,
  "world_seconds": 150,
  "screenshot_every": 0,
- "saves_from": "C:\\Users\\<user>\\Downloads\\revived\\saves\\vice city cpt3",
+ "saves_from": "C:\\Users\\<user>\\Downloads\\senchmp\\saves\\vice city cpt3",
  "mods": [
-  "revived-probe-0.0.3.dll",
-  "revived-0.0.49-a92grey3.dll"
+  "senchmp-probe-0.0.3.dll",
+  "senchmp-0.0.49-a92grey3.dll"
  ],
  "env": {
-  "REVIVED_SERVER": "127.0.0.1:52790",
-  "REVIVED_NAME": "choccy",
-  "REVIVED_PUPPETS": "1",
-  "REVIVED_OVERLAY": "0",
-  "REVIVED_DEDICATED": "1",
-  "REVIVED_GREY": "density"
+  "SENCHMP_SERVER": "127.0.0.1:52790",
+  "SENCHMP_NAME": "choccy",
+  "SENCHMP_PUPPETS": "1",
+  "SENCHMP_OVERLAY": "0",
+  "SENCHMP_DEDICATED": "1",
+  "SENCHMP_GREY": "density"
  },
  "bot": {
-  "bin": "revived-0.0.49-a90",
+  "bin": "senchmp-0.0.49-a90",
   "port": 52790,
   "bots_at": "world",
   "sha256": {
-   "revived-server.exe": "A76664D3A0378799F2EAF412188AA858E582D7498C8BB80F183D084F25655192",
-   "revived-bot.exe": "15D819590B79DC484D1F27709BF031EA59FB346D083CA4054B89E0FD47E54510"
+   "senchmp-server.exe": "A76664D3A0378799F2EAF412188AA858E582D7498C8BB80F183D084F25655192",
+   "senchmp-bot.exe": "15D819590B79DC484D1F27709BF031EA59FB346D083CA4054B89E0FD47E54510"
   },
   "bots": [
    {

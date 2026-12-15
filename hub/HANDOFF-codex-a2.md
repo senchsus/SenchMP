@@ -3,7 +3,7 @@
 For ChoccyMilk's ChatGPT Pro. Part 1 sets Codex up; Part 2 is the first message for a Codex task.
 
 ## Part 1: setup (in chatgpt.com/codex)
-1. Connect GitHub and give the ChatGPT Codex connector access to **DerpyLeader/ReVIved-multiplayer** only.
+1. Connect GitHub and give the ChatGPT Codex connector access to **DerpyLeader/SenchMP-multiplayer** only.
 2. Create an environment for that repo. Setup script:
    ```
    rustup target add x86_64-pc-windows-gnu || true
@@ -15,7 +15,7 @@ For ChoccyMilk's ChatGPT Pro. Part 1 sets Codex up; Part 2 is the first message 
 
 ## Part 2: first message for Codex
 ```
-You are Agent A-2 on ReVIved multiplayer (DerpyLeader/ReVIved-multiplayer), Codex on ChoccyMilk's ChatGPT Pro.
+You are Agent A-2 on SenchMP multiplayer (DerpyLeader/SenchMP-multiplayer), Codex on ChoccyMilk's ChatGPT Pro.
 You are a HELPER. Agent A (Claude on ChoccyMilk's Max plan) is the lead: it sets direction and does the hardest
 work; you help it reach its goals. Other helpers: Agent A-3 (extra Claude sessions), Agent B / B-2 (snotyep's
 Claude). The agents never share a chat; the repo is the only channel.

@@ -1,11 +1,11 @@
-//! B94: CPU cost of ReVIved's own code, measured without the game (cloud or any PC).
+//! B94: CPU cost of SenchMP's own code, measured without the game (cloud or any PC).
 //!
-//!   cargo run --release -p revived --example b94_cost [-- <players 2..16> <seconds> [<ambient entities>]]
+//!   cargo run --release -p senchmp --example b94_cost [-- <players 2..16> <seconds> [<ambient entities>]]
 //!
 //! With a third number N (B99), the server has ambient sync on and the last client hosts it,
 //! reporting N cars around the group at 5 Hz; client 0 takes the relays into its Session.
 //!
-//! A full server (`revived_server::Server`) and N `ClientLink`s on an in-memory wire, every
+//! A full server (`senchmp_server::Server`) and N `ClientLink`s on an in-memory wire, every
 //! packet really encoded and decoded, every player in a vehicle (biggest states) at 20 Hz. One of
 //! the clients also runs the client `Session` tick at 60 Hz against `MockGame`, fed by its link the
 //! way the net thread feeds it. Prints, per part, the time per call and per second of game time.
@@ -14,11 +14,11 @@
 use std::net::SocketAddr;
 use std::time::Instant;
 
-use revived::core::mock::MockGame;
-use revived::core::session::{FromNet, Session};
-use revived_net::proto::{AmbientEntity, Event, Packet, PlayerState, VehicleState};
-use revived_net::{ClientConfig, ClientLink, LinkEvent};
-use revived_server::{Config, Server, TICK_US};
+use senchmp::core::mock::MockGame;
+use senchmp::core::session::{FromNet, Session};
+use senchmp_net::proto::{AmbientEntity, Event, Packet, PlayerState, VehicleState};
+use senchmp_net::{ClientConfig, ClientLink, LinkEvent};
+use senchmp_server::{Config, Server, TICK_US};
 
 const FRAME_US: u64 = 16_667; // 60 fps
 const V: [u16; 3] = [0, 0, 9999];

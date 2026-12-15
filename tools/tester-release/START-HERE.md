@@ -1,4 +1,4 @@
-# ReVIved 0.0.75: multi-player test (2 to 16 players)
+# SenchMP 0.0.75: multi-player test (2 to 16 players)
 
 **Everyone needs this exact build**, client and server from this ZIP: the server refuses older clients with a
 "please update" message, and an older server can't read what this client sends.
@@ -20,11 +20,11 @@
 - **New in 0.0.75, a crash fixed:** in the 0.0.73 test both joiners' games closed a few seconds after their
   game took over supplying the traffic and pedestrians. Found in their logs and fixed. Use 0.0.75 on every PC.
   **If your game closes with "GPU device removed"** (larp says so in `Larp\logs\play.log`), that is larp and
-  your graphics driver, not ReVIved: larp's own advice in that log is to run, once, from an Administrator
+  your graphics driver, not SenchMP: larp's own advice in that log is to run, once, from an Administrator
   PowerShell in `Larp\bin`: `.\larp.exe nv-profile --mb 2048` (NVIDIA cards).
 - **Since 0.0.74:**
   - **Join-Larp remembers** your Larp folder, save choice, host address and player name: press Enter to take
-    each again. The password is never saved. (`ReVIved-Launcher.exe` already remembers its settings.)
+    each again. The password is never saved. (`SenchMP-Launcher.exe` already remembers its settings.)
   - **After a crash:** start again as usual, then double-click **`Send-Logs.cmd`**. It puts your logs into
     one ZIP on your Desktop; send that ZIP to the host. Join-Larp now keeps the logs of your last ten
     sessions (before, the next start replaced them and the crash was gone).
@@ -85,13 +85,13 @@ What's in the ZIP:
 
 | Path | What |
 |---|---|
-| `mods\revived-0.0.75-lan.dll` | the ReVIved client (goes into `Larp\mods`; Join-Larp does it) |
-| `server\revived-server.exe` | the session server (host only) |
+| `mods\senchmp-0.0.75-lan.dll` | the SenchMP client (goes into `Larp\mods`; Join-Larp does it) |
+| `server\senchmp-server.exe` | the session server (host only) |
 | `presets\locations.tsv` | 1,112 named map locations for the in-game menu's Presets tab |
 | `Host-Server.cmd` | host: starts the server on your VPN address |
 | `Join-Larp.cmd` | every player (the host too): installs the client and starts larp connected to the host |
-| `Send-Logs.cmd` | every player: puts your ReVIved logs into one ZIP on the Desktop, to send after a crash or a test |
-| `ReVIved-Launcher.exe` | the same as Host-Server and Join-Larp in one window; remembers your settings |
+| `Send-Logs.cmd` | every player: puts your SenchMP logs into one ZIP on the Desktop, to send after a crash or a test |
+| `SenchMP-Launcher.exe` | the same as Host-Server and Join-Larp in one window; remembers your settings |
 | `TESTS.md` | what to test, in order, and how to report |
 | `SHA256SUMS.txt` | checksums |
 
@@ -117,7 +117,7 @@ If the ping fails: on every PC, make sure Windows set the Radmin/Hamachi network
 
 ## 2. Unzip
 
-Extract the whole ZIP to a normal folder, e.g. `C:\ReVIved-0.0.75`. Don't run it from inside the ZIP.
+Extract the whole ZIP to a normal folder, e.g. `C:\SenchMP-0.0.75`. Don't run it from inside the ZIP.
 
 ## 3. Host: start the server
 
@@ -126,7 +126,7 @@ Extract the whole ZIP to a normal folder, e.g. `C:\ReVIved-0.0.75`. Don't run it
 3. Optionally type a session password, then Enter.
 4. **Share traffic and pedestrians between players?** Press Enter for yes (world sync on). Type `n` for the
    older behaviour: everyone keeps their own traffic and pedestrians and only sees the other players.
-5. If Windows Firewall asks about `revived-server.exe`, tick **Private networks** and allow.
+5. If Windows Firewall asks about `senchmp-server.exe`, tick **Private networks** and allow.
 6. Leave this window open. It prints `listening on udp <your VPN address>:7777`, then one `join` line per player.
 7. Send the joiners: **your VPN address** (and the session password if you set one).
 8. **The host joins first** (section 4), so the host's game is the world host. If the world host leaves, the
@@ -137,7 +137,7 @@ Extract the whole ZIP to a normal folder, e.g. `C:\ReVIved-0.0.75`. Don't run it
 Close larp first if it's running. Then:
 1. Double-click **`Join-Larp.cmd`**.
 2. Enter your **Larp folder** (the one with `series-s.cmd` and `bin\larp.exe`).
-   Any older ReVIved DLL in `Larp\mods` is moved to `Larp\mods-off` automatically.
+   Any older SenchMP DLL in `Larp\mods` is moved to `Larp\mods-off` automatically.
 3. **Save:** it asks which free-roam save to start from. **Don't use a save in the story prologue**: the prologue
    locks you into scripted scenes and multiplayer can't work there. Give it a folder (or `.zip`) that contains a
    `0009000000000001` folder from a later save (e.g. the host's Chapter 3 save, sent to you privately), or press
@@ -150,7 +150,7 @@ Close larp first if it's running. Then:
 ## 5. Meeting up and the menu
 
 You probably spawn far apart. In free roam:
-- **F8** opens/closes the ReVIved menu, **F7** next page, **F9/F10** up/down (hold **Shift** for 10 at a time),
+- **F8** opens/closes the SenchMP menu, **F7** next page, **F9/F10** up/down (hold **Shift** for 10 at a time),
   **F11** does the selected thing, **F6** the page's second action (each page says what it is). Pages (0.0.79):
 - **Players**: pick a player; **F11** teleports you to them, **F6** puts you in a free seat of their car.
   Far teleports wait until the ground there is loaded (up to 10 s, "Loading the destination..."), then land you.
@@ -174,20 +174,20 @@ You probably spawn far apart. In free roam:
 Follow **`TESTS.md`** in order. When something happens, press F9 in the Diagnostics tab and note the time.
 
 Logs to send after a session (every player):
-- `Larp\mods\revived-lan-client.log` (the client log)
-- `Larp\mods\revived-lan-status.json`
+- `Larp\mods\senchmp-lan-client.log` (the client log)
+- `Larp\mods\senchmp-lan-status.json`
 - host only: the newest `server\server-*.log` in this folder
 
 ## 7. Stop and undo
 
 Close larp. Host: Ctrl+C in the server window. To return to your normal setup, move
-`Larp\mods\revived-0.0.75-lan.dll` out of `mods` (or into `mods-off`), and copy your old save back from
+`Larp\mods\senchmp-0.0.75-lan.dll` out of `mods` (or into `mods-off`), and copy your old save back from
 `Larp\save-backups\<date-time>\0009000000000001` into `Larp\data\7952987A\saves\` if you swapped saves.
 
 ## Troubleshooting
 
 - **Host never sees the join:** wrong address (must be the host's VPN address, not their home IP), the VPN network
-  isn't Private, or the firewall blocked `revived-server.exe`. The joiner's client log says `refused` or nothing.
+  isn't Private, or the firewall blocked `senchmp-server.exe`. The joiner's client log says `refused` or nothing.
 - **"refused: WrongVersion"**: you're on different builds; everyone must use this exact ZIP (compare `SHA256SUMS.txt`).
 - **"refused: NameTaken"**: someone else in the session already uses that name; pick another. (Restarting after a crash under
   your own name works at once with a 0.0.48 or newer server. With an older server, wait ~10 s or update the server.)

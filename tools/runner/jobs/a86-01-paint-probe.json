@@ -1,32 +1,32 @@
 {
  "id": "a86-01-paint-probe",
- "about": "A86: 0.0.48 + REVIVED_PAINT_PROBE=2: log tint + customisation items of the nearest car (test car spawned 10 s in), then set tint 255,32,32 and add one allowed item via VIper's ADD hash 0xBAF4..., read back (report line paint=[...]); shots before/after the write",
+ "about": "A86: 0.0.48 + SENCHMP_PAINT_PROBE=2: log tint + customisation items of the nearest car (test car spawned 10 s in), then set tint 255,32,32 and add one allowed item via VIper's ADD hash 0xBAF4..., read back (report line paint=[...]); shots before/after the write",
  "console": "series-s",
  "max_seconds": 300,
  "world_seconds": 70,
  "screenshot_every": 0,
- "saves_from": "C:\\Users\\<user>\\Downloads\\revived\\saves\\vice city cpt3",
+ "saves_from": "C:\\Users\\<user>\\Downloads\\senchmp\\saves\\vice city cpt3",
  "mods": [
-  "revived-probe-0.0.3.dll",
-  "revived-0.0.48-a86paint.dll"
+  "senchmp-probe-0.0.3.dll",
+  "senchmp-0.0.48-a86paint.dll"
  ],
  "env": {
-  "REVIVED_SERVER": "127.0.0.1:52737",
-  "REVIVED_NAME": "choccy",
-  "REVIVED_PUPPETS": "1",
-  "REVIVED_OVERLAY": "0",
-  "REVIVED_DEDICATED": "1",
-  "REVIVED_GAME_THREAD": "0",
-  "REVIVED_PAINT_PROBE": "2",
-  "REVIVED_TEST_SPAWN_CAR": "bc7992d1,-967.3,-1835.9,2.3,2.72,10"
+  "SENCHMP_SERVER": "127.0.0.1:52737",
+  "SENCHMP_NAME": "choccy",
+  "SENCHMP_PUPPETS": "1",
+  "SENCHMP_OVERLAY": "0",
+  "SENCHMP_DEDICATED": "1",
+  "SENCHMP_GAME_THREAD": "0",
+  "SENCHMP_PAINT_PROBE": "2",
+  "SENCHMP_TEST_SPAWN_CAR": "bc7992d1,-967.3,-1835.9,2.3,2.72,10"
  },
  "bot": {
-  "bin": "revived-0.0.41-rel",
+  "bin": "senchmp-0.0.41-rel",
   "port": 52737,
   "bots_at": "world",
   "sha256": {
-   "revived-server.exe": "7212EA7CA87BA37AFFB07C31FC867E621ECA59D03D8AAEFE9BCCD84DA56D5733",
-   "revived-bot.exe": "F4D96476A950F859CCA63B67B0B7D2C3901893D1B323F0F94BE87E9F8759884D"
+   "senchmp-server.exe": "7212EA7CA87BA37AFFB07C31FC867E621ECA59D03D8AAEFE9BCCD84DA56D5733",
+   "senchmp-bot.exe": "F4D96476A950F859CCA63B67B0B7D2C3901893D1B323F0F94BE87E9F8759884D"
   },
   "bots": [
    {

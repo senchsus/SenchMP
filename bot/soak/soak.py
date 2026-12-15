@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""B106: bot soak / stress run against a local revived-server. Owner: Agent B.
+"""B106: bot soak / stress run against a local senchmp-server. Owner: Agent B.
 
-Starts revived-server (ambient on) and keeps a crowd of revived-bot processes around it for --minutes,
+Starts senchmp-server (ambient on) and keeps a crowd of senchmp-bot processes around it for --minutes,
 with churn: bots crash (SIGKILL, no Bye), leave cleanly (--seconds), and come back, some under the same
 name (a restarted client). The mix: walkers, client-shaped drivers, shooters, die/respawn, outfits,
 bad links (loss/jitter), one ambient host, and extra joiners past max_players.
@@ -44,7 +44,7 @@ class Bot:
     def __init__(self, name, args, log_path, kind):
         self.name, self.kind, self.log_path = name, kind, log_path
         self.log = open(log_path, "w")
-        self.p = subprocess.Popen([os.path.join(REL, "revived-bot")] + args, stdout=self.log, stderr=subprocess.STDOUT)
+        self.p = subprocess.Popen([os.path.join(REL, "senchmp-bot")] + args, stdout=self.log, stderr=subprocess.STDOUT)
         self.started = time.time()
         self.killed = False
 
@@ -79,13 +79,13 @@ def main():
     ap.add_argument("--port", type=int, default=47777)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--churn", type=float, default=3.0, help="seconds between churn actions")
-    ap.add_argument("--out", default="/tmp/revived-soak")
+    ap.add_argument("--out", default="/tmp/senchmp-soak")
     ap.add_argument("--bad-links", type=float, default=0.4, help="share of bots on a lossy, jittery link")
     o = ap.parse_args()
     rng = random.Random(o.seed)
     os.makedirs(o.out, exist_ok=True)
     srv_log = open(os.path.join(o.out, "server.log"), "w")
-    srv = subprocess.Popen([os.path.join(REL, "revived-server"), "--port", str(o.port), "--bind", "127.0.0.1", "--ambient"],
+    srv = subprocess.Popen([os.path.join(REL, "senchmp-server"), "--port", str(o.port), "--bind", "127.0.0.1", "--ambient"],
                            stdin=subprocess.PIPE, stdout=srv_log, stderr=subprocess.STDOUT, cwd=o.out)
     time.sleep(0.5)
     kinds = ["walker", "driver", "shooter", "dier", "walker", "driver"]

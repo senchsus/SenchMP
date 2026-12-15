@@ -1,8 +1,8 @@
 //! `ClientLink`: the client side of a session (Hello → Challenge → Welcome, then State, Ping and
 //! events). No I/O and no clock: the caller passes times in µs and sends the packets it returns.
-//! Shared by revived-bot and the client DLL's net thread.
+//! Shared by senchmp-bot and the client DLL's net thread.
 
-use revived_proto::{password_hash, AmbientEntity, Event, Header, Message, Packet, PlayerState, RefuseReason, SnapshotEntry, MAX_AMBIENT_PER_MSG};
+use senchmp_proto::{password_hash, AmbientEntity, Event, Header, Message, Packet, PlayerState, RefuseReason, SnapshotEntry, MAX_AMBIENT_PER_MSG};
 
 use crate::{ClockSync, Connection};
 
@@ -18,7 +18,7 @@ pub struct ClientConfig {
     pub name: String,
     /// Empty when the server has no password.
     pub password: String,
-    /// ReVIved version, `[0, milestone, n]`.
+    /// SenchMP version, `[0, milestone, n]`.
     pub version: [u16; 3],
     /// SHA-256 of the title exe (larp.exe), for the server's build check.
     pub exe_sha256: [u8; 32],

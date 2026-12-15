@@ -1,4 +1,4 @@
-# ReVIved blueprint
+# SenchMP blueprint
 
 ## 1. Goal and non-goals
 **Goal:** two to eight friends in the same free-roam world. Each player sees the others walk, drive
@@ -9,14 +9,14 @@ weapons and damage, and simple game modes (ideas.md).
 - The story and its missions. Each player keeps their own save.
 - Syncing ambient traffic and pedestrians. Each client simulates its own (see 5.4).
 - The title's own online mode.
-- Any Rockstar or Xbox service. ReVIved never makes the title reach them, never fakes accounts and
+- Any Rockstar or Xbox service. SenchMP never makes the title reach them, never fakes accounts and
   never touches anti-cheat. Everything goes over our own sockets to our own server.
 
 ## 2. Shape
 ```
  PC 1: larp.exe + game_scarlett_master.exe            PC 2: same
  ┌───────────────────────────────────────────┐        ┌──────────────┐
- │ Larp\mods\revived.dll                     │        │ revived.dll  │
+ │ Larp\mods\senchmp.dll                     │        │ senchmp.dll  │
  │  ├ game thread hook (once a frame)        │        │              │
  │  │   read local player ─┐  apply remotes  │        │              │
  │  │                      ▼        ▲        │        │              │
@@ -26,14 +26,14 @@ weapons and damage, and simple game modes (ideas.md).
  │      name tags, list, chat, connect box   │        │              │
  └──────────────────┬────────────────────────┘        └──────┬───────┘
                     │ UDP 7790 (protocol.md)                 │
-                    └─────────► revived-server ◄─────────────┘
+                    └─────────► senchmp-server ◄─────────────┘
                      (one player's PC, a VPS, or anywhere; Windows or Linux)
 ```
 There are three programs, all in Rust:
-- **`revived.dll`**: the client. A `cdylib` dropped into larp's `Larp\mods\` folder, which larp loads
-  at startup. Removing the file, or setting `LARP_NO_MODS=1`, turns ReVIved off.
-- **`revived-server`**: a small relay plus session owner. No game files are needed.
-- **`revived-bot`**: a headless fake player. It joins a server and replays a recorded path, so one PC
+- **`senchmp.dll`**: the client. A `cdylib` dropped into larp's `Larp\mods\` folder, which larp loads
+  at startup. Removing the file, or setting `LARP_NO_MODS=1`, turns SenchMP off.
+- **`senchmp-server`**: a small relay plus session owner. No game files are needed.
+- **`senchmp-bot`**: a headless fake player. It joins a server and replays a recorded path, so one PC
   can test everything up to M3.
 
 ## 3. Why larp, and what to check first (M0)
@@ -48,7 +48,7 @@ Not documented, so Agent A checks these on the PC first (A65):
 2. **How to find the title image.** `GetModuleHandleW(L"game_scarlett_master.exe")`, or a scan of the
    mapped modules (VIctory maps the title with `LoadLibraryExW`).
 3. **Whether larp keeps the title offline.** xVIce's `net.rs` limits the title to loopback. If larp
-   doesn't, the title might try the real services. ReVIved then blocks the title's Winsock and
+   doesn't, the title might try the real services. SenchMP then blocks the title's Winsock and
    WinHTTP exits itself, the way `net.rs` does. Our own sockets are made by our own code and are not
    affected.
 4. **Whether the addresses match.** Check the prologue bytes of each hook target in game-facts.md
@@ -74,7 +74,7 @@ Not documented, so Agent A checks these on the PC first (A65):
 Port xVIce's `victory-loader::callhook` (GPL-3.0, same license). It provides entry hooks and
 call-site redirects with full register save and an after-return stub. It checks the bytes before
 writing and patches only while no title code runs, or with a thread suspend in the DLL case. One
-table lists every hook with its RVA and expected prologue. If any check fails, ReVIved logs it and
+table lists every hook with its RVA and expected prologue. If any check fails, SenchMP logs it and
 stays off. It never patches blind.
 
 ### 4.3 Budget
@@ -158,10 +158,10 @@ right. Aircraft and boats are the same message with a different type
 - UDP, default port 7790. The server can run on a player's PC (with a forwarded port) or a cheap VPS.
   For groups behind NAT, Tailscale or ZeroTier is the simplest option. No matchmaking service.
 - Joining:
-  1. The client sends `Hello` with its name, the session password hash, the ReVIved version and
+  1. The client sends `Hello` with its name, the session password hash, the SenchMP version and
      **the SHA-256 of the title exe**.
   2. The server refuses a different build or version, so nobody joins with mismatched addresses.
-- The title stays offline (section 3, item 3). ReVIved's sockets are its own and connect only to the
+- The title stays offline (section 3, item 3). SenchMP's sockets are its own and connect only to the
   server address the player typed.
 - Releases are only for the friends in the session, and never with game files. The project stays
   private (README "Needs a human").

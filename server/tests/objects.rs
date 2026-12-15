@@ -3,9 +3,9 @@
 
 use std::net::SocketAddr;
 
-use revived_net::proto::{Event, Packet, PlayerState};
-use revived_net::{ClientConfig, ClientLink, LinkEvent};
-use revived_server::{Config, Server, TICK_US};
+use senchmp_net::proto::{Event, Packet, PlayerState};
+use senchmp_net::{ClientConfig, ClientLink, LinkEvent};
+use senchmp_server::{Config, Server, TICK_US};
 
 const V: [u16; 3] = [0, 0, 1];
 
@@ -220,7 +220,7 @@ fn the_oldest_object_goes_first() {
     let mut w = World::new(Config::default());
     let a = w.add(cfg("alice", ""));
     w.run(3);
-    let max = revived_server::MAX_OBJECTS as u32;
+    let max = senchmp_server::MAX_OBJECTS as u32;
     report(&mut w, a, 1..max + 1);
     // Model 0x1000 is below every other: under the old eviction it would be dropped on arrival.
     report(&mut w, a, 0..1);
@@ -230,7 +230,7 @@ fn the_oldest_object_goes_first() {
     assert_eq!(got.len(), 300);
     assert!(got.iter().any(|o| o.0 == obj(0).0), "the newest report is kept and sent");
     assert!(!got.iter().any(|o| o.0 == obj(1).0), "the oldest was dropped");
-    assert_eq!(w.server.objects.len(), revived_server::MAX_OBJECTS);
+    assert_eq!(w.server.objects.len(), senchmp_server::MAX_OBJECTS);
 }
 
 /// A second report of the same object adds its bits (broken, then looted) and keeps one entry.

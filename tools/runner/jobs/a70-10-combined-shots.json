@@ -5,26 +5,26 @@
  "max_seconds": 320,
  "world_seconds": 140,
  "screenshot_every": 0,
- "saves_from": "C:\\Users\\<user>\\Downloads\\revived\\saves\\vice city cpt3",
+ "saves_from": "C:\\Users\\<user>\\Downloads\\senchmp\\saves\\vice city cpt3",
  "mods": [
-  "revived-probe-0.0.3.dll",
-  "revived-0.0.41-a1.dll"
+  "senchmp-probe-0.0.3.dll",
+  "senchmp-0.0.41-a1.dll"
  ],
  "env": {
-  "REVIVED_SERVER": "127.0.0.1:52737",
-  "REVIVED_NAME": "choccy",
-  "REVIVED_PUPPETS": "1",
-  "REVIVED_OVERLAY": "0",
-  "REVIVED_DEDICATED": "1",
-  "REVIVED_GAME_THREAD": "0"
+  "SENCHMP_SERVER": "127.0.0.1:52737",
+  "SENCHMP_NAME": "choccy",
+  "SENCHMP_PUPPETS": "1",
+  "SENCHMP_OVERLAY": "0",
+  "SENCHMP_DEDICATED": "1",
+  "SENCHMP_GAME_THREAD": "0"
  },
  "bot": {
-  "bin": "revived-0.0.41-rel",
+  "bin": "senchmp-0.0.41-rel",
   "port": 52737,
   "bots_at": "world",
   "sha256": {
-   "revived-server.exe": "7212EA7CA87BA37AFFB07C31FC867E621ECA59D03D8AAEFE9BCCD84DA56D5733",
-   "revived-bot.exe": "F4D96476A950F859CCA63B67B0B7D2C3901893D1B323F0F94BE87E9F8759884D"
+   "senchmp-server.exe": "7212EA7CA87BA37AFFB07C31FC867E621ECA59D03D8AAEFE9BCCD84DA56D5733",
+   "senchmp-bot.exe": "F4D96476A950F859CCA63B67B0B7D2C3901893D1B323F0F94BE87E9F8759884D"
   },
   "bots": [
    {

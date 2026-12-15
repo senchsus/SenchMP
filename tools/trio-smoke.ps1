@@ -9,12 +9,12 @@ function Start-TrioProcess($name,$file,$options) {
     return $proc
 }
 try {
-    $server=Start-TrioProcess server revived-server.exe '--trio --bind 127.0.0.1 --port 21777 --password loopback'
+    $server=Start-TrioProcess server senchmp-server.exe '--trio --bind 127.0.0.1 --port 21777 --password loopback'
     Start-Sleep -Milliseconds 800
     $common='--server 127.0.0.1:21777 --password loopback --seconds 10'
-    $driver=Start-TrioProcess driver revived-bot.exe "$common --name Driver --vehicle 1234 --speed 5 --drive-to 7"
-    $a=Start-TrioProcess a revived-bot.exe "$common --name A --ride-with Driver --ride-seat 2 --ride-lag-ms 100"
-    $b=Start-TrioProcess b revived-bot.exe "$common --name B --ride-with Driver --ride-seat 2 --loss 0.1"
+    $driver=Start-TrioProcess driver senchmp-bot.exe "$common --name Driver --vehicle 1234 --speed 5 --drive-to 7"
+    $a=Start-TrioProcess a senchmp-bot.exe "$common --name A --ride-with Driver --ride-seat 2 --ride-lag-ms 100"
+    $b=Start-TrioProcess b senchmp-bot.exe "$common --name B --ride-with Driver --ride-seat 2 --loss 0.1"
     foreach($p in @($driver,$a,$b)){
         if(!$p.WaitForExit(20000) -or $p.ExitCode -ne 0){throw "client failed"}
     }

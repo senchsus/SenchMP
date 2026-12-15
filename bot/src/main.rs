@@ -1,7 +1,7 @@
-//! revived-bot: a fake player that replays a recorded path, for one-PC tests. Owner: Agent B (B91).
+//! senchmp-bot: a fake player that replays a recorded path, for one-PC tests. Owner: Agent B (B91).
 //!
 //! ```text
-//! revived-bot [--server 127.0.0.1:7777] [--name bot] [--password PW] [--path FILE]
+//! senchmp-bot [--server 127.0.0.1:7777] [--name bot] [--password PW] [--path FILE]
 //!             [--circle X,Y,Z] [--offset X,Y,Z] [--exe-sha256 HEX] [--seconds N] [--chat TEXT]
 //!             [--latency-ms MS] [--jitter-ms MS] [--loss FRACTION] [--seed N]
 //!             [--die-at S] [--respawn-after S] [--vanish-at S [--return-after S]] [--model HEX32]
@@ -14,7 +14,7 @@
 //! entities it received (needs a server with `ambient = true` / `--ambient`).
 //! `--ambient-models HEX,HEX,...` (B118) gives the fake cars real vehicle models, cycled by key (default 0, which
 //! a real game can't spawn). `--ambient-paths DIR` (B113): the fake cars follow the path files in DIR instead
-//! (bot path format, e.g. B107's `revived-server --record` files from a drive), in world coordinates, looping:
+//! (bot path format, e.g. B107's `senchmp-server --record` files from a drive), in world coordinates, looping:
 //! car i drives file i % F, started (i / F) * 7 s later, so N cars over F files spread along the same roads. A
 //! file's own vehicle model wins over --ambient-models. `--ambient-swap-every S` makes key 0 a different car every S seconds: the next model
 //! in the list, on the opposite side of its ring, as when the host's game reuses a handle (A106).
@@ -51,7 +51,7 @@
 //! sent or handed to the link. `--seed` makes the drops repeatable (default 1).
 //! `--vanish-at S` (B109): S s after joining, stops sending and reading anything, no Bye, like a crashed larp.
 //! `--return-after S`: S s later it comes back from a new port under the same name (B106's takeover).
-//! `--path` replays a path file (format in revived-net `path`: `t x y z heading move [veh…]`),
+//! `--path` replays a path file (format in senchmp-net `path`: `t x y z heading move [veh…]`),
 //! looping. Without it the bot walks a 10 m circle round `--circle` (default 0,0,0).
 //! `--exe-sha256` is the larp.exe hash to present when the server has a build check.
 //! `--seconds` stops after N seconds (0 = run until killed). `--chat` says TEXT once joined.
@@ -61,11 +61,11 @@ use std::net::{SocketAddr, ToSocketAddrs};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use revived_net::path::Path;
-use revived_net::proto::{parse_hex32, Event};
-use revived_net::{ClientConfig, ClientLink, LinkEvent, Socket};
+use senchmp_net::path::Path;
+use senchmp_net::proto::{parse_hex32, Event};
+use senchmp_net::{ClientConfig, ClientLink, LinkEvent, Socket};
 
-const USAGE: &str = "usage: revived-bot [--server HOST:PORT] [--name NAME] [--password PW] [--path FILE] \
+const USAGE: &str = "usage: senchmp-bot [--server HOST:PORT] [--name NAME] [--password PW] [--path FILE] \
 [--circle X,Y,Z] [--offset X,Y,Z] [--exe-sha256 HEX] [--seconds N] [--chat TEXT] \
 [--latency-ms MS] [--jitter-ms MS] [--loss FRACTION] [--seed N] [--die-at S] [--respawn-after S] [--model HEX32] [--speed M/S] [--vehicle HEX32 --drive-from S --drive-to S] [--vehicle-shape bot|client|client-0.0.34] [--outfit H:V,...] [--weapon HEX --shoot-every S [--shoot-at NAME_OR_ID]] [--hit-target NAME_OR_ID --hit-every S --hit-damage N] [--vehicle-colours P,S,PE,W] [--ambient-host N] [--ambient-models HEX32,...] [--ambient-swap-every S] [--ambient-paths DIR] [--ride-with NAME_OR_ID [--ride-seat N] [--ride-lag-ms MS]]";
 const SEND_EVERY_US: u64 = 50_000;
@@ -138,10 +138,10 @@ impl BadLink {
 }
 
 /// Packets held by the bad link, delivered once due.
-struct Held(Vec<(u64, revived_net::proto::Packet)>);
+struct Held(Vec<(u64, senchmp_net::proto::Packet)>);
 
 impl Held {
-    fn take_due(&mut self, now_us: u64) -> Vec<revived_net::proto::Packet> {
+    fn take_due(&mut self, now_us: u64) -> Vec<senchmp_net::proto::Packet> {
         let mut out = Vec::new();
         let mut i = 0;
         while i < self.0.len() {
@@ -301,8 +301,8 @@ fn load_paths(dir: &std::path::Path) -> Result<Vec<Path>, String> {
 }
 
 /// B113: N cars along `paths` (see `--ambient-paths`), `t` seconds in.
-fn path_traffic(paths: &[Path], n: u16, t: f64, models: &[u32]) -> Vec<revived_net::proto::AmbientEntity> {
-    use revived_net::proto::{ambient_flags, AmbientEntity, AmbientKind};
+fn path_traffic(paths: &[Path], n: u16, t: f64, models: &[u32]) -> Vec<senchmp_net::proto::AmbientEntity> {
+    use senchmp_net::proto::{ambient_flags, AmbientEntity, AmbientKind};
     if paths.is_empty() {
         return Vec::new();
     }
@@ -325,8 +325,8 @@ fn path_traffic(paths: &[Path], n: u16, t: f64, models: &[u32]) -> Vec<revived_n
 
 /// B99 `--ambient-host N`: N cars on rings 20-140 m around `centre`, driving round at 8-15 m/s. B118: models
 /// cycled by key from `models` (0 if empty); with `swap_every`, key 0 becomes another car every so many seconds.
-fn fake_traffic(centre: [f64; 3], n: u16, t: f64, models: &[u32], swap_every: Option<f64>) -> Vec<revived_net::proto::AmbientEntity> {
-    use revived_net::proto::{ambient_flags, AmbientEntity, AmbientKind};
+fn fake_traffic(centre: [f64; 3], n: u16, t: f64, models: &[u32], swap_every: Option<f64>) -> Vec<senchmp_net::proto::AmbientEntity> {
+    use senchmp_net::proto::{ambient_flags, AmbientEntity, AmbientKind};
     (0..n)
         .map(|i| {
             let r = 20.0 + (i % 7) as f64 * 20.0;
@@ -369,14 +369,14 @@ fn parse_colours(v: &str) -> Result<[u8; 4], String> {
 #[derive(Default)]
 struct Life {
     /// State at the moment of death (position frozen there while dead).
-    fell: Option<revived_net::proto::PlayerState>,
+    fell: Option<senchmp_net::proto::PlayerState>,
     logged_death: bool,
     logged_respawn: bool,
 }
 
 /// The path's state at `since` s after joining, with `--die-at` / `--respawn-after` applied.
-fn life_state(path: &Path, die_at: Option<f64>, respawn_after: Option<f64>, since: f64, life: &mut Life) -> revived_net::proto::PlayerState {
-    use revived_net::proto::flags;
+fn life_state(path: &Path, die_at: Option<f64>, respawn_after: Option<f64>, since: f64, life: &mut Life) -> senchmp_net::proto::PlayerState {
+    use senchmp_net::proto::flags;
     let mut s = path.sample(since);
     s.health = 100;
     let Some(die) = die_at else { return s };
@@ -446,7 +446,7 @@ impl VelTrack {
 /// B101: the vehicle part as RealGame fills it (client/src/game/vehicle.rs `vehicle_state` + real.rs):
 /// model, type, seat, position and rotation; velocity per `shape` (`vel` = the tracked player velocity);
 /// angular velocity, steer and pedals stay 0. `Shape::Bot` leaves the state as it is.
-fn client_shaped(state: &mut revived_net::proto::PlayerState, shape: Shape, vel: [f32; 3]) {
+fn client_shaped(state: &mut senchmp_net::proto::PlayerState, shape: Shape, vel: [f32; 3]) {
     if shape == Shape::Bot {
         return;
     }
@@ -485,7 +485,7 @@ fn main() -> ExitCode {
     let now_us = || start.elapsed().as_micros() as u64;
     let log = |msg: String| println!("[{:9.3}] {msg}", start.elapsed().as_secs_f64());
     log(format!(
-        "revived-bot {} as {:?} -> {} ({} keyframes, {:.1} s loop)",
+        "senchmp-bot {} as {:?} -> {} ({} keyframes, {:.1} s loop)",
         env!("CARGO_PKG_VERSION"),
         args.name,
         args.server,
@@ -507,7 +507,7 @@ fn main() -> ExitCode {
         version: version(),
         exe_sha256: args.exe,
     });
-    let send = |sock: &Socket, p: &revived_net::proto::Packet| {
+    let send = |sock: &Socket, p: &senchmp_net::proto::Packet| {
         if let Err(e) = sock.send(p, args.server) {
             println!("[{:9.3}] send failed: {e}", start.elapsed().as_secs_f64());
         }
@@ -554,7 +554,7 @@ fn main() -> ExitCode {
     // B114: each peer's last (weapon, flags), to log weapon and aiming/climbing/crouching changes.
     let mut gear_seen: std::collections::HashMap<u8, (u32, u16)> = std::collections::HashMap::new();
     // B125: the ride target's id and its car sightings (time, car or None on foot); whether we're in it now.
-    let mut ride_hist: std::collections::VecDeque<(u64, Option<revived_net::proto::VehicleState>)> = std::collections::VecDeque::new();
+    let mut ride_hist: std::collections::VecDeque<(u64, Option<senchmp_net::proto::VehicleState>)> = std::collections::VecDeque::new();
     let (mut ride_id, mut riding, mut ride_missing_logged) = (None::<u8>, false, false);
     // The position last sent (the status line's "at"; B125: the car's when riding).
     let mut crew_seen=false;
@@ -668,7 +668,7 @@ fn main() -> ExitCode {
                     snaps += 1;
                     let t = now_us();
                     for p in &players {
-                        let dead = p.state.has(revived_net::proto::flags::DEAD);
+                        let dead = p.state.has(senchmp_net::proto::flags::DEAD);
                         if dead_seen.insert(p.id, dead).is_none_or(|was| was != dead) && (dead || dead_seen.len() > 0) {
                             log(format!("peer #{} {} (health {})", p.id, if dead { "is dead" } else { "is alive" }, p.state.health));
                         }
@@ -735,14 +735,14 @@ fn main() -> ExitCode {
                     let (yaw, pitch, dir) = aim_at(origin, target.map(|p| [p[0], p[1], p[2] + 1.0]), state.heading);
                     let aiming = t + 500_000 >= next_shot || t < aim_until;
                     if aiming {
-                        state.set(revived_net::proto::flags::AIMING, true);
+                        state.set(senchmp_net::proto::flags::AIMING, true);
                         state.heading = yaw;
                         state.aim = Some([yaw, pitch]);
                     }
                     if t >= next_shot {
                         next_shot = t + (every * 1e6) as u64;
                         aim_until = t + 500_000;
-                        state.set(revived_net::proto::flags::FIRING, true);
+                        state.set(senchmp_net::proto::flags::FIRING, true);
                         link.send_event(Event::Shot { id: 0, origin, dir, weapon: args.weapon });
                         shots += 1;
                     }
@@ -767,7 +767,7 @@ fn main() -> ExitCode {
                     if since >= from && since < to && state.vehicle.is_none() {
                         let h = state.heading;
                         let (sh, ch) = ((h / 2.0).sin(), (h / 2.0).cos());
-                        state.set_vehicle(Some(revived_net::proto::VehicleState {
+                        state.set_vehicle(Some(senchmp_net::proto::VehicleState {
                             model: m,
                             seat: 0,
                             pos: state.pos,
@@ -857,7 +857,7 @@ fn main() -> ExitCode {
 /// B114: log lines for a peer whose held weapon or aiming/climbing/crouching flags changed since `prev`
 /// (None = first snapshot of it: only what's set is logged).
 fn peer_changes(id: u8, prev: Option<(u32, u16)>, now: (u32, u16)) -> Vec<String> {
-    use revived_net::proto::flags;
+    use senchmp_net::proto::flags;
     let mut out = Vec::new();
     let (was_weapon, was_flags) = prev.unwrap_or((0, 0));
     if now.0 != was_weapon {
@@ -894,18 +894,18 @@ fn aim_at(origin: [f64; 3], target: Option<[f64; 3]>, heading: f32) -> (f32, f32
 
 /// B125: the passenger's state: `own` moved into `car` (the driver's vehicle part as the bot saw it) at `seat`.
 /// Position, velocity and heading follow the car; health, model, weapon and the other flags stay the bot's own.
-fn ride_state(own: revived_net::proto::PlayerState, car: &revived_net::proto::VehicleState, seat: u8) -> revived_net::proto::PlayerState {
+fn ride_state(own: senchmp_net::proto::PlayerState, car: &senchmp_net::proto::VehicleState, seat: u8) -> senchmp_net::proto::PlayerState {
     let mut s = own;
     s.pos = car.pos;
     s.vel = car.vel;
     s.heading = 2.0 * car.rot[2].atan2(car.rot[3]);
-    s.set_vehicle(Some(revived_net::proto::VehicleState { seat, ..*car }));
+    s.set_vehicle(Some(senchmp_net::proto::VehicleState { seat, ..*car }));
     s
 }
 
 /// B125: the driver's car as seen `lag_us` before `now` (the newest sighting at or before then), from a history
 /// of (time seen, car or None on foot), oldest first. Drops sightings older than the one returned.
-fn car_seen_at(hist: &mut std::collections::VecDeque<(u64, Option<revived_net::proto::VehicleState>)>, now: u64, lag_us: u64) -> Option<revived_net::proto::VehicleState> {
+fn car_seen_at(hist: &mut std::collections::VecDeque<(u64, Option<senchmp_net::proto::VehicleState>)>, now: u64, lag_us: u64) -> Option<senchmp_net::proto::VehicleState> {
     let when = now.saturating_sub(lag_us);
     while hist.len() > 1 && hist[1].0 <= when {
         hist.pop_front();
@@ -927,7 +927,7 @@ fn hit_target(target: &str, roster: &std::collections::HashMap<u8, String>, me: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use revived_net::proto::{PlayerState, VehicleState};
+    use senchmp_net::proto::{PlayerState, VehicleState};
 
     fn driving(vel: [f32; 3]) -> PlayerState {
         let mut s = PlayerState { pos: [10.0, 0.0, 0.0], vel, ..Default::default() };
@@ -944,7 +944,7 @@ mod tests {
         let s = ride_state(own, &car, 1);
         let v = s.vehicle.unwrap();
         assert_eq!((v.model, v.seat, v.pos, v.vel, v.colours), (7, 1, [100.0, 50.0, 3.0], [25.0, 0.0, 0.0], Some([1, 2, 3, 4])));
-        assert!(s.in_vehicle() && s.has(revived_net::proto::flags::IN_VEHICLE));
+        assert!(s.in_vehicle() && s.has(senchmp_net::proto::flags::IN_VEHICLE));
         assert_eq!((s.pos, s.vel, s.health, s.model, s.weapon), ([100.0, 50.0, 3.0], [25.0, 0.0, 0.0], 100, 9, 5));
         assert!((s.heading - 1.0).abs() < 1e-5, "heading {}", s.heading);
     }
@@ -979,7 +979,7 @@ mod tests {
 
     #[test]
     fn peer_changes_logs_weapon_and_flag_edges_only() {
-        use revived_net::proto::flags;
+        use senchmp_net::proto::flags;
         assert!(peer_changes(1, None, (0, 0)).is_empty());
         assert_eq!(peer_changes(1, None, (0x39e0_c0cd, 0)), ["peer #1 weapon 0x0 -> 0x39e0c0cd"]);
         assert_eq!(
@@ -1050,7 +1050,7 @@ mod tests {
     #[test]
     fn client_shaped_car_in_extrapolation() {
         for (shape, moved) in [(Shape::Bot, true), (Shape::Client, true), (Shape::Client034, false)] {
-            let mut b = revived_net::InterpBuffer::new();
+            let mut b = senchmp_net::InterpBuffer::new();
             let mut s = driving([15.0, 0.0, 0.0]);
             client_shaped(&mut s, shape, [15.0, 0.0, 0.0]);
             b.push(1_000_000, s);
@@ -1122,7 +1122,7 @@ mod tests {
 
     #[test]
     fn load_paths_reads_a_folder_and_refuses_an_empty_one() {
-        let d = std::env::temp_dir().join(format!("revived-b113-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("senchmp-b113-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         assert!(load_paths(&d).is_err());

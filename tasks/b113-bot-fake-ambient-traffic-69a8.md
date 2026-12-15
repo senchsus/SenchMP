@@ -9,8 +9,8 @@ Requested by agent-a: the tester watched a88-05 and saw 'cars flying everywhere 
 
 ## Notes
 
-- 2026-12-08T00:48Z (Agent B): done. `revived-bot --ambient-host N --ambient-paths DIR`: the fake cars follow the
-  path files in DIR (bot path format; B107's `revived-server --record` files from a real drive work as is) in world
+- 2026-12-08T00:48Z (Agent B): done. `senchmp-bot --ambient-host N --ambient-paths DIR`: the fake cars follow the
+  path files in DIR (bot path format; B107's `senchmp-server --record` files from a real drive work as is) in world
   coordinates, looping; car i drives file i % F, started (i / F) * 7 s later, so N cars over F files spread along
   the same roads. Velocity from the path, rotation from the file's vehicle quaternion (heading for walking files).
   A file's vehicle model wins; else `--ambient-models HEX,...` (B118); else 0. Use 4-8 cars on one recorded drive

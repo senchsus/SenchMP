@@ -11,7 +11,7 @@ import flash.text.TextFormat;
 @:font("DejaVuSans-Bold.ttf", " -~·‹›★☆×–…✓↑↓←→")
 class NameFont extends Font {}
 
-// A85: the tester's icon pack "ReVIved / Online play" (original art, 64 px PNGs). The `tint` art is
+// A85: the tester's icon pack "SenchMP / Online play" (original art, 64 px PNGs). The `tint` art is
 // white with a dark outline and is multiplied by the player's colour; the `color` art is used as is.
 @:bitmap("icons/tint-marker-visible.png") class IconOverhead extends BitmapData {}
 @:bitmap("icons/tint-marker-edge.png") class IconEdge extends BitmapData {}
@@ -244,7 +244,7 @@ class SessionBar extends Sprite {
 }
 
 
-/// A143: the F8 menu as the tester's design draws it ("ReVIvedMP in-game menu"): a header, the page title and row
+/// A143: the F8 menu as the tester's design draws it ("SenchMP in-game menu"): a header, the page title and row
 /// counter, up to 12 rows, the selected row's description, a toast line and key hints. Rust sends the visible page
 /// only (`root.menu2(head, rows)`); this draws it. Colours are the launcher's five themes.
 class MenuPanel extends Sprite {
@@ -309,7 +309,7 @@ class MenuPanel extends Sprite {
         var y = 0.0;
         // Header: the logo on the theme's fill colour.
         rect(g, FILL, 1, 0, y, W, 92);
-        var logo = text("ReVIvedMP", 30, 0xFFFFFF, 0, y + 14, W, "center");
+        var logo = text("SenchMP", 30, 0xFFFFFF, 0, y + 14, W, "center");
         text("MULTIPLAYER MENU", 11, 0xFFFFFF, 0, y + 60, W, "center").alpha = 0.8;
         logo.x = 0;
         y += 92;

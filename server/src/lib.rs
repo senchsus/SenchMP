@@ -1,4 +1,4 @@
-//! revived-server: UDP relay and session owner (docs/protocol.md "Server rules"). Owner: Agent B (B91).
+//! senchmp-server: UDP relay and session owner (docs/protocol.md "Server rules"). Owner: Agent B (B91).
 //!
 //! [`Server`] does no I/O and reads no clock: `handle` takes one packet, `tick` runs the 20 Hz
 //! relay, and both return the packets to send. `main.rs` wires it to a socket.
@@ -29,8 +29,8 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::hash::{BuildHasher, Hasher};
 use std::net::SocketAddr;
 
-use revived_net::proto::{password_hash, Event, Message, MAX_AMBIENT_PER_MSG, Packet, PlayerState, RefuseReason, SnapshotEntry, MAX_NAME};
-use revived_net::{raw, Connection};
+use senchmp_net::proto::{password_hash, Event, Message, MAX_AMBIENT_PER_MSG, Packet, PlayerState, RefuseReason, SnapshotEntry, MAX_NAME};
+use senchmp_net::{raw, Connection};
 
 pub use config::Config;
 
@@ -796,7 +796,7 @@ impl Server {
     /// The 20 Hz relay: drops silent players, sends Clock every 30 s, and one or more Snapshots to every
     /// player with the newest state of everyone else.
     /// A139: what a status query is answered with (the launcher's server list).
-    pub fn info(&mut self, now_us: u64) -> revived_net::proto::info::ServerInfo {
+    pub fn info(&mut self, now_us: u64) -> senchmp_net::proto::info::ServerInfo {
         if self.started_us == 0 {
             self.started_us = now_us;
         }
@@ -806,7 +806,7 @@ impl Server {
             pvp::Rule::On => 2,
             pvp::Rule::Teams => 3,
         };
-        revived_net::proto::info::ServerInfo {
+        senchmp_net::proto::info::ServerInfo {
             name: if self.cfg.name.is_empty() { "Sench MP server".into() } else { self.cfg.name.clone() },
             description: self.cfg.description.clone(),
             tags: self.cfg.tags.clone(),

@@ -1,14 +1,14 @@
-//! revived.dll's entry under larp (A71 overflow for B92).
+//! senchmp.dll's entry under larp (A71 overflow for B92).
 //!
-//! `DllMain` only starts the `revived-main` thread (nothing else may run under the loader lock).
+//! `DllMain` only starts the `senchmp-main` thread (nothing else may run under the loader lock).
 //! That thread:
-//! 1. reads `revived.toml` next to the DLL plus `REVIVED_*` env (core `config`); opens `senchmp.log`
-//!    next to the DLL (or `REVIVED_LOG`) and logs the version and larp.exe's SHA-256;
+//! 1. reads `senchmp.toml` next to the DLL plus `SENCHMP_*` env (core `config`); opens `senchmp.log`
+//!    next to the DLL (or `SENCHMP_LOG`) and logs the version and larp.exe's SHA-256;
 //! 2. **stays off** unless a server is set: one log line, and the thread ends;
 //! 3. waits for larp to map the title (`larp-image-*.dll`, A65) and hands its base to `game::mem`;
 //! 4. starts the net thread and runs the tick at `tick_hz` against `RealGame`: no title code is hooked,
 //!    and game memory is only written with `puppets` on (A68 test, off by default);
-//! 5. every second writes the status file (`REVIVED_CLIENT_STATUS`, for the runner); every 5 s logs a
+//! 5. every second writes the status file (`SENCHMP_CLIENT_STATUS`, for the runner); every 5 s logs a
 //!    summary and the budget line.
 
 use std::ffi::c_void;
@@ -117,7 +117,7 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
         let file = if trio.is_file() {
             crate::game::TRIO.store(true,Ordering::Release);
             trio
-        } else { dir.join("revived.toml") };
+        } else { dir.join("senchmp.toml") };
         let mut c = match std::fs::read_to_string(&file) {
             Ok(text) => match Config::parse(&text) {
                 Ok(c) => {
@@ -130,7 +130,7 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
                 }
             },
             Err(_) => {
-                config_note = "no revived.toml".into();
+                config_note = "no senchmp.toml".into();
                 Some(Config::default())
             }
         };
@@ -174,7 +174,7 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
         });
     }
     if !cfg.active() {
-        log.line(if cfg.enabled { "off: no server set (revived.toml `server` or REVIVED_SERVER)" } else { "off: enabled = false" });
+        log.line(if cfg.enabled { "off: no server set (senchmp.toml `server` or SENCHMP_SERVER)" } else { "off: enabled = false" });
         return 0;
     }
     // Wait for the title image (larp maps it a few hundred ms after loading mods; A65).
@@ -191,10 +191,10 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
         std::thread::sleep(Duration::from_millis(10));
     };
     mem::set_base(base);
-    let dedicated = cfg.puppets && (crate::game::trio() || std::env::var("REVIVED_DEDICATED").as_deref() == Ok("1"));
+    let dedicated = cfg.puppets && (crate::game::trio() || std::env::var("SENCHMP_DEDICATED").as_deref() == Ok("1"));
     let mut dedicated_ready = false;
     if dedicated {
-        if let Some(path) = std::env::var_os("REVIVED_PRESETS") {
+        if let Some(path) = std::env::var_os("SENCHMP_PRESETS") {
             let result = crate::game::menu::load_presets(std::path::Path::new(&path));
             log.line(&format!("preset import: {result:?}"));
         }
@@ -207,11 +207,11 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
         log.line("SenchMP: dedicated client required; refusing partial setup");
         return 0;
     }
-    // B92: frame mode (session tick from the look_pull hook) is the default; REVIVED_TICK_ON_FRAME=0 or
-    // REVIVED_GAME_THREAD=0 keeps the tick on revived-main (see core::tick::hook_modes).
+    // B92: frame mode (session tick from the look_pull hook) is the default; SENCHMP_TICK_ON_FRAME=0 or
+    // SENCHMP_GAME_THREAD=0 keeps the tick on senchmp-main (see core::tick::hook_modes).
     let (game_thread, tick_on_frame) = super::tick::hook_modes(
-        std::env::var("REVIVED_TICK_ON_FRAME").ok().as_deref(),
-        std::env::var("REVIVED_GAME_THREAD").ok().as_deref(),
+        std::env::var("SENCHMP_TICK_ON_FRAME").ok().as_deref(),
+        std::env::var("SENCHMP_GAME_THREAD").ok().as_deref(),
     );
     let mut frame_hooked = false;
     if game_thread {
@@ -230,10 +230,10 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
         }
     }
     let mut last_calls = 0u64;
-    if std::env::var("REVIVED_TRACE_PEDS").is_ok_and(|v| v == "1") {
+    if std::env::var("SENCHMP_TRACE_PEDS").is_ok_and(|v| v == "1") {
         let tlog = log.clone();
         let _ = std::thread::Builder::new()
-            .name("revived-trace".into())
+            .name("senchmp-trace".into())
             .spawn(move || crate::game::trace::run(crate::game::real::LOCAL_PLAYER, move |l| tlog.line(&l)));
     }
 
@@ -242,7 +242,7 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
     // Never set: larp ends the process without unloading mods. The leave on exit is the parting Bye
     // that DllMain sends on DLL_PROCESS_DETACH (core/parting.rs).
     let stop = Arc::new(AtomicBool::new(false));
-    let link_cfg = revived_net::ClientConfig {
+    let link_cfg = senchmp_net::ClientConfig {
         name: cfg.name.clone(),
         password: cfg.password.clone(),
         version: version(),
@@ -255,7 +255,7 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
     let nlog = log.clone();
     let nstop = stop.clone();
     if let Err(e) = std::thread::Builder::new()
-        .name("revived-net".into())
+        .name("senchmp-net".into())
         .spawn(move || {
             while crate::game::trio() && !crate::game::admission::allowed() {
                 if nstop.load(Ordering::Acquire) { return; }
@@ -272,14 +272,14 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
         log.line(&format!("off: can't start the net thread: {e}"));
         return 0;
     }
-    log.line(&format!("tick at {} Hz on revived-main ({})", cfg.tick_hz, if cfg.puppets { "writes: puppets" } else { "read-only" }));
+    log.line(&format!("tick at {} Hz on senchmp-main ({})", cfg.tick_hz, if cfg.puppets { "writes: puppets" } else { "read-only" }));
 
     let frame = Arc::new(Mutex::new(crate::overlay::Frame::default()));
     if cfg.overlay {
         let olog = log.clone();
         crate::overlay::win::start(frame.clone(), move |l| olog.line(&l));
     } else {
-        log.line("overlay off (overlay = false / REVIVED_OVERLAY=0)");
+        log.line("overlay off (overlay = false / SENCHMP_OVERLAY=0)");
     }
 
     let mut session = Session::new();
@@ -298,9 +298,9 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
     let frame_mode = frame_hooked && tick_on_frame;
     if frame_mode {
         super::frame::set_ticker(ticker.clone(), epoch);
-        log.line("tick on the game thread (frame mode): the look_pull hook ticks; revived-main takes over after 500 ms without a frame tick");
+        log.line("tick on the game thread (frame mode): the look_pull hook ticks; senchmp-main takes over after 500 ms without a frame tick");
     } else if tick_on_frame {
-        log.line("tick on the game thread requested but the frame hook isn't installed: ticking on revived-main");
+        log.line("tick on the game thread requested but the frame hook isn't installed: ticking on senchmp-main");
     }
     let mut last_frame_ticks = 0u64;
     let mut last_report = None;
@@ -310,8 +310,8 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
     let mut next_summary = Instant::now() + Duration::from_secs(5);
     let mut was_in_world = false;
     let mut stable_since = Instant::now();
-    // REVIVED_RECORD_PATH: the local player's walk in revived-bot's path format, 10 lines a second.
-    let mut record = std::env::var("REVIVED_RECORD_PATH").ok().and_then(|p| {
+    // SENCHMP_RECORD_PATH: the local player's walk in senchmp-bot's path format, 10 lines a second.
+    let mut record = std::env::var("SENCHMP_RECORD_PATH").ok().and_then(|p| {
         let f = File::create(&p).ok();
         log.line(&format!("recording the local player's path to {p}: {}", if f.is_some() { "on" } else { "can't create it" }));
         f
@@ -319,7 +319,7 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
     let mut record_t0: Option<Instant> = None;
     let mut next_record = Instant::now();
     if let Some(f) = record.as_mut() {
-        let _ = writeln!(f, "# revived-bot path recorded by Sench MP {VERSION}: t x y z heading move");
+        let _ = writeln!(f, "# senchmp-bot path recorded by Sench MP {VERSION}: t x y z heading move");
     }
     loop {
         let now_us = epoch.elapsed().as_micros() as u64;

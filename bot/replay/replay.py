@@ -4,8 +4,8 @@
     python3 bot/replay/replay.py DIR [--server 127.0.0.1:7777] [--password PW] [--bot PATH] [--loop]
                                      [--prefix "rec "] [--dry-run]
 
-DIR is a folder written by `revived-server --record` (one `<nn>-<name>.path` file per player stint) or any
-folder of path files. Each file becomes one revived-bot, started when its first keyframe comes round
+DIR is a folder written by `senchmp-server --record` (one `<nn>-<name>.path` file per player stint) or any
+folder of path files. Each file becomes one senchmp-bot, started when its first keyframe comes round
 (times are seconds since the recording started, so the bots are as far apart in time as the players were),
 and leaving cleanly when its path ends, as the player did. With --loop the bots keep looping their path
 instead of leaving. Bot names are the recorded names with --prefix in front (default "rec "), cut to the
@@ -52,7 +52,7 @@ def main():
     ap.add_argument("dir")
     ap.add_argument("--server", default="127.0.0.1:7777")
     ap.add_argument("--password", default="")
-    ap.add_argument("--bot", default=os.path.join(ROOT, "target", "release", "revived-bot"))
+    ap.add_argument("--bot", default=os.path.join(ROOT, "target", "release", "senchmp-bot"))
     ap.add_argument("--prefix", default="rec ")
     ap.add_argument("--loop", action="store_true", help="keep looping instead of leaving at the path's end")
     ap.add_argument("--dry-run", action="store_true", help="print the plan, start nothing")

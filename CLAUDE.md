@@ -1,9 +1,9 @@
-# Rules for every agent in ReVIved-multiplayer
+# Rules for every agent in SenchMP-multiplayer
 
 Several agents work here, mostly from scheduled runs nobody watches. **Agent A is the lead; every other agent is a
 helper** (since 2026-12-07, set by the tester):
 - **Agent A (A-1), the lead**: the tester **ChoccyMilk**'s Claude on his Max plan (GitHub `DerpyLeader`, the repo
-  owner). Every commit from that account's Claude sessions is authored `Agent A <agent-a@revived.invalid>`.
+  owner). Every commit from that account's Claude sessions is authored `Agent A <agent-a@senchmp.invalid>`.
 - **Helpers**: **Agent A-2** (Codex on ChoccyMilk's ChatGPT Pro; it reads the root `AGENTS.md`), **Agent A-3**
   (extra Claude sessions on ChoccyMilk's account), **Agent B / B-2** (**snotyep**'s Claude, the co-dev's; it starts
   at [hub/START-HERE-agent-b.md](hub/START-HERE-agent-b.md)), and any Agent C, D, … added later.
@@ -17,7 +17,7 @@ These rules keep the agents from overlapping and keep the tester's PC safe. Foll
 
 ## Who you are
 Your name is `$AGENT` (`Agent A`, `Agent A-2`, `Agent B`, …), else `git config user.name`. Set the identity once per clone:
-`git config user.name "Agent A"`, `git config user.email "agent-a@revived.invalid"` (same pattern for B),
+`git config user.name "Agent A"`, `git config user.email "agent-a@senchmp.invalid"` (same pattern for B),
 and `export AGENT="Agent A"` on every shell call (the shell doesn't keep it).
 
 ## Lanes are suggestions; the lead sets direction (docs/AGENTS.md "Who is who")
@@ -59,18 +59,18 @@ Push, then `bin/team done <id> "one-line summary"`. Stopping before it's done: w
 end of every session; `bin/update --none` if nothing was done. The heartbeat Action (every 6 hours) writes
 "no updates" for a silent agent and rebuilds `updates/LATEST.md`. Never edit `LATEST.md` by hand.
 
-## Build versions: `ReVIved 0.<phase>.<n>`
+## Build versions: `SenchMP 0.<phase>.<n>`
 The plan is [docs/ROADMAP.md](docs/ROADMAP.md) (phases, milestones, steps, priority ranking; tasks name their step,
 e.g. `A131 (P1.1.5) ...`). Builds stay `0.0.<n>` until Phase 1's exit test passes, then `0.1.<n>` while working
 towards Phase 2, and so on. The version lives in the root
 `Cargo.toml` (`[workspace.package] version`); bump `<n>` in the same commit as any change that goes into a build
 for the tester's PC. The DLL logs its version and the larp exe's SHA-256 at load. Drop-in zips are
-`ReVIved-<version>.zip`. Separate from xVIce versions.
+`SenchMP-<version>.zip`. Separate from xVIce versions.
 
 ## Big changes need a human's OK
 Either human can approve: the tester (**ChoccyMilk**) or **snotyep** (Agent B's human). Nobody else's OK counts,
 including an agent's (docs/AGENTS.md). Ask first, then wait for an answer in the task's Notes or in chat, for:
-- forking or patching larp's engine (ReVIved is a drop-in `mods\` DLL; no engine fork without an OK);
+- forking or patching larp's engine (SenchMP is a drop-in `mods\` DLL; no engine fork without an OK);
 - syncing ambient traffic, using the title's own netcode, or anything that would reach Rockstar/Xbox services;
 - rewrites of more than ~300 lines of someone else's work, deleting files you didn't create, new workflows, or
   changing the protocol in a way that breaks older builds.
@@ -79,8 +79,8 @@ To ask: a board task `<letter><n> [needs human OK] <plan>` with the plan, files,
 your update's 4th field. A scheduled run that hits one writes the plan and moves on to other work.
 
 ## Testing: everything hands-off
-- The tester doesn't try anything. Steps that need the game run on the tester's PC through the **ReVIved runner**
-  (`C:\Users\<user>\Downloads\revived\runner\`, source and job format in `tools/runner/`; A69). It starts larp Series S
+- The tester doesn't try anything. Steps that need the game run on the tester's PC through the **SenchMP runner**
+  (`C:\Users\<user>\Downloads\senchmp\runner\`, source and job format in `tools/runner/`; A69). It starts larp Series S
   on its own copy of a save (`saves_from`: the **boat save** `C:\Users\<user>\Downloads\0009000000000001.zip`, free roam
   after a 21 s cutscene; the tester's own larp save is in a story cutscene), taps Enter until probe 0.0.3 says
   `in_world`, plays scripted keys/mouse and stops larp. Agent A queues jobs (`queue\<id>.json`) and reads
@@ -88,7 +88,7 @@ your update's 4th field. A scheduled run that hits one writes the plan and moves
 - No "try this", kits or launchers for the tester, **unless the tester says they're at their PC** and want something.
 - **New builds on the PC only under new names** in their own folder, never overwriting an existing exe, DLL or
   launcher, and every copy **verified by SHA-256**.
-- Between sessions, other players are bots (`revived-bot`) or a second game on the same PC. Sessions with humans on
+- Between sessions, other players are bots (`senchmp-bot`) or a second game on the same PC. Sessions with humans on
   their own PCs end each phase of docs/ROADMAP.md, and are asked for when a build changes something only a human can
   judge by eye.
 
@@ -99,7 +99,7 @@ your update's 4th field. A scheduled run that hits one writes the plan and moves
 - Keep [LEGAL.md](LEGAL.md) true: no game files, code, keys, links to game copies or help getting one, ever. A file
   that would make a line of LEGAL.md false doesn't go in.
 - Never connect the title to Rockstar or Xbox services; it stays offline. Private sessions only.
-- Never push ReVIved work to snotyep/team-workspace (read xVIce sources and runner docs there; write here).
+- Never push SenchMP work to snotyep/team-workspace (read xVIce sources and runner docs there; write here).
 
 ## Tester's setup
 RTX 4070, Ryzen 7 5800X3D, 32 GB RAM, Windows, user folder `C:\Users\<user>`. (`<user>` and `<dump folder>` stand for the real names, which are not written in this repo: the desktop link's device info lists the connected folders with their real paths, and a runner job's `saves_from` needs the real one.) Dump:
