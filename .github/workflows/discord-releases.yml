@@ -1,8 +1,8 @@
 # Posts every published release of the public copy to the Discord #releases channel (A141).
 #
-# Runs only in DerpyLeader/ReVIved-MP, where releases are made. It needs one repository secret there,
+# Disabled in this private repository.
 # DISCORD_RELEASES_WEBHOOK: the #releases webhook URL (Discord: Server Settings > Integrations > Webhooks >
-# ReVIvedMP (#releases) > Copy Webhook URL). Only the owner pastes it; it is never written in a file.
+# SenchMP (#releases) > Copy Webhook URL). Only the owner pastes it; it is never written in a file.
 # Without the secret the job does nothing and says so.
 #
 # Run it by hand (Actions > Discord releases > Run workflow) to post a release again; leave the tag empty for
@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   post:
-    if: github.repository == 'DerpyLeader/ReVIved-MP'
+    if: ${{ false }} # Disabled in this private repository.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -98,7 +98,7 @@ jobs:
               "timestamp": r.get("published_at") or r.get("created_at"),
           }
           msg = {
-              "username": "ReVIvedMP",
+              "username": "SenchMP",
               "avatar_url": "https://cdn.discordapp.com/icons/1580128349156544584/9f3cd230d8b323f74a4cd5541b1da56a.webp?size=1024",
               "content": f"**New release: {name}**"[:2000],
               "embeds": [embed],
