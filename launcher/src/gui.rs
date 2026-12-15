@@ -1,4 +1,4 @@
-//! The Sench MP Launcher window (egui): its colours (the Impurem theme), the Sench monogram,
+//! The Sench MP Launcher window (egui): its colours (the Sench theme), the Sench monogram,
 //! a left rail with the logo and pages, page titles, sections of cards and rows, and the LAUNCH bar.
 
 use eframe::egui::{
@@ -315,9 +315,13 @@ impl App {
             page,
             logo,
             has_icons,
-            dll: join::find_dll(&release.join("mods")),
+            dll: join::find_dll(&release.join("mods")).or_else(|| {
+                let dll=release.join("senchmp.dll");
+                dll.is_file().then_some(dll)
+            }),
             presets: Some(release.join("presets").join("locations.tsv")).filter(|p| p.is_file()),
-            server_exe: Some(release.join("server").join("senchmp-server.exe")).filter(|p| p.is_file()),
+            server_exe: [release.join("server").join("senchmp-server.exe"),release.join("senchmp-server.exe")]
+                .into_iter().find(|p|p.is_file()),
             release,
             larp: larp::LarpCheck::default(),
             password: String::new(),
@@ -1667,7 +1671,7 @@ impl App {
             let f = |p: &Option<PathBuf>| p.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
             match f(&self.dll) {
                 Some(n) => status_line(ui, GOOD(), &format!("Client: mods\\{n}")),
-                None => status_line(ui, BAD(), "Client DLL missing (mods\\senchmp.dll)"),
+                None => status_line(ui, BAD(), "Client DLL missing (senchmp.dll beside the launcher or in mods)"),
             }
             match f(&self.server_exe) {
                 Some(n) => status_line(ui, GOOD(), &format!("Server: server\\{n}")),
