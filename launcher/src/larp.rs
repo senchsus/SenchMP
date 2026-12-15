@@ -279,20 +279,36 @@ pub fn start_plain(root: &Path, console: Console) -> std::io::Result<std::proces
     start_direct(root, &d)
 }
 
-/// Whether `larp.exe` runs now (Windows: `tasklist`; elsewhere: never).
+fn game_processes(csv:&str)->bool {
+    csv.lines().any(|line| {
+        let name=line.split(',').next().unwrap_or("").trim().trim_matches('"');
+        ["larp.exe","vodka.exe","game_scarlett_master.exe"].iter()
+            .any(|exe|name.eq_ignore_ascii_case(exe))
+    })
+}
+
+#[test]
+fn detects_vodka_but_not_its_launcher() {
+    assert!(game_processes(r#""VODKA.exe","123""#));
+    assert!(game_processes(r#""larp.exe","345""#));
+    assert!(!game_processes(r#""vodka-launcher.exe","123""#));
+}
+
+/// Unknown Windows process state blocks save changes.
 pub fn is_running() -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         if let Ok(out) = std::process::Command::new("tasklist")
-            .args(["/FI", "IMAGENAME eq larp.exe", "/NH", "/FO", "CSV"])
+            .args(["/NH", "/FO", "CSV"])
             .creation_flags(CREATE_NO_WINDOW)
             .output()
         {
-            return String::from_utf8_lossy(&out.stdout).to_ascii_lowercase().contains("\"larp.exe\"");
+            return !out.status.success() || out.stdout.is_empty()
+                || game_processes(&String::from_utf8_lossy(&out.stdout));
         }
-        false
+        true
     }
     #[cfg(not(windows))]
     {
