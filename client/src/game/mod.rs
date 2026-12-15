@@ -99,6 +99,9 @@ pub static CHAT_LINES: std::sync::Mutex<std::collections::VecDeque<(u8, String)>
 pub static PVP_IN: std::sync::Mutex<std::collections::BTreeMap<u8, (u8, u8)>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 /// A137: our player id on the server (0 = not joined).
+// Local pointer never goes over the network. The reader checks it against
+// the current car so an old association cannot follow a seat change.
+pub static RIDING_WITH: std::sync::Mutex<(usize,u8)>=std::sync::Mutex::new((0,0));
 pub static LOCAL_ID: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 pub static OBJECTS_OUT: std::sync::Mutex<Vec<(u32, [f32; 3], u8)>> = std::sync::Mutex::new(Vec::new());
 pub static OBJECTS_IN: std::sync::Mutex<Vec<(u32, [f32; 3], u8)>> = std::sync::Mutex::new(Vec::new());

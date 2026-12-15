@@ -252,3 +252,5 @@ Packets before Welcome have `session` 0, `seq`/`ack` 0 and no reliable part.
 ## SenchMP 0.2.x
 
 The minor version handshake separates this fork from 0.0.x peers. Reliable event 22 carries sender u8 (overwritten on receipt by server), flags u8 (active bit 0, cutscene bit 1), count u8 and 0–4 xyz float32 points. Coordinates must be finite within ±50000, and inactive messages must have zero points. The state replaces all earlier markers from that player. Each source sends its own game data only. The server limits updates, distributes the snapshot to peers and replays recent states on join. Clients expire stale observations. No commands, scripts, save data or native handles cross the network.
+
+Trio uses PlayerState flags 12–13 for the driver slot (0 unknown, 1–3 bound). There are no additional bytes. The local car reference stays on the client. A reported binding restricts matching to that driver's model and nearby transform. Seat conflicts are resolved in slot order.

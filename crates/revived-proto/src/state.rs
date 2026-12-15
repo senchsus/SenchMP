@@ -22,6 +22,8 @@ pub mod flags {
     /// B117, wire only: `aim` follows (4 bytes at the end). The encoder sets it from `PlayerState::aim` and
     /// the decoder clears it, so in memory it is always 0.
     pub const AIM_DIR: u16 = 1 << 11;
+    /// SenchMP trio only. 1..=3 is the driver, zero means unbound.
+    pub const DRIVER_MASK: u16 = 3 << 12;
 }
 
 /// `PlayerState.move` (docs/protocol.md).
@@ -103,6 +105,15 @@ pub struct PlayerState {
 }
 
 impl PlayerState {
+    pub fn driver(&self) -> u8 { ((self.flags & flags::DRIVER_MASK)>>12) as u8 }
+
+    pub fn bind_driver(&mut self, id:u8) {
+        self.flags &= !flags::DRIVER_MASK;
+        if id<=3 && self.vehicle.is_some_and(|v| (1..=16).contains(&v.seat)) {
+            self.flags |= u16::from(id)<<12;
+        }
+    }
+
     pub fn has(&self, flag: u16) -> bool {
         self.flags & flag != 0
     }
@@ -117,6 +128,7 @@ impl PlayerState {
 
     /// Sets or clears the vehicle part and the `IN_VEHICLE` flag together.
     pub fn set_vehicle(&mut self, vehicle: Option<VehicleState>) {
+        self.flags &= !flags::DRIVER_MASK;
         self.set(flags::IN_VEHICLE, vehicle.is_some());
         self.vehicle = vehicle;
     }
@@ -305,6 +317,15 @@ mod tests {
         }));
         assert_eq!(round_trip(&s), s);
         assert_eq!(s.encoded_len(), 129);
+    }
+
+    #[test]
+    fn bound_passenger_keeps_driver_over_wire() {
+        let mut s=PlayerState::default();
+        s.set_vehicle(Some(VehicleState{model:7,seat:2,..Default::default()}));
+        s.bind_driver(3);
+        assert_eq!(round_trip(&s).driver(),3);
+        assert_eq!(s.encoded_len(),129);
     }
 
     #[test]

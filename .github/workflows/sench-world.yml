@@ -13,10 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: cargo test --locked -p revived-proto
-      - run: cargo test --locked -p revived-server --lib
-      - run: cargo test --locked -p revived-server --test session
-      - run: cargo test --locked -p revived --lib game::mission
+      - run: cargo test --locked --workspace --no-fail-fast
       - run: cargo build --locked --release -p revived -p revived-server
       - uses: actions/upload-artifact@v4
         with:

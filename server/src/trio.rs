@@ -92,25 +92,33 @@ impl Server {
 }
 
 pub(super) fn align(states:&mut [(u8,u64,PlayerState)],now:u64) {
+    let mut seats=[0u32;4];
+    // Stable order (player id) gives two concurrent boarders different slots.
     for i in 0..states.len() {
         let (_,t,p)=states[i];
         let Some(v)=p.vehicle else {continue};
         if !(1..=16).contains(&v.seat) || v.model==0 || now.saturating_sub(t)>750_000 {continue;}
-        let best=states.iter().filter_map(|(_,stamp,s)| {
+        let best=states.iter().filter_map(|(id,stamp,s)| {
+            if !(1..=3).contains(id) || (p.driver()!=0 && p.driver()!=*id) {return None;}
             let car=s.vehicle?;
             if car.seat!=0 || car.model!=v.model || now.saturating_sub(*stamp)>750_000 {return None;}
-            if matches!((car.colours,v.colours),(Some(a),Some(b)) if a!=b) {return None;}
+            if p.driver()==0 && matches!((car.colours,v.colours),(Some(a),Some(b)) if a!=b) {return None;}
             let delta=(car.pos[0]-v.pos[0]).hypot(car.pos[1]-v.pos[1]);
             let speed=car.vel[0].hypot(car.vel[1]).min(70.) as f64;
             let reach=3.0+speed*(0.15+stamp.abs_diff(t) as f64/1e6).min(0.55);
-            (delta<reach && (car.pos[2]-v.pos[2]).abs()<4.).then_some((delta,car))
+            (delta<reach && (car.pos[2]-v.pos[2]).abs()<4.).then_some((delta,car,*id))
         }).min_by(|a,b|a.0.total_cmp(&b.0));
-        if let Some((_,mut car))=best {
-            car.seat=v.seat;
+        if let Some((_,mut car,driver))=best {
+            let used=&mut seats[driver as usize];
+            car.seat=if *used & (1u32<<v.seat)==0 {v.seat} else {
+                (2u8..=16).find(|&slot|*used & (1u32<<slot)==0).unwrap_or(v.seat)
+            };
+            *used |= 1u32<<car.seat;
             let passenger=&mut states[i].2;
             for k in 0..3 {passenger.pos[k]+=car.pos[k]-v.pos[k];}
             passenger.vel=car.vel;
             passenger.set_vehicle(Some(car));
+            passenger.bind_driver(driver);
         }
     }
 }
@@ -124,6 +132,30 @@ mod tests {
         p.pos=[x,0.,0.];
         p.set_vehicle(Some(VehicleState{model:7,seat,pos:p.pos,vel:[25.,0.,0.],..Default::default()}));
         (id,100_000,p)
+    }
+    #[test]
+    fn same_model_adjacent_cars_keep_correct_driver(){
+        let mut s=[rider(1,0,1.),rider(2,2,1.1),rider(3,0,2.)];
+        s[1].2.bind_driver(3);
+        align(&mut s,200_000);
+        assert_eq!(s[1].2.vehicle.unwrap().pos[0],2.);
+        assert_eq!(s[1].2.driver(),3);
+        s[1].2.set_vehicle(None);
+        assert_eq!(s[1].2.driver(),0);
+    }
+    #[test]
+    fn concurrent_passengers_share_a_transform_but_not_a_seat(){
+        let mut s=[rider(1,2,1.),rider(2,2,1.),rider(3,0,2.)];
+        align(&mut s,200_000);
+        assert_eq!(s.map(|r|r.2.driver()),[3,3,0]);
+        assert_eq!(s.map(|r|r.2.vehicle.unwrap().seat),[2,3,0]);
+    }
+    #[test]
+    fn stale_driver_does_not_move_a_passenger(){
+        let mut s=[rider(1,0,3.),rider(2,2,2.)];
+        s[1].1=990_000;
+        align(&mut s,1_000_000);
+        assert_eq!(s[1].2.pos[0],2.);
     }
     #[test]
     fn driver_can_be_third_and_passengers_keep_their_seats(){

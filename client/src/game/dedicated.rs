@@ -33,6 +33,7 @@ use viper_rt::{
 
 #[derive(Clone)]
 struct Peer {
+    driver:u8,
     id: u8,
     name: String,
     at: Vec3,
@@ -109,6 +110,7 @@ pub fn publish(views: &[GhostView], camera: Option<&super::Camera>, interactive:
                 }
                 dest.push(Peer {
                     id: v.id,
+                    driver: if super::trio(){v.state.driver()} else {0},
                     name: v.name.clone(),
                     at,
                     heading: v.state.heading,
@@ -1039,7 +1041,7 @@ impl World {
 
     /// A70: makes sure player `id`'s car exists (their model, else any loaded vehicle model), keeps
     /// the body in its seat, and moves the car to their transform with a matching velocity.
-    fn drive_car(&mut self, id: u8, v: &revived_proto::VehicleState, body: usize, vel_hint: [f32; 3]) {
+    fn drive_car(&mut self, id: u8, driver:u8, v: &revived_proto::VehicleState, body: usize, vel_hint: [f32; 3]) {
         let at = Vec3::new(v.pos[0] as f32, v.pos[1] as f32, v.pos[2] as f32);
         let heading = quat_heading(v.rot);
         if let Some(c) = v.colours {
@@ -1059,9 +1061,10 @@ impl World {
             let shared = self
                 .cars
                 .iter()
-                .filter(|(k, c)| **k != id && c.live() && (v.model==0 || c.model==v.model))
+                .filter(|(k, c)| **k != id && (driver==0 || **k==driver) && c.live() && (v.model==0 || c.model==v.model))
                 .map(|(_, c)| c.ptr)
-                .chain(mine.filter(|ptr| v.model==0 || super::vehicle::model_hash(*ptr)==v.model))
+                .chain(mine.filter(|ptr| (driver==0 || driver==super::LOCAL_ID.load(Relaxed)) &&
+                    (v.model==0 || super::vehicle::model_hash(*ptr)==v.model)))
                 .map(|c| (unsafe { engine::position(c) }.distance(at), c))
                 .filter(|(d, _)| *d < reach)
                 .min_by(|a, b| a.0.total_cmp(&b.0));
@@ -1369,7 +1372,19 @@ impl World {
         let local_ok =
             engine::Pool::Peds.slot_of(local).is_some() && super::puppet::human_ped(local);
         if local_ok {
-            if super::trio() {self.observe_mission();}
+            if super::trio() {
+                self.observe_mission();
+                let ride=unsafe {engine::ped_vehicle(local)}.and_then(|ptr| {
+                    self.cars.iter().find_map(|(&id,c)| {
+                        if c.ptr!=ptr || !c.live() {return None;}
+                        let actor=self.actors.get(&id)?;
+                        if actor.live() && super::vehicle::seat_of(super::mem::base(),ptr,actor.ptr)==Some(0) {
+                            Some((ptr,id))
+                        } else {None}
+                    })
+                });
+                if let Ok(mut link)=super::RIDING_WITH.lock(){*link=ride.unwrap_or_default();}
+            }
             // SAFETY: a live human ped (checked above); both sites validated in install.
             let (h, max) = unsafe { engine::health_and_max(local) };
             let dead = unsafe { engine::death_state(local) } >= g::death_state::DYING || h <= 0.0;
@@ -2211,13 +2226,20 @@ impl World {
                 if let Some(v) = p.vehicle {
                     // A70: in a vehicle: the car follows their transform, the body sits in it.
                     let body = actor.ptr;
-                    self.drive_car(p.id, &v, body, p.velocity);
+                    self.drive_car(p.id, p.driver, &v, body, p.velocity);
                     let cam = super::real::live_camera().or(p.camera);
                     let head = [v.pos[0], v.pos[1], v.pos[2] + 1.4];
                     p.dist = cam.map_or(f32::NAN, |c| c.distance(head) as f32);
                     p.tag = cam.and_then(|c| c.project(head));
                     p.behind_x = None;
                     continue;
+                } else if super::trio() && !self.cars.contains_key(&p.id) && !self.leaving.contains_key(&p.id)
+                    && unsafe {engine::ped_vehicle(actor.ptr)}.is_some() {
+                    // A passenger borrows the driver's car. Exit without parking or deleting it.
+                    if let Some(ptr)=unsafe {engine::ped_vehicle(actor.ptr)} {
+                        unsafe {leave_vehicle(actor.ptr,ptr,false)};
+                        self.leaving.insert(p.id,(ptr,Instant::now()));
+                    }
                 } else if let Some(car) = { self.entry_wait.remove(&p.id); self.cars.remove(&p.id) } {
                     // Out of the vehicle: the game's own exit (animation), and the car stays parked where
                     // they left it, as it does on their PC. Still inside after 2.5 s: warped out.

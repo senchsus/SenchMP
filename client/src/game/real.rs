@@ -240,6 +240,13 @@ impl GameApi for RealGame {
             v.vel = vel;
             v
         }));
+        if super::trio() && s.vehicle.is_some() {
+            if let Some(car)=super::vehicle::vehicle_ped_is_in(mem::base(),ped) {
+                if let Ok(link)=super::RIDING_WITH.lock() {
+                    if link.0==car {s.bind_driver(link.1);}
+                }
+            }
+        }
         Some(s)
     }
 
