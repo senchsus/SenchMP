@@ -117,7 +117,7 @@ pub fn environment(req: &JoinRequest, host: &str, port: u16) -> Result<Vec<(Stri
 /// A client DLL file name: `senchmp-<version>[-lan].dll` (not the probe).
 pub fn is_client_dll(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    (n.starts_with("senchmp-") || n.starts_with("senchmp.") || n.starts_with("senchmp-") || n.starts_with("senchmp.")) && n.ends_with(".dll") && !n.starts_with("senchmp-probe-") && !n.starts_with("senchmp-probe-")
+    (n.starts_with("senchmp-") || n.starts_with("senchmp.")) && n.ends_with(".dll") && !n.starts_with("senchmp-probe-")
 }
 
 /// The version in a client DLL's name (`senchmp-0.0.65-lan.dll` -> [0, 0, 65]), for picking the newest.
@@ -133,7 +133,7 @@ pub fn find_dll(dir: &Path) -> Option<PathBuf> {
     std::fs::read_dir(dir)
         .ok()?
         .flatten()
-        .filter(|e| is_client_dll(&e.file_name().to_string_lossy()))
+        .filter(|e| e.path().is_file() && is_client_dll(&e.file_name().to_string_lossy()))
         .max_by_key(|e| dll_version(&e.file_name().to_string_lossy()))
         .map(|e| e.path())
 }
