@@ -246,6 +246,11 @@ impl Session {
                 self.send_tag=crate::game::trio();
                 if let Ok(mut t)=crate::game::TAGS.lock(){*t=[None;4];}
                 self.player_id = Some(player_id);
+                // Slot numbers belong to this connection only.
+                if let Ok(mut outfits) = crate::game::REMOTE_OUTFITS.lock() {
+                    outfits.clear();
+                }
+                self.outfit_sent_us = None;
                 crate::game::LOCAL_ID.store(player_id, std::sync::atomic::Ordering::Relaxed);
                 // A137: a new session: PvP states come again from this server.
                 if let Ok(mut m) = crate::game::PVP_IN.lock() {
@@ -285,6 +290,7 @@ impl Session {
                 Some(line)
             }
             FromNet::Event(Event::Outfit { id, items }) => {
+                if id == 0 || Some(id) == self.player_id || items.is_empty() { return None; }
                 let n = items.len();
                 if let Ok(mut m) = crate::game::REMOTE_OUTFITS.lock() {
                     m.insert(id, items);
