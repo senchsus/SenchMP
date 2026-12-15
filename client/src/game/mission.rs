@@ -26,6 +26,7 @@ pub fn take()->Option<Event>{
 
 pub fn reset(){
     let _=take();
+    if let Ok(mut log)=STORY.lock(){*log=None;}
     if let Ok(mut point)=RALLY.lock(){*point=None;}
     if let Ok(mut slot)=CURRENT.lock(){*slot=None;}
     if let Ok(mut slot)=JOB.lock(){*slot=None;}
@@ -145,4 +146,22 @@ fn rally_coordinates_are_bounded_and_complete() {
     for bad in ["1 2","1 NaN 3","50001 0 0","1 2 3 extra","1 2 inf"] {
         assert!(parse_rally(&format!("Crew rally 3/3: {bad}")).is_none());
     }
+}
+
+static STORY:Mutex<Option<(Instant,[u32;3])>>=Mutex::new(None);
+
+pub fn receive_story(text:&str)->Option<String>{
+    let mut fields=text.strip_prefix("Story log: ")?.split_ascii_whitespace();
+    let mut values=[0u32;3];
+    for v in &mut values {*v=fields.next()?.parse().ok()?;}
+    let [personal,next,votes]=values;
+    if fields.next().is_some() || votes>2 {return None;}
+    *STORY.lock().ok()?=Some((Instant::now(),values));
+    Some(if next==0 {format!("Story log: {personal} saved. Waiting for three players.")}
+        else {format!("Story log: personal {personal} / next {next} / votes {votes}/3")})
+}
+
+pub fn story()->Option<[u32;3]> {
+    let (at,v)=(*STORY.lock().ok()?)?;
+    (at.elapsed()<Duration::from_secs(30)).then_some(v)
 }
