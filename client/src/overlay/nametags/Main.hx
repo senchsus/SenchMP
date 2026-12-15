@@ -8,7 +8,7 @@ import flash.text.TextField;
 import flash.text.TextFieldAutoSize;
 import flash.text.TextFormat;
 
-@:font("DejaVuSans-Bold.ttf", " -~·‹›★☆×–…✓↑↓←→")
+@:font("DejaVuSans-Bold.ttf", " -~А-яЁё·‹›★☆×–…✓↑↓←→")
 class NameFont extends Font {}
 
 // A85: the tester's icon pack "SenchMP / Online play" (original art, 64 px PNGs). The `tint` art is
@@ -102,6 +102,7 @@ class Mark extends Sprite {
             tint = newTint;
         }
         nameField.text = name;
+        nameField.textColor = tint;
         distField.text = dist;
         distField.visible = dist != "";
         var h = 22.0;
@@ -117,7 +118,19 @@ class Mark extends Sprite {
         distField.y = top + (h - distField.height) / 2 + 1;
         var g = pill.graphics;
         g.clear();
-        Look.chip(g, left, top, w, h);
+        // Layered vector halo also works on GFx players without Flash filters.
+        for (i in 0...4) {
+            var pad = 7.0 - i * 1.8;
+            g.beginFill(tint, 0.045 + i * 0.035);
+            g.drawRoundRect(left-pad,top-pad,w+2*pad,h+2*pad,h+2*pad);
+            g.endFill();
+        }
+        g.beginFill(tint,0.98);
+        g.drawRoundRect(left-1,top-1,w+2,h+2,h+2);
+        g.endFill();
+        g.beginFill(0x080B1B,0.97);
+        g.drawRoundRect(left,top,w,h,h);
+        g.endFill();
         if (newMode == 1) {
             // A small pointer in the player's colour, down to the head.
             g.beginFill(tint, 0.9);
