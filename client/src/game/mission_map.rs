@@ -24,10 +24,8 @@ impl World {
     pub(super) fn free_roam_sample(&mut self) -> bool {
         let mut flag = [0u8;1];
         if !mem::read_into(mem::base()+0x98F84A8,&mut flag) || flag[0] != 0 { return false; }
-        for hash in [0x5729033625EDA6F2, 0x2500C6A2BC6DF401] {
-            let Some(n) = self.native(hash) else { return false; };
-            if unsafe { cmd::invoke(n,&Args::new(),1).bool() } { return false; }
-        }
+        // The game can expose a live ped before its scene subsystem exists.
+        // Admission already requires sustained interactive frames and a fresh chord.
         true
     }
 
@@ -35,14 +33,13 @@ impl World {
         if self.mission_probe.poll.is_some_and(|t|t.elapsed()<Duration::from_millis(500)){return;}
         let now=Instant::now();
         self.mission_probe.poll=Some(now);
-        // Both registered zero-argument queries return a boolean. Run on the
-        // game callback only, after validating the mapped build and local ped.
-        let mut query=|hash|self.native(hash).is_some_and(|n|unsafe{cmd::invoke(n,&Args::new(),1).bool()});
-        let scene=query(0x5729033625EDA6F2);
-        let hud=query(0x2500C6A2BC6DF401);
+        // Never call the scene or HUD queries here. The scene query crashed
+        // inside VODKA during world initialization (read at null + 0x248).
+        // Treat non-interactive transitions as a pause, including loading.
+        let scene = !super::INTERACTIVE.load(std::sync::atomic::Ordering::Relaxed);
         let mut flag=[0u8;1];
-        let signal=hud || (mem::read_into(mem::base()+0x98F84A8,&mut flag) && flag[0]==1);
-        let coords=if signal || self.mission_probe.view.active {
+        let signal=(mem::read_into(mem::base()+0x98F84A8,&mut flag) && flag[0]==1);
+        let coords=if !scene && (signal || self.mission_probe.view.active) {
             self.native(0x684259FCDFE3CE68)
         } else {None};
         let probe=&mut self.mission_probe;
