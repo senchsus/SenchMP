@@ -697,6 +697,26 @@ impl App {
                 row(ui,"Твой ник","У каждого свой. Используй постоянный ник для журнала.",|ui|{
                     field(ui,&mut self.s.name,ui.available_width(),"Player",false);
                 });
+                row(ui,"Цвет ника","Выбери оттенок или нажми на квадрат для своего цвета.",|ui|{
+                    ui.horizontal_wrapped(|ui|{
+                        ui.color_edit_button_srgb(&mut self.s.tag_rgb);
+                        for rgb in [[42,244,255],[255,76,185],[172,115,255],[123,255,90],[255,188,57],[255,85,77]] {
+                            let [r,g,b]=rgb;
+                            if ui.add(egui::Button::new("   ").fill(Color32::from_rgb(r,g,b)).corner_radius(8.)).clicked(){
+                                self.s.tag_rgb=rgb;
+                            }
+                        }
+                    });
+                });
+                let [r,g,b]=self.s.tag_rgb;
+                let neon=Color32::from_rgb(r,g,b);
+                ui.horizontal(|ui|{
+                    ui.label(text("В игре",14.,SILVER()));
+                    egui::Frame::NONE.fill(Color32::from_rgb(10,12,25)).stroke(Stroke::new(1.5,neon))
+                        .corner_radius(11.).inner_margin(Margin::symmetric(14,5)).show(ui,|ui|{
+                            ui.label(strong(if self.s.name.trim().is_empty() {"Sench"} else {self.s.name.trim()},18.,neon));
+                        });
+                });
                 row(ui,"Пароль сервера","Придумайте отдельный пароль для игры. Он останется в файлах настройки.",|ui|{
                     field(ui,&mut self.duo.password,ui.available_width(),"Одинаковый на двух ПК",true);
                 });
@@ -767,7 +787,9 @@ impl App {
 
     fn duo_install(&mut self)->Result<String,String>{
         let addr=host::duo_endpoint(&self.duo.address)?;
-        let config=host::duo_client(addr,&self.s.name,&self.duo.password)?;
+        let mut config=host::duo_client(addr,&self.s.name,&self.duo.password)?;
+        let [r,g,b]=self.s.tag_rgb;
+        config.push_str(&format!("tag_color = \"{r:02X}{g:02X}{b:02X}\"\n"));
         let root=self.duo.folder.as_deref().ok_or("Сначала выбери папку VODKA.")?;
         let dll=self.dll.as_deref().ok_or("Нет senchmp.dll. Распакуй весь архив.")?;
         if self.duo.hosting {
