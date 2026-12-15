@@ -7,7 +7,6 @@ permissions:
   contents: read
 jobs:
   tags:
-    if: github.event.head_commit.message != 'Publish Sench MP RU for VODKA'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -57,7 +56,6 @@ jobs:
           if-no-files-found: error
           path: package/
   launcher:
-    if: github.event.head_commit.message != 'Publish Sench MP RU for VODKA'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -103,32 +101,18 @@ jobs:
           retention-days: 7
 
   release_ru:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Sench MP RU for VODKA'
+    needs: duo
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Sench MP for VODKA'
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      BUILD_SHA: 7ccbdc2c83d7a245dab0465be88cec65aac9a60a
-      BUILD_RUN: '49601174065'
+      BUILD_SHA: ${{ github.sha }}
     steps:
-      - name: Confirm tested Windows build
-        run: |
-          set -eu
-          test "$(gh run view "$BUILD_RUN" --json headSha --jq .headSha)" = "$BUILD_SHA"
-          for i in {1..50}; do
-            result=$(gh run view "$BUILD_RUN" --json conclusion --jq .conclusion)
-            if [ "$result" = success ]; then exit 0; fi
-            if [ -n "$result" ] && [ "$result" != null ]; then exit 1; fi
-            sleep 15
-          done
-          exit 1
       - uses: actions/download-artifact@v4
         with:
-          github-token: ${{ github.token }}
-          run-id: ${{ env.BUILD_RUN }}
           name: SenchMP-Duo-ready
           path: pack
       - name: Publish Sench MP
@@ -145,10 +129,10 @@ jobs:
           cat > notes.md <<'END'
           **Скачайте SenchMP-Windows-x64.zip**. Один архив для ведущего и друзей.
 
-          Убран вызов проверки кат-сцены, на котором VODKA вылетала при загрузке мира до подключения. Переведены основные экраны лаунчера и меню F8. При загрузке возможна пауза задания.
+          Убран вызов проверки кат-сцены, на котором VODKA вылетала при загрузке мира до подключения. Новый русский лаунчер для VODKA, режимы Дуо и Трио, меню F8 на русском. При загрузке возможна пауза задания.
 
           Распакуйте архив полностью. При обновлении закройте игру, замените DLL в VODKA/mods и сохраните свой sench-trio.toml. Не передавайте конфиг с паролем.
-          Для новой игры откройте SenchMP-Launcher.exe → Дуо, укажите папку с vodka.exe, адрес ведущего, пароль и разные ники. Запустите VODKA с нативными модами. Через 10 секунд в свободном мире после пролога нажмите Ctrl + F5.
+          Для новой игры откройте SenchMP-Launcher.exe → Играть → Дуо или Трио, укажите папку с vodka.exe, адрес ведущего, пароль и разные ники. Запустите VODKA с нативными модами. Через 10 секунд в свободном мире после пролога нажмите Ctrl + F5.
 
           Экспериментальная сборка. Проверка на двух игровых ПК не завершена. Сюжетные сохранения между ПК не копируются.
           END
