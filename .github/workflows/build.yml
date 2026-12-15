@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optional name tag: ReVIved-<version>-<tag>.zip"
+        description: "Optional name tag: SenchMP-<version>-<tag>.zip"
         required: false
         default: ""
       check_only:
@@ -55,7 +55,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !inputs.check_only }}
         with:
-          name: ReVIved-${{ github.sha }}
+          name: SenchMP-${{ github.sha }}
           path: target/dropin/*
           retention-days: 14
           if-no-files-found: error
