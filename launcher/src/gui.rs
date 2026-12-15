@@ -1,4 +1,4 @@
-//! The Sench MP Launcher window (egui): its colours (the Impurem theme), the neon palm,
+//! The Sench MP Launcher window (egui): its colours (the Impurem theme), the Sench monogram,
 //! a left rail with the logo and pages, page titles, sections of cards and rows, and the LAUNCH bar.
 
 use eframe::egui::{
@@ -29,7 +29,7 @@ palette!(
     SELECTION: selection, HOVER: hover, NEON: neon, WARN: warn, BAD: bad, GOOD: good,
 );
 
-const LOGO_PNG: &[u8] = include_bytes!("../assets/palm.png");
+const LOGO: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/sench.rgba"));
 const CONTROL_W: f32 = 430.0;
 
 fn semibold() -> FontFamily {
@@ -62,8 +62,7 @@ pub fn run() {
 }
 
 fn icon() -> Option<egui::IconData> {
-    let img = image::load_from_memory(LOGO_PNG).ok()?.to_rgba8();
-    Some(egui::IconData { width: img.width(), height: img.height(), rgba: img.into_raw() })
+    Some(egui::IconData { width:128, height:128, rgba:LOGO.to_vec() })
 }
 
 /// Windows' own fonts when present (Segoe UI, its semibold and bold, Cascadia Mono or Consolas, Segoe Fluent
@@ -291,17 +290,7 @@ enum Live {
 
 impl App {
     fn new(ctx: &egui::Context, has_icons: bool) -> App {
-        let mut img = image::load_from_memory(LOGO_PNG).expect("logo").to_rgba8();
-        // The icon's dark tile goes in the window icon only; in the window the palm stands on the theme's own page colour
-        // (a dark square would show on Daylight). Dark pixels fade out by how dark they are, so the edges stay smooth.
-        for px in img.pixels_mut() {
-            let m = px.0[0].max(px.0[1]).max(px.0[2]) as u32;
-            if m < 48 {
-                px.0[3] = (px.0[3] as u32 * m.saturating_sub(16) / 32) as u8;
-            }
-        }
-        let size = [img.width() as usize, img.height() as usize];
-        let logo = ctx.load_texture("logo", egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()), egui::TextureOptions::LINEAR);
+        let logo = ctx.load_texture("sench", egui::ColorImage::from_rgba_unmultiplied([128,128], LOGO), egui::TextureOptions::LINEAR);
         let mut s = Settings::load();
         if s.larp_root.is_none() {
             s.larp_root = larp::find();
@@ -780,13 +769,13 @@ impl App {
 
         section(ui, "Advanced", "");
         egui::CollapsingHeader::new(text("Extra Sench MP settings", 15.0, SILVER())).show(ui, |ui| {
-            ui.label(text("One REVIVED_NAME=value per line, for tests the agents ask for. Leave empty to play.", 13.5, MUTED()));
+            ui.label(text("One SENCHMP_OPTION=value per line. Leave empty for defaults.", 13.5, MUTED()));
             ui.add(
                 egui::TextEdit::multiline(&mut self.s.extra)
                     .font(egui::TextStyle::Monospace)
                     .desired_rows(3)
                     .desired_width(f32::INFINITY)
-                    .hint_text("REVIVED_OVERLAY=1"),
+                    .hint_text("SENCHMP_OVERLAY=1"),
             );
         });
     }
@@ -1678,7 +1667,7 @@ impl App {
             let f = |p: &Option<PathBuf>| p.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
             match f(&self.dll) {
                 Some(n) => status_line(ui, GOOD(), &format!("Client: mods\\{n}")),
-                None => status_line(ui, BAD(), "Client DLL missing (mods\\revived-*.dll)"),
+                None => status_line(ui, BAD(), "Client DLL missing (mods\\senchmp.dll)"),
             }
             match f(&self.server_exe) {
                 Some(n) => status_line(ui, GOOD(), &format!("Server: server\\{n}")),
