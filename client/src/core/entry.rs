@@ -150,6 +150,10 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
     log.line(&format!("larp exe {exe} SHA-256 {}", exe_hash.map(|h| hex(&h)).unwrap_or("unreadable".into())));
     log.line(&config_note);
     let Some(cfg) = cfg else { return 0 };
+    if crate::game::trio() && !cfg.enabled {
+        log.line("SenchMP: solo, network and game hooks disabled");
+        return 0;
+    }
     if crate::game::trio() && (cfg.password.trim().is_empty() || cfg.server.is_empty() || !cfg.puppets) {
         log.line("SenchMP: configure server, password and puppets in sench-trio.toml");
         return 0;
@@ -173,14 +177,6 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
         log.line(if cfg.enabled { "off: no server set (revived.toml `server` or REVIVED_SERVER)" } else { "off: enabled = false" });
         return 0;
     }
-    let server = match cfg.server.to_socket_addrs().ok().and_then(|mut a| a.next()) {
-        Some(a) => a,
-        None => {
-            log.line(&format!("off: can't resolve server {:?}", cfg.server));
-            return 0;
-        }
-    };
-
     // Wait for the title image (larp maps it a few hundred ms after loading mods; A65).
     let wait = Instant::now();
     let base = loop {
@@ -252,11 +248,26 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
         version: version(),
         exe_sha256: exe_hash.unwrap_or([0; 32]),
     };
+    let address = cfg.server.clone();
+    if crate::game::trio() {
+        log.line("SenchMP: solo until Ctrl+F5 confirms this save has finished the prologue in free roam");
+    }
     let nlog = log.clone();
     let nstop = stop.clone();
     if let Err(e) = std::thread::Builder::new()
         .name("revived-net".into())
-        .spawn(move || super::net::run(server, link_cfg, epoch, to_tick, from_tick, nstop, true, move |l| nlog.line(&l)))
+        .spawn(move || {
+            while crate::game::trio() && !crate::game::admission::allowed() {
+                if nstop.load(Ordering::Acquire) { return; }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let Some(server) = address.to_socket_addrs().ok().and_then(|mut a| a.next()) else {
+                nlog.line("off: cannot resolve server");
+                let _ = to_tick.send(super::session::FromNet::Closed);
+                return;
+            };
+            super::net::run(server, link_cfg, epoch, to_tick, from_tick, nstop, true, move |l| nlog.line(&l))
+        })
     {
         log.line(&format!("off: can't start the net thread: {e}"));
         return 0;

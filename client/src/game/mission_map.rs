@@ -20,6 +20,17 @@ impl Probe {
 }
 
 impl World {
+    // These are current activity signals only. The player confirms chapter completion.
+    pub(super) fn free_roam_sample(&mut self) -> bool {
+        let mut flag = [0u8;1];
+        if !mem::read_into(mem::base()+0x98F84A8,&mut flag) || flag[0] != 0 { return false; }
+        for hash in [0x5729033625EDA6F2, 0x2500C6A2BC6DF401] {
+            let Some(n) = self.native(hash) else { return false; };
+            if unsafe { cmd::invoke(n,&Args::new(),1).bool() } { return false; }
+        }
+        true
+    }
+
     pub(super) fn observe_mission(&mut self){
         if self.mission_probe.poll.is_some_and(|t|t.elapsed()<Duration::from_millis(500)){return;}
         let now=Instant::now();

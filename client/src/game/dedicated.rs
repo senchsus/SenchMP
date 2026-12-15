@@ -350,6 +350,22 @@ unsafe extern "C" fn callback(_: *mut hook::Regs) {
     let mut peers = desired.clone();
     drop(desired);
     crumb("tick");
+    if super::trio() && !super::admission::allowed() {
+        let chord = super::menu::join_chord();
+        if !INTERACTIVE.load(Relaxed) || chord.is_none() {
+            w.admission.update(false, false);
+        } else if chord == Some(true) || w.admission_poll.is_none_or(|t| t.elapsed() >= Duration::from_millis(100)) {
+            w.admission_poll = Some(Instant::now());
+            let local = engine::local_ped();
+            let clear = engine::Pool::Peds.slot_of(local).is_some()
+                && super::puppet::human_ped(local)
+                && unsafe { engine::health_and_max(local).0 > 0.0 && engine::death_state(local) < g::death_state::DYING }
+                && w.free_roam_sample();
+            w.admission.update(clear, chord == Some(true));
+        }
+        crumb("out");
+        return;
+    }
     w.tick(&mut peers);
     crumb("out");
 }
@@ -549,6 +565,8 @@ fn road_registry_count() -> u32 {
 
 #[derive(Default)]
 struct World {
+    admission: super::admission::Gate,
+    admission_poll: Option<Instant>,
     mission_probe: mission_map::Probe,
     actors: BTreeMap<u8, Actor>,
     labels: BTreeSet<u8>,

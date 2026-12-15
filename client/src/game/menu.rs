@@ -739,6 +739,15 @@ fn letter_keys() -> [(i32, char); 52] {
 static FG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A key held now, while the game is in front.
+pub(super) fn join_chord() -> Option<bool> {
+    let mut pid = 0;
+    let window = unsafe { GetForegroundWindow() };
+    if window.is_null() { return None; }
+    unsafe { GetWindowThreadProcessId(window, &mut pid) };
+    if pid != unsafe { GetCurrentProcessId() } { return None; }
+    Some(unsafe { GetAsyncKeyState(0x11) < 0 && GetAsyncKeyState(0x74) < 0 })
+}
+
 fn key(vk: i32) -> bool {
     FG.load(std::sync::atomic::Ordering::Relaxed) && unsafe { GetAsyncKeyState(vk) < 0 }
 }

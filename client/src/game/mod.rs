@@ -15,6 +15,7 @@ pub mod dedicated;
 pub mod menu;
 pub mod mem;
 pub mod mission;
+pub mod admission;
 pub mod puppet;
 pub mod real;
 
