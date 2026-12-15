@@ -682,13 +682,7 @@ impl App {
             ui.label(text("/  Join", 14.5, MUTED()));
         });
         title(ui, "Join");
-        if let Some(root)=&self.s.larp_root {
-            match saves::profile(root) {
-                Ok(saves::Profile::Solo)=>status_line(ui,WARN(),"Solo saves active. Switch in Saves before playing co-op."),
-                Ok(saves::Profile::Coop)=>status_line(ui,GOOD(),"Co-op saves active"),
-                _=>{}
-            }
-        }
+        status_line(ui,GOOD(),"Solo and Co-op share the current game saves on this PC.");
         section(ui, "You", "How the other players see you, and which console larp plays as.");
         card(ui, |ui| {
             row(ui, "Player name", "1 to 24 letters. Shown on your name tag, the player list and the kill feed.", |ui| {
@@ -741,7 +735,7 @@ impl App {
                     self.s.save = None;
                 }
                 let chosen = self.s.save.is_some();
-                if segment(ui, chosen, "Start from a save").clicked() && !chosen {
+                if segment(ui, chosen, "Import once").clicked() && !chosen {
                     self.s.save = self.slots.first().map(|x| x.dir.clone()).or_else(|| self.entries.iter().find(|e| e.opened.is_ok()).map(|e| e.path.clone()));
                     if self.s.save.is_none() {
                         self.page = Page::Saves;
@@ -853,7 +847,7 @@ impl App {
             clicked = launch_button(ui, ready).clicked() && ready;
             ui.add_space(10.0);
             plain = sized_button(ui, "No mods", 120.0, can_plain, false)
-                .on_hover_text("Launch with no mods: plain larp, Sench MP not loaded, no server. Your normal save and settings.")
+                .on_hover_text("Launch with no mods: plain larp, Sench MP not loaded, no server. Uses the same saves as Co-op.")
                 .clicked()
                 && can_plain;
             ui.add_space(12.0);
@@ -875,6 +869,7 @@ impl App {
         if clicked {
             self.notes.clear();
             if let Ok((plan, _)) = planned {
+                self.s.save=None; // An explicit import is consumed once, even on a failed launch.
                 if split {
                     self.launch_split(req, plan);
                 } else {
@@ -1047,8 +1042,8 @@ impl App {
             return self.notes.push((WARN(), "larp is already running: close it first.".into()));
         }
         match saves::profile(&root) {
-            Ok(saves::Profile::Solo | saves::Profile::Original)=>{},
-            _=>return self.notes.push((WARN(),"Switch to Solo or recover your profile on Saves first.".into())),
+            Ok(saves::Profile::Solo | saves::Profile::Coop | saves::Profile::Original)=>{},
+            _=>return self.notes.push((WARN(),"Recover the interrupted save on Saves first.".into())),
         }
         match larp::start_plain(&root, self.s.console) {
             Ok(child) => {
@@ -1225,32 +1220,45 @@ impl App {
         let root = self.s.larp_root.clone();
         let has_current = !self.current.is_empty();
 
-        section(ui, "Story profiles", "Close the game first. Each switch backs up the active save. The selected profile stays active even outside this launcher.");
+        section(ui, "Shared story", "Solo and Co-op use the same local game saves. Save in game before leaving. No transfer is needed.");
         card(ui, |ui| {
-            let Some(r)=root.as_deref() else {
-                ui.label(text("Choose the folder containing data on the Larp page.",14.5,MUTED()));
-                return;
-            };
+            let Some(r)=root.as_deref() else {return;};
             let state=match saves::profile(r) {
                 Ok(state)=>state,
                 Err(e)=>{status_line(ui,BAD(),&e.to_string()); return;}
             };
             let (label,action)=match state {
-                saves::Profile::Original=>("Current game saves become Solo. Co-op starts as a copy.","Create and use Co-op"),
-                saves::Profile::Solo=>("Active: Solo","Switch to Co-op"),
-                saves::Profile::Coop=>("Active: Co-op","Switch to Solo"),
-                saves::Profile::Interrupted=>("Switch interrupted. Both saves are parked.","Recover Solo"),
+                saves::Profile::Original=>{
+                    status_line(ui,GOOD(),"One save library for Solo and Co-op.");
+                    return;
+                }
+                saves::Profile::Solo=>("Your former Solo save is live in both modes.","Use old Co-op instead"),
+                saves::Profile::Coop=>("Your former Co-op save is live in both modes.","Use old Solo instead"),
+                saves::Profile::Interrupted=>("Switch interrupted. Recover before launching.","Recover Solo"),
             };
             ui.label(text(label,14.5,INK()));
-            if ui.add_enabled(self.live.is_none() && (has_current || state==saves::Profile::Interrupted),
-                egui::Button::new(action)).clicked() {
-                self.act(|app,root| {
-                    let active=saves::switch_profile(root,state)?;
-                    app.s.save=None;
-                    app.save_notes.push((GOOD(),format!("Active profile: {active:?}. Use current saves on Join.")));
-                    Ok(())
-                });
-            }
+            ui.add_enabled_ui(self.live.is_none(),|ui| {
+                if state!=saves::Profile::Interrupted {
+                    ui.label(text("Keep the current saves or switch once to the other set below. Archiving moves the unused set to Backups.",13.5,MUTED()));
+                    if button(ui,"Keep current and archive other").clicked() {
+                        self.act(|app,root| {
+                            saves::keep_shared(root,state)?;
+                            app.s.save=None;
+                            app.save_notes.push((GOOD(),"Shared saves ready. Previous set available in Backups.".into()));
+                            Ok(())
+                        });
+                        return;
+                    }
+                }
+                if button(ui,action).clicked() {
+                    self.act(|app,root| {
+                        saves::switch_profile(root,state)?;
+                        app.s.save=None;
+                        app.save_notes.push((GOOD(),"Both modes now use the selected saves.".into()));
+                        Ok(())
+                    });
+                }
+            });
         });
         // the game's own save slots
         section(
