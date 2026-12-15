@@ -115,7 +115,10 @@ impl Server {
         let Some(world)=self.trio.as_mut() else {return;};
         let count=world.viewers(now);
         let changed=count!=world.watching;
-        let refresh=std::mem::take(&mut world.roster_changed);
+        let interrupted=count>0 && !world.votes.is_empty();
+        let expired=world.vote_start.is_some_and(|t|now.saturating_sub(t)>=120_000_000);
+        if interrupted || expired {world.clear_votes();}
+        let refresh=std::mem::take(&mut world.roster_changed) || expired || interrupted;
         let size=world.size();
         world.watching=count;
         if changed || (refresh && count>0) {
@@ -339,6 +342,7 @@ impl World {
     }
 
     fn vote(&mut self, crew:&[(u8,[u8;32])], id:u8, next:u32, now:u64) -> bool {
+        if self.viewers(now)>0 { self.clear_votes(); return false; }
         if self.vote_start.is_some_and(|t|now.saturating_sub(t)>=120_000_000) {
             self.clear_votes();
         }
@@ -418,4 +422,17 @@ fn duo_pauses_during_cutscene_and_does_not_count_stale_signals() {
     assert_eq!(w.job.as_ref().unwrap().deadline,906_000_000);
     w.advance(&team(7_000_000)[..1],7_000_000);
     assert!(w.job.as_ref().unwrap().paused.is_some());
+}
+
+#[test]
+fn no_stage_confirmation_during_a_scene_even_if_only_one_peer_is_watching() {
+    let mut w=World{duo:true,..Default::default()};
+    let party=[(1,profile("one")),(2,profile("two"))];
+    assert!(!w.vote(&party,1,1,1));
+    w.signals.insert(1,(2,super::Event::Mission{id:1,scene:true,active:true,points:vec![]}));
+    assert!(!w.vote(&party,2,1,3));
+    assert!(w.votes.is_empty());
+    w.signals.clear();
+    assert!(!w.vote(&party,2,1,4));
+    assert!(w.vote(&party,1,1,5));
 }
