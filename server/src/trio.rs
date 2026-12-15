@@ -217,7 +217,9 @@ fn escape_requires_five_uninterrupted_seconds_for_everyone() {
 impl World {
     fn rally(&mut self, states: &[(u8,u64,PlayerState)], now: u64) -> Option<String> {
         let pending = self.gathering.take();
-        if states.len() != 3 || states.iter().any(|(_,t,_)| now.saturating_sub(*t) >= 1_000_000) {
+        if states.len() != 3 || states.iter().any(|(_,t,p)| {
+            now.saturating_sub(*t) >= 1_000_000 || p.health == 0 || p.flags & revived_net::proto::flags::DEAD != 0
+        }) {
             return None;
         }
         let mut source = None;
@@ -260,7 +262,7 @@ fn rally_requires_three_fresh_players_and_resets_on_scene() {
         id:3, active:true, scene, points:vec![[10.,20.,30.]]
     };
     let team = |now| [1,2,3].map(|id| (id,now,PlayerState {
-        pos:[10.,20.,30.], ..Default::default()
+        pos:[10.,20.,30.], health:100, ..Default::default()
     }));
     w.signals.insert(3,(0,signal(false)));
     assert!(w.rally(&team(0)[..2],0).is_none());
