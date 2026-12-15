@@ -1143,3 +1143,32 @@ fn private_trio_refuses_wrong_password_and_fourth_connection() {
     assert!(matches!(w.clients[fourth].link.state(),LinkState::Refused{reason:RefuseReason::Full,..}));
     assert_eq!(w.server.player_count(),3);
 }
+
+#[test]
+fn any_trio_member_can_rally_the_crew_once() {
+    for owner in 0..3 {
+        let mut w = World::new(Config::default());
+        w.server.enable_trio();
+        for name in ["alpha", "bravo", "charlie"] {
+            w.add(cfg(name,""));
+            w.run(5);
+        }
+        let count = |w: &World, i: usize| chat(&w.clients[i]).iter()
+            .filter(|(id,text)| *id == 0 && text.starts_with("Crew rally 3/3")).count();
+        for phase in 0..3 {
+            w.clients[owner].link.send_event(Event::Mission {
+                id:0, active:true, scene:false, points:vec![[20.,30.,10.]]
+            });
+            for _ in 0..(3_000_000 / TICK_US as usize) {
+                w.step(|i,_| Some(PlayerState {
+                    pos:[20.,30.,10.], health: if phase == 0 && i == 2 {0} else {100},
+                    ..Default::default()
+                }));
+            }
+            for i in 0..3 {
+                assert_eq!(count(&w,i), if phase == 0 {0} else {1},
+                           "owner {owner}, client {i}, phase {phase}");
+            }
+        }
+    }
+}
