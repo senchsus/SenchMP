@@ -88,7 +88,15 @@ pub fn path() -> PathBuf {
 
 /// Named save slots: `%APPDATA%\Sench MP\slots\<name>\0009000000000001`.
 pub fn slots_dir() -> PathBuf {
-    dir().join("slots")
+    let current = dir().join("slots");
+    // Existing libraries stay in place. Never migrate, overwrite or merge saves implicitly.
+    if !current.exists() {
+        if let Some(base) = std::env::var_os("APPDATA") {
+            let previous = PathBuf::from(base).join("ReVIved").join("slots");
+            if previous.is_dir() { return previous; }
+        }
+    }
+    current
 }
 
 /// Where exports go when there is no file dialog (preview builds).

@@ -1291,7 +1291,7 @@ impl App {
         });
 
         // slots
-        section(ui, "Sench MP save slots", "Copies you named, each holding every in-game save from that moment (kept in %APPDATA%\\Sench MP\\slots). Load now swaps it into the game; Next launch does that when you press LAUNCH.");
+        section(ui, "Sench MP save slots", "Copies you named, each holding every in-game save from that moment (existing save folders are kept in place). Load now swaps it into the game; Next launch does that when you press LAUNCH.");
         let slots = self.slots.clone();
         card(ui, |ui| {
             if slots.is_empty() {
