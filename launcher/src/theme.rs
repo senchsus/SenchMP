@@ -171,11 +171,11 @@ pub const WARMING: Palette = Palette {
 
 /// Every theme, in the order the Settings page shows them: (name stored in launcher.toml, label, palette).
 pub const THEMES: [(&str, &str, Palette); 5] = [
-    ("original", "Original", ORIGINAL),
-    ("slate", "Slate", SLATE),
-    ("daylight", "Daylight", DAYLIGHT),
-    ("leonida-dusk", "Leonida dusk", LEONIDA_DUSK),
-    ("warming", "Warming", WARMING),
+    ("original", "Основная", ORIGINAL),
+    ("slate", "Графит", SLATE),
+    ("daylight", "Дневная", DAYLIGHT),
+    ("leonida-dusk", "Сумерки", LEONIDA_DUSK),
+    ("warming", "Тёплая", WARMING),
 ];
 
 static CURRENT: AtomicU8 = AtomicU8::new(0);
