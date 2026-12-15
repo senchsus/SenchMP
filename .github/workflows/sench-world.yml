@@ -14,16 +14,16 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo test --locked --workspace --no-fail-fast
-      - run: cargo build --locked --release -p revived -p revived-server -p revived-bot
+      - run: cargo build --locked --release -p senchmp -p senchmp-server -p senchmp-bot
       - run: ./tools/trio-smoke.ps1
         shell: pwsh
       - name: Package Sench MP
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path package/mods,package/server,package/SenchMP
-          Copy-Item target/release/revived.dll package/mods/senchmp.dll
-          Copy-Item target/release/revived-server.exe package/server/senchmp-server.exe
-          Copy-Item SenchMP/revived-server.toml.example package/SenchMP/senchmp-server.toml.example
+          Copy-Item target/release/senchmp.dll package/mods/senchmp.dll
+          Copy-Item target/release/senchmp-server.exe package/server/senchmp-server.exe
+          Copy-Item SenchMP/senchmp-server.toml.example package/SenchMP/senchmp-server.toml.example
           Copy-Item SenchMP/sench-trio.toml.example,SenchMP/README.md,SenchMP/PROGRESS.md package/SenchMP/
           Copy-Item LICENSE,LEGAL.md package/
       - uses: actions/upload-artifact@v4
@@ -42,7 +42,7 @@ jobs:
       - run: cargo test --locked --manifest-path launcher/Cargo.toml
       - run: cargo build --locked --release --manifest-path launcher/Cargo.toml
       - shell: pwsh
-        run: Copy-Item launcher/target/release/revived-launcher.exe SenchMP-Launcher.exe
+        run: Copy-Item launcher/target/release/senchmp-launcher.exe SenchMP-Launcher.exe
       - uses: actions/upload-artifact@v4
         with:
           name: SenchMP-Launcher-windows-x64
