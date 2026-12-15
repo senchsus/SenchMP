@@ -1110,9 +1110,13 @@ impl App {
                     MUTED(),
                 ));
                 ui.add_space(8.0);
-                ui.checkbox(&mut self.s.hosting.trio, text("Private trio", 14.5, INK()));
+                ui.checkbox(&mut self.s.hosting.trio, text("Private co-op", 14.5, INK()));
                 if self.s.hosting.trio {
-                    ui.label(text("3 players · password required · saved world · PvP off", 13.0, SILVER()));
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.s.hosting.duo,true,"Duo (2)");
+                        ui.selectable_value(&mut self.s.hosting.duo,false,"Trio (3)");
+                    });
+                    ui.label(text("Separate world per mode · password required · saved world · PvP off", 13.0, SILVER()));
                 } else {
                 ui.horizontal(|ui| {
                     ui.label(strong("Max players", 14.5, INK()));
@@ -1224,7 +1228,7 @@ impl App {
             ui.add_space(6.0);
             ui.add_enabled_ui(!running, |ui| {
                 if self.s.hosting.trio {
-                    ui.label(text("Private trio keeps world sync on and PvP off.", 14.5, INK()));
+                    ui.label(text("Private co-op keeps world sync on and PvP off.", 14.5, INK()));
                     return;
                 }
                 ui.checkbox(&mut self.s.hosting.world_sync, text("Sync traffic, parked cars and people on foot", 14.5, INK()));
@@ -1270,7 +1274,7 @@ impl App {
                 });
                 ui.add_space(6.0);
                 ui.label(text(
-                    format!("Both players count toward max players: 2 of {} places go to this PC.", if self.s.hosting.trio { 3 } else { self.s.hosting.max_players }),
+                    format!("Both players count toward max players: 2 of {} places go to this PC.", if self.s.hosting.trio && self.s.hosting.duo { 2 } else if self.s.hosting.trio { 3 } else { self.s.hosting.max_players }),
                     13.0,
                     MUTED(),
                 ));
@@ -1303,7 +1307,7 @@ impl App {
                     };
                     ui.horizontal(|ui| {
                         ui.label(strong(format!("{}{name}", if h.password.is_empty() { "" } else { "🔒 " }), 15.5, INK()));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text(format!("0 / {}", if h.trio { 3 } else { h.max_players }), 13.5, SILVER())));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text(format!("0 / {}", if h.trio && h.duo { 2 } else if h.trio { 3 } else { h.max_players }), 13.5, SILVER())));
                     });
                     ui.label(text(host::tags(&h.tags).join(" · "), 13.0, MUTED()));
                     if !h.description.trim().is_empty() {
