@@ -249,3 +249,14 @@ mod tests {
         assert_eq!(cam.distance([1003.0, 2004.0, 30.0]), 5.0);
     }
 }
+
+pub static IDENTITY: std::sync::OnceLock<(String,u32)>=std::sync::OnceLock::new();
+pub static TAGS: std::sync::Mutex<[Option<u32>;4]>=std::sync::Mutex::new([None;4]);
+
+pub fn receive_color(line:&str)->bool {
+    let Some((who,hex))=line.strip_prefix("Tag ").and_then(|s|s.split_once(' ')) else {return false;};
+    let Ok(id @ 1..=3)=who.parse::<usize>() else {return false;};
+    if hex.len()!=6 || !hex.bytes().all(|b|b.is_ascii_hexdigit()){return false;}
+    if let Ok(mut colors)=TAGS.lock(){colors[id]=u32::from_str_radix(hex,16).ok();}
+    true
+}
