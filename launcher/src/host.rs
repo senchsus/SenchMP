@@ -195,7 +195,7 @@ impl Server {
         let err = out.try_clone()?;
         let mut cmd = std::process::Command::new(exe);
         if s.trio { cmd.arg(if s.duo {"--duo"} else {"--trio"}); }
-        cmd.arg("--config").arg(&config).current_dir(dir).stdout(out).stderr(err);
+        cmd.arg("--config").arg(&config).current_dir(dir).stdin(std::process::Stdio::piped()).stdout(out).stderr(err);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -210,6 +210,16 @@ impl Server {
     }
 
     pub fn stop(&mut self) {
+        use std::io::Write;
+        if let Some(mut pipe)=self.child.stdin.take() {
+            if pipe.write_all(b"quit\n").is_ok() {
+                drop(pipe);
+                for _ in 0..60 {
+                    if self.exited().is_some() {return;}
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+            }
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -314,4 +324,67 @@ fn duo_settings_keep_private_rules_and_old_presets_default_to_three() {
     assert_eq!(v["max_players"].as_integer(),Some(2));
     assert_eq!(v["ambient"].as_bool(),Some(true));
     assert_eq!(v["pvp"].as_str(),Some("off"));
+}
+
+pub fn duo_endpoint(input:&str)->Result<std::net::SocketAddrV4,String>{
+    let (host,port)=crate::join::parse_host(input,7777)?;
+    let ip=host.parse::<Ipv4Addr>().map_err(|_|"Укажи IPv4 ведущего из Radmin VPN".to_owned())?;
+    if !(ip.is_private() || ip.octets()[0]==26 || ip.octets()[0]==25) || port==0 {
+        return Err("Нужен адрес ведущего в локальной сети или VPN, например 26.1.2.3:7777".into());
+    }
+    Ok(std::net::SocketAddrV4::new(ip,port))
+}
+
+pub fn duo_client(addr:std::net::SocketAddrV4,name:&str,password:&str)->Result<String,String>{
+    crate::join::check_name(name)?;
+    if password.trim().is_empty() || password.chars().any(char::is_control) || password.trim()!=password {
+        return Err("Введи пароль сервера без пробелов по краям".into());
+    }
+    Ok(format!("server = \"{addr}\"\nname = {}\npassword = {}\nenabled = true\noverlay = true\npuppets = true\nambient = true\n",quoted(name.trim()),quoted(password)))
+}
+
+/// Stage both pieces first. Only the explicitly selected game folder is changed.
+pub fn install_duo(root:&Path,dll:&Path,config:&str)->io::Result<()> {
+    use std::fs;
+    use std::io::Write;
+    if !root.join("vodka.exe").is_file() {
+        return Err(io::Error::other("Выбери папку с vodka.exe"));
+    }
+    if crate::larp::is_running() {return Err(io::Error::other("Закрой игру перед настройкой"));}
+    let mods=root.join("mods");
+    fs::create_dir_all(&mods)?;
+    let file=mods.join("sench-trio.toml");
+    let temp=mods.join("sench-trio.toml.new");
+    let mut output=fs::OpenOptions::new().create_new(true).write(true).open(&temp)?;
+    let result=(||->io::Result<()>{
+        output.write_all(config.as_bytes())?;
+        output.sync_all()?;
+        drop(output);
+        if file.try_exists()? && fs::read(&file)?!=config.as_bytes() {
+            let backup=crate::saves::free_dir(&root.join("mods-off"),&format!("duo-{}",crate::join::stamp()));
+            fs::create_dir_all(&backup)?;
+            fs::copy(&file,backup.join("sench-trio.toml"))?;
+        }
+        crate::join::install_dll(root,dll)?;
+        fs::rename(&temp,&file)
+    })();
+    if result.is_err(){let _=fs::remove_file(temp);}
+    result
+}
+
+#[test]
+fn duo_address_and_client_config() {
+    let a=duo_endpoint("26.10.11.12").unwrap();
+    assert_eq!(a.to_string(),"26.10.11.12:7777");
+    assert_eq!(duo_endpoint("26.10.11.12:8123").unwrap().port(),8123);
+    for bad in ["127.0.0.1","0.0.0.0","26.2.3.4:0","example.org","1.1.1.1"] {
+        assert!(duo_endpoint(bad).is_err());
+    }
+    let raw=duo_client(a,"Друг","a#b").unwrap();
+    let v:toml::Value=toml::from_str(&raw).unwrap();
+    assert_eq!(v["server"].as_str(),Some("26.10.11.12:7777"));
+    assert_eq!(v["password"].as_str(),Some("a#b"));
+    assert_eq!(v["name"].as_str(),Some("Друг"));
+    assert!(duo_client(a,"","test").is_err());
+    assert!(duo_client(a,"Player"," ").is_err());
 }
