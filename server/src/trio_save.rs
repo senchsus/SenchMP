@@ -33,7 +33,7 @@ impl Server {
         if let Some(job)=&w.job {
             v.push(job.count as u8);
             for f in job.start {v.extend((f as f32).to_le_bytes());}
-            v.extend(job.deadline.saturating_sub(now).to_le_bytes());
+            v.extend(job.deadline.saturating_sub(job.paused.unwrap_or(now)).to_le_bytes());
         } else {v.push(0);}
         let mut objects:Vec<_>=self.objects.iter().collect();
         objects.sort_unstable_by_key(|(_,(_,_,seq))|*seq);
@@ -62,7 +62,7 @@ impl Server {
                 let start=c.position()?.map(f64::from);
                 let remaining=u64::from_le_bytes(c.take()?);
                 if remaining>900_000_000{return Err(invalid());}
-                Some(Job{start,count,leaving:count==2,deadline:now.saturating_add(remaining)})
+                Some(Job{paused:Some(now),start,count,leaving:count==2,deadline:now.saturating_add(remaining)})
             }
             _=>return Err(invalid())
         };
@@ -122,6 +122,24 @@ mod tests {
         let mut s=Server::new(crate::Config::default(),[0,2,0]);
         s.enable_trio();
         s
+    }
+    #[test]
+    fn solo_break_and_server_restart_preserve_remaining_crew_time() {
+        let mut s=server();
+        let w=s.trio.as_mut().unwrap();
+        w.loot_object([0.;3],0);
+        let players=|now| [1,2,3].map(|id|(id,now,crate::PlayerState::default()));
+        w.advance(&players(10_000_000)[..2],10_000_000);
+        w.advance(&[],3_600_000_000);
+        let data=s.encode_world(3_600_000_001).unwrap();
+        let mut restored=server();
+        restored.decode_world(&data,0).unwrap();
+        let w=restored.trio.as_mut().unwrap();
+        let back=7_200_000_000u64;
+        assert!(w.advance(&players(back),back).is_none());
+        assert_eq!(w.job.as_ref().unwrap().deadline,back+890_000_000);
+        let end=back+890_000_000;
+        assert!(w.advance(&players(end),end).unwrap().contains("expired"));
     }
     #[test]
     fn restores_time_left_loot_and_broken_objects_without_partial_load(){

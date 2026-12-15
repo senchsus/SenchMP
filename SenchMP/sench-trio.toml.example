@@ -2,6 +2,8 @@
 server = "127.0.0.1:7777"
 name = "Player1"
 password = ""
+# Start solo. After the prologue in free roam press Ctrl+F5 to join.
+# Set false to disable the mod entirely on the next launch.
 enabled = true
 overlay = true
 puppets = true

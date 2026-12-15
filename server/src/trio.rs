@@ -17,6 +17,7 @@ struct Job {
     start:[f64;3],
     count:u32,
     deadline:u64,
+    paused:Option<u64>,
     leaving:bool,
 }
 
@@ -39,7 +40,7 @@ impl World {
 
     fn loot_object(&mut self, pos:[f64;3], now:u64)->Option<String>{
         self.loot=self.loot.saturating_add(1);
-        let job=self.job.get_or_insert(Job{start:pos,count:0,deadline:now.saturating_add(900_000_000),leaving:false});
+        let job=self.job.get_or_insert(Job{paused:None,start:pos,count:0,deadline:now.saturating_add(900_000_000),leaving:false});
         if distance(job.start,pos)>65. || job.leaving {return None;}
         job.count+=1;
         job.leaving=job.count>=2;
@@ -47,7 +48,17 @@ impl World {
     }
 
     fn advance(&mut self, states:&[(u8,u64,PlayerState)], now:u64)->Option<String>{
-        let job=self.job.as_ref()?;
+        let job=self.job.as_mut()?;
+        // Never charge offline time or allow the escape streak to span a disconnect.
+        let together = states.len()==3 && states.iter().all(|(_,at,_)| now.saturating_sub(*at)<1_000_000);
+        if !together {
+            self.clear_since=None;
+            job.paused.get_or_insert(now);
+            return None;
+        }
+        if let Some(at)=job.paused.take() {
+            job.deadline=job.deadline.saturating_add(now.saturating_sub(at));
+        }
         if now>=job.deadline {
             self.job=None;
             self.clear_since=None;
