@@ -1349,6 +1349,15 @@ impl Menu {
                 return (
                     p.map_or("PLAYER".to_string(), |p| p.name.to_uppercase()),
                     vec![
+                        if let Some((hash,_))=p.and_then(|peer|{
+                            let prefix=format!("{}'s character (",peer.name);
+                            view.models.iter().find(|(hash,label)| hash.is_some() && label.starts_with(&prefix))
+                        }) {
+                            row("Match character",Kind::Act,"","Use their current appearance on foot. Your story and save remain yours.",Op::Model(*hash))
+                        } else {
+                            locked("Match character","Unavailable","Same model or still loading. Check Appearance > Model on foot.")
+                        },
+                        row("Restore my character",Kind::Act,"","Return to the character from your own save.",Op::Model(None)),
                         row("Teleport to them", Kind::Act, p.and_then(|p| p.at).map(dist).unwrap_or_default(), "Far teleports wait for the ground to load before you land.", Op::ToPlayer(id)),
                         if in_car {
                             row("Get into their car", Kind::Act, "", "Puts you in a free seat of the car they're in.", Op::IntoCar(id))
