@@ -43,6 +43,11 @@ impl Server {
             for x in pos {v.extend(x.to_le_bytes());}
             v.push(*state);
         }
+        // Leave legacy worlds byte-compatible until the first crew rally.
+        if let Some(point)=w.checkpoint {
+            v.extend_from_slice(b"RLY1");
+            for x in point { v.extend(x.to_le_bytes()); }
+        }
         let digest=sha256(&v);
         v.extend(digest);
         Ok(v)
@@ -75,8 +80,14 @@ impl Server {
             let state=c.take::<1>()?[0];
             if !(1..=3).contains(&state) || objs.insert((model,pos.map(f32::to_bits)),(pos,state,seq as u64)).is_some(){return Err(invalid());}
         }
+        let checkpoint = if c.0.is_empty() { None } else {
+            if c.take::<4>()? != *b"RLY1" { return Err(invalid()); }
+            Some(c.position()?)
+        };
         if !c.0.is_empty(){return Err(invalid());}
         let w=self.trio.as_mut().ok_or_else(invalid)?;
+        w.checkpoint=checkpoint;
+        w.gathering=None;
         w.loot=loot;
         w.completed=completed;
         w.job=job;
@@ -99,8 +110,8 @@ impl Server {
         Ok(true)
     }
 
-    pub fn world_stamp(&self)->(u64,u32,u32,bool){
-        self.trio.as_ref().map(|w|(self.objects_seq,w.loot,w.completed,w.job.is_some())).unwrap_or_default()
+    pub fn world_stamp(&self)->(u64,u32,u32,bool,Option<[u32;3]>){
+        self.trio.as_ref().map(|w|(self.objects_seq,w.loot,w.completed,w.job.is_some(),w.checkpoint.map(|p|p.map(f32::to_bits)))).unwrap_or_default()
     }
 
     pub fn save_world(&self,path:&Path,now:u64)->io::Result<()>{
@@ -141,6 +152,25 @@ mod tests {
         let end=back+890_000_000;
         assert!(w.advance(&players(end),end).unwrap().contains("expired"));
     }
+    #[test]
+    fn rally_survives_restart_and_rejects_invalid_coordinates() {
+        let mut s=server();
+        let legacy=s.encode_world(0).unwrap();
+        let stamp=s.world_stamp();
+        let point=[15.,-20.,4.];
+        s.trio.as_mut().unwrap().checkpoint=Some(point);
+        assert_ne!(stamp,s.world_stamp());
+        let data=s.encode_world(0).unwrap();
+        let mut second=server();
+        second.decode_world(&data,0).unwrap();
+        assert_eq!(second.trio.as_ref().unwrap().checkpoint,Some(point));
+        s.trio.as_mut().unwrap().checkpoint=Some([f32::NAN;3]);
+        assert!(second.decode_world(&s.encode_world(0).unwrap(),0).is_err());
+        assert_eq!(second.trio.as_ref().unwrap().checkpoint,Some(point));
+        second.decode_world(&legacy,0).unwrap();
+        assert_eq!(second.trio.as_ref().unwrap().checkpoint,None);
+    }
+
     #[test]
     fn restores_time_left_loot_and_broken_objects_without_partial_load(){
         let mut s=server();
