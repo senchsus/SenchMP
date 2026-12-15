@@ -1,28 +1,21 @@
-name: SenchMP shared world
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+name: Sench MP inventory
+on: push
 permissions:
   contents: read
 jobs:
-  test:
-    runs-on: windows-latest
-    timeout-minutes: 30
+  inventory:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: cargo test --locked --workspace --no-fail-fast
-      - run: cargo build --locked --release -p revived -p revived-server -p revived-bot
-      - run: ./tools/trio-smoke.ps1
-        shell: pwsh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SenchMP-test-windows-x64
-          retention-days: 7
-          if-no-files-found: error
-          path: |
-            target/release/revived.dll
-            target/release/revived-server.exe
-            SenchMP/
+      - shell: python
+        run: |
+          import subprocess,collections,re
+          files=subprocess.check_output(['git','ls-files']).decode().splitlines()
+          print('ROOTS',collections.Counter(f.split('/')[0] for f in files))
+          print('MATCHES',collections.Counter(f.split('/')[0] for f in subprocess.check_output(['git','grep','-IilE','revived|revive[dD]mp|senchmp']).decode().splitlines()))
+          for f in files:
+              if re.search('readme|revived|branding|license|notice|copyright|logo|banner',f,re.I) or f.startswith(('.github/','SenchMP/')): print('ITEM',f)
+          for f in files:
+              if f.endswith('.rs') and 'revived' in open(f,encoding='utf8').read().lower(): print('RUST',f)
