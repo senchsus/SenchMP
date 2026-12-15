@@ -37,13 +37,13 @@ pub struct JoinRequest {
 pub fn check_name(name: &str) -> Result<(), String> {
     let n = name.trim();
     if n.is_empty() {
-        return Err("Choose a player name.".into());
+        return Err("Введи ник.".into());
     }
     if n.len() > 24 {
-        return Err(format!("Player names are at most 24 bytes; this one is {}.", n.len()));
+        return Err(format!("Ник занимает {} байт. Максимум 24.", n.len()));
     }
     if n.chars().any(char::is_control) {
-        return Err("A player name can't contain control characters.".into());
+        return Err("Убери управляющие символы из ника.".into());
     }
     Ok(())
 }
@@ -52,22 +52,22 @@ pub fn check_name(name: &str) -> Result<(), String> {
 pub fn parse_host(text: &str, port: u16) -> Result<(String, u16), String> {
     let t = text.trim();
     if t.is_empty() {
-        return Err("Enter the host's address (their Radmin VPN 26.x.x.x or Hamachi 25.x.x.x address).".into());
+        return Err("Введи IP ведущего из Radmin VPN или Hamachi.".into());
     }
     let (h, p) = match t.rsplit_once(':') {
         Some((h, p)) if !h.contains(':') => {
-            (h, p.parse::<u16>().map_err(|_| format!("\"{p}\" is not a port number."))?)
+            (h, p.parse::<u16>().map_err(|_| format!("«{p}» не является номером порта."))?)
         }
         _ => (t, port),
     };
     if p == 0 {
-        return Err("The port is 1 to 65535 (Sench MP's is 7777).".into());
+        return Err("Порт от 1 до 65535. По умолчанию 7777.".into());
     }
     if h.chars().any(|c| c.is_whitespace() || c == '/' || c == '\\') {
-        return Err(format!("\"{h}\" is not an address."));
+        return Err(format!("Неверный адрес «{h}»."));
     }
     if h.chars().all(|c| c.is_ascii_digit() || c == '.') && h.parse::<std::net::Ipv4Addr>().is_err() {
-        return Err(format!("\"{h}\" is not an IPv4 address (four numbers 0-255, like 26.12.34.56)."));
+        return Err(format!("«{h}» не является IPv4. Пример — 26.12.34.56."));
     }
     Ok((h.to_string(), p))
 }
@@ -76,10 +76,10 @@ pub fn parse_host(text: &str, port: u16) -> Result<(String, u16), String> {
 pub fn parse_extra(text: &str) -> Result<Vec<(String, String)>, String> {
     let mut out = Vec::new();
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
-        let (k, v) = line.split_once('=').ok_or_else(|| format!("\"{line}\" is not NAME=value."))?;
+        let (k, v) = line.split_once('=').ok_or_else(|| format!("Неверный формат «{line}». Нужен NAME=value."))?;
         let k = k.trim();
         if !k.starts_with("SENCHMP_") || !k[8..].chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || k.len() == 8 {
-            return Err(format!("\"{k}\": only SENCHMP_* settings go here (larp's launcher clears LARP_* ones)."));
+            return Err(format!("Допустимы только настройки SENCHMP_*. Проверь «{k}»."));
         }
         out.push((k.to_string(), v.trim().to_string()));
     }
@@ -163,21 +163,21 @@ pub fn plan(req: &JoinRequest) -> Result<(Plan, Vec<Problem>), Vec<Problem>> {
     let mut problems = Vec::new();
     let mut block = |t: String| problems.push(Problem { text: t, blocks: true });
     match saves::profile(&req.larp_root) {
-        Ok(saves::Profile::Interrupted) => block("Recover Solo on the Saves page first.".into()),
+        Ok(saves::Profile::Interrupted) => block("Восстанови одиночные сохранения перед запуском.".into()),
         Ok(saves::Profile::Solo | saves::Profile::Coop) if req.save.is_some() =>
-            block("Use the current save on Join. Restore a different save explicitly on Saves.".into()),
+            block("Используй текущий слот или выбери другой в сохранениях.".into()),
         Err(e) => block(e.to_string()),
         _ => {}
     }
     let check = larp::check(&req.larp_root);
     if req.larp_root.as_os_str().is_empty() {
-        block("Choose your Larp folder (the one with series-s.cmd and bin\\larp.exe) on the Larp page.".into());
+        block("Выбери папку Larp с series-s.cmd и bin\\larp.exe.".into());
     } else if !check.is_larp() {
-        block(format!("{} is not a Larp folder: it needs bin\\larp.exe and series-s.cmd.", req.larp_root.display()));
+        block(format!("В {} нужны bin\\larp.exe и series-s.cmd.", req.larp_root.display()));
     } else if !req.larp_root.join(req.console.script()).is_file() {
-        block(format!("This Larp folder has no {}.", req.console.script()));
+        block(format!("В папке Larp нет {}.", req.console.script()));
     } else if !check.game_ok {
-        block("Larp doesn't know where your game is yet: choose your game folder on the Larp page.".into());
+        block("Укажи папку игры в настройках Larp.".into());
     }
     if let Err(e) = check_name(&req.name) {
         block(e);
@@ -189,20 +189,20 @@ pub fn plan(req: &JoinRequest) -> Result<(Plan, Vec<Problem>), Vec<Problem>> {
     let dll = match &req.dll {
         Some(d) if d.is_file() => Some(d.clone()),
         Some(d) => {
-            block(format!("The Sench MP client DLL is missing: {}", d.display()));
+            block(format!("Нет файла клиента — {}", d.display()));
             None
         }
         None => {
-            block("No Sench MP client DLL found: keep the launcher in the unzipped Sench MP folder (beside mods\\).".into());
+            block("Распакуй архив целиком. Рядом с лаунчером нужна папка mods с DLL.".into());
             None
         }
     };
     let mut warnings = Vec::new();
     if let Some(s) = &req.save {
         if !s.exists() {
-            block(format!("The chosen save is gone: {}", s.display()));
+            block(format!("Не найдено сохранение — {}", s.display()));
         } else if !saves::is_zip_path(s) && saves::find_user(s).is_none() {
-            block(format!("That save has no {} folder: {}", saves::USER, s.display()));
+            block(format!("Нет папки {} в сохранении {}", saves::USER, s.display()));
         }
     }
     let env = match (&addr, environment(req, "", 0)) {
@@ -214,7 +214,7 @@ pub fn plan(req: &JoinRequest) -> Result<(Plan, Vec<Problem>), Vec<Problem>> {
         _ => None,
     };
     if req.console == Console::SeriesX {
-        warnings.push(Problem { text: "Sench MP is tested on Series S; Series X should work but is heavier.".into(), blocks: false });
+        warnings.push(Problem { text: "Проверено на Series S. Series X требует больше ресурсов.".into(), blocks: false });
     }
     if problems.iter().any(|p| p.blocks) {
         return Err(problems);
@@ -222,16 +222,16 @@ pub fn plan(req: &JoinRequest) -> Result<(Plan, Vec<Problem>), Vec<Problem>> {
     let (host, port) = addr.unwrap();
     let dll = dll.unwrap();
     let dll_name = dll.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let mut steps = vec![format!("Put {dll_name} in Larp\\mods (older Sench MP DLLs go to mods-off)")];
+    let mut steps = vec![format!("Установить {dll_name} в Larp\\mods, старые версии перенести в mods-off")];
     match &req.save {
         Some(s) => steps.push(format!(
-            "Start from the save \"{}\" (larp's current save is backed up first)",
+            "Запустить сохранение «{}» после резервного копирования",
             s.file_name().unwrap_or_default().to_string_lossy()
         )),
-        None => steps.push("Keep the save larp has now".into()),
+        None => steps.push("Оставить текущее сохранение".into()),
     }
     steps.push(format!(
-        "Start larp ({}) as \"{}\", connecting to {host}:{port}",
+        "Запустить Larp ({}) под ником «{}» на {host}:{port}",
         req.console.label(),
         req.name.trim()
     ));
@@ -313,22 +313,22 @@ pub fn stamp() -> String {
 pub fn launch(req: &JoinRequest, plan: &Plan, cache: &Path) -> io::Result<Vec<String>> {
     let mut notes = prepare(req, plan, cache)?;
     start(&req.larp_root, &plan.script, &plan.env)?;
-    notes.push(format!("Started larp as \"{}\" -> {}:{}", req.name.trim(), plan.host, plan.port));
+    notes.push(format!("Запущен Larp под ником «{}» на {}:{}", req.name.trim(), plan.host, plan.port));
     Ok(notes)
 }
 
 /// Everything LAUNCH does before starting larp: the DLL into `mods\`, the chosen save into larp.
 pub fn prepare(req: &JoinRequest, plan: &Plan, cache: &Path) -> io::Result<Vec<String>> {
     if larp::is_running() {
-        return Err(io::Error::other("larp is already running: close it first."));
+        return Err(io::Error::other("Сначала закрой игру."));
     }
     let mut notes = Vec::new();
     for n in install_dll(&req.larp_root, &plan.dll)? {
-        notes.push(format!("Moved {n} to mods-off"));
+        notes.push(format!("Файл {n} перенесён в mods-off"));
     }
     if let Some(s) = &plan.save {
         if let Some(b) = use_save(&req.larp_root, s, cache)? {
-            notes.push(format!("Your previous save is in {}", b.display()));
+            notes.push(format!("Предыдущее сохранение в {}", b.display()));
         }
     }
     Ok(notes)
