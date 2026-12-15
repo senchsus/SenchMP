@@ -2534,6 +2534,12 @@ impl World {
         );
         drop(view);
         drop(roster);
+        // Project before the trainer can change the local ped.
+        let local_tag=if local_ok && super::trio() && INTERACTIVE.load(Relaxed) && !self.menu.hide_tags {
+            let at=unsafe {engine::position(local)};
+            super::real::live_camera().and_then(|c|c.project([at.x as f64,at.y as f64,at.z as f64+TAG_ABOVE_ROOT]))
+                .filter(|xy|xy.iter().all(|v|(0.0..=1.0).contains(v)))
+        } else {None};
         // A137: the trainer carries out what the menu (or a test command) asked, every tick.
         if local_ok {
             self.trainer_tick(local, peers);
@@ -2555,12 +2561,12 @@ impl World {
             }
         }
         self.blips.sync(&marks);
-        self.tags(peers);
+        self.tags(peers,local_tag);
     }
 
-    fn tags(&mut self, peers: &[Peer]) {
+    fn tags(&mut self, peers: &[Peer],local_tag:Option<[f32;2]>) {
         if self.movie.is_none()
-            && (self.menu.open
+            && (self.menu.open || local_tag.is_some()
                 || !peers.is_empty()
                 || peers.iter().any(|p| p.tag.is_some())
                 || ALERTS.try_lock().is_ok_and(|q| !q.is_empty()))
@@ -2641,10 +2647,19 @@ impl World {
             .filter_map(|p| Some((p.id, mark(p)?)))
             .collect();
         declutter(&mut marks, peers);
+        let me=LOCAL_ID.load(Relaxed) as u8;
+        let own=local_tag.filter(|_|me!=0 && super::IDENTITY.get().is_some());
         self.labels.retain(|id| {
+            if *id==me && own.is_some(){return true;}
             marks.iter().any(|(m, _)| m == id)
                 || m.invoke("root.playerTag", &tag_args(*id, "", "", &Mark::HIDE, extent, 0.0)) != Some(true)
         });
+        if let (Some(at),Some((name,_)))=(own,super::IDENTITY.get()) {
+            let mk=Mark{mode:1,at,angle:0.,scale:0.93,alpha:1.};
+            if m.invoke("root.playerTag",&tag_args(me,name,"",&mk,extent,0.))==Some(true) {
+                self.labels.insert(me);
+            }
+        }
         for (id, mk) in &marks {
             let p = peers.iter().find(|p| p.id == *id).unwrap();
             if m.invoke("root.playerTag", &tag_args(*id, &p.name, &dist_text(p.dist), mk, extent, -p.dist)) == Some(true) {
@@ -5846,7 +5861,7 @@ fn session_bar(peers: &[Peer]) -> [String; 5] {
 }
 
 /// Hide tags (but keep edge markers) further than this, metres.
-const MAX_TAG_DIST: f32 = 500.0;
+
 /// Edge markers sit this far inside the picture, as a fraction of its size.
 const EDGE_INSET: [f32; 2] = [0.045, 0.07];
 
@@ -5886,10 +5901,8 @@ fn mark(p: &Peer) -> Option<Mark> {
     let (lo, hi) = (EDGE_INSET, [1.0 - EDGE_INSET[0], 1.0 - EDGE_INSET[1]]);
     match (p.tag, p.behind_x) {
         (Some([x, y]), _) if (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y) => {
-            if d.is_finite() && d > MAX_TAG_DIST {
-                return None;
-            }
-            Some(Mark { mode: 1, at: [x, y], angle: 0.0, scale, alpha: if p.dead || p.lost { alpha * 0.5 } else { alpha } })
+
+            Some(Mark { mode: 1, at: [x, y], angle: 0.0, scale, alpha: if p.dead || p.lost { alpha * 0.7 } else { 1.0 } })
         }
         (Some([x, y]), _) => {
             // In front but off the picture: on the edge along the line from the centre (16:9).
@@ -5919,7 +5932,11 @@ fn tag_args<'a>(id: u8, name: &'a str, dist: &'a str, mk: &Mark, extent: [f32; 2
         // Nearer = larger depth = drawn on top.
         Arg::Num(if depth.is_finite() { depth as f64 } else { 0.0 }),
         // A85: the player's colour (tag icon, name, edge arrow), the same as in the session bar.
-        Arg::Int(super::blips::tint(id) as i32),
+        Arg::Int(if id as u32==LOCAL_ID.load(Relaxed) {
+            super::IDENTITY.get().map(|(_,c)|*c)
+        } else {
+            super::TAGS.lock().ok().and_then(|colors|colors.get(id as usize).copied().flatten())
+        }.unwrap_or_else(||super::blips::tint(id)) as i32),
     ]
 }
 
