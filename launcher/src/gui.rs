@@ -44,7 +44,7 @@ fn icons() -> FontFamily {
 
 pub fn run() {
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Sench MP Launcher")
+        .with_title("Лаунчер Sench MP")
         .with_inner_size([1280.0, std::env::var("SENCHMP_LAUNCHER_HEIGHT").ok().and_then(|h| h.parse().ok()).unwrap_or(860.0)])
         .with_min_inner_size([940.0, 640.0]);
     if let Some(icon) = icon() {
@@ -52,7 +52,7 @@ pub fn run() {
     }
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     let _ = eframe::run_native(
-        "Sench MP Launcher",
+        "Лаунчер Sench MP",
         options,
         Box::new(|cc| {
             let has_icons = setup(&cc.egui_ctx);
@@ -194,16 +194,16 @@ impl Page {
     const NAV: [Page; 7] = [Page::Duo, Page::Servers, Page::Host, Page::Saves, Page::Sessions, Page::Settings, Page::About];
     fn label(self) -> &'static str {
         match self {
-            Page::Duo => "Duo",
-            Page::Servers => "Servers",
-            Page::Settings => "Settings",
-            Page::Play => "Play",
-            Page::Host => "Host",
-            Page::Saves => "Saves",
-            Page::Sessions => "Sessions",
+            Page::Duo => "Дуо",
+            Page::Servers => "Серверы",
+            Page::Settings => "Настройки",
+            Page::Play => "Играть",
+            Page::Host => "Сервер",
+            Page::Saves => "Сохранения",
+            Page::Sessions => "Сеансы",
             Page::Larp => "Larp",
-            Page::About => "Info",
-            Page::Update => "Update",
+            Page::About => "Справка",
+            Page::Update => "Обновление",
         }
     }
     /// Segoe Fluent Icons / MDL2 glyph, and a fallback from egui's own fonts.
@@ -411,7 +411,7 @@ impl App {
             if let Some(server) = &mut self.server {
                 self.server_lines = host::tail(&server.log, 400);
                 if let Some(code) = server.exited() {
-                    self.server_note = Some((BAD(), format!("The server stopped (exit code {code}). Its output is below.")));
+                    self.server_note = Some((BAD(), format!("Сервер остановлен (код {code}). Подробности ниже.")));
                     self.server = None;
                     self.split_server = false;
                 }
@@ -608,7 +608,7 @@ fn pick_folder(_: &str) -> Option<PathBuf> {
 }
 #[cfg(windows)]
 fn pick_zip() -> Option<PathBuf> {
-    rfd::FileDialog::new().set_title("A save in a .zip").add_filter("ZIP", &["zip"]).pick_file()
+    rfd::FileDialog::new().set_title("Сохранение в ZIP").add_filter("ZIP", &["zip"]).pick_file()
 }
 #[cfg(not(windows))]
 fn pick_zip() -> Option<PathBuf> {
@@ -660,7 +660,7 @@ impl App {
     }
 
     fn duo_body(&mut self,ui:&mut Ui) {
-        title(ui,"Duo  /  Игра вдвоём");
+        title(ui,"Дуо  /  Игра вдвоём");
         ui.label(text("Войдите в одну сеть Radmin VPN. Один создаёт сервер, второй подключается к нему.",15.,SILVER()));
         let running=self.server.is_some();
         section(ui,"1   Сеть","У обоих игроков должен быть один и тот же адрес ведущего.");
@@ -840,19 +840,19 @@ impl App {
 
     fn play_body(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            if ui.link(text("Servers", 14.5, ACCENT_TEXT())).clicked() {
+            if ui.link(text("Серверы", 14.5, ACCENT_TEXT())).clicked() {
                 self.page = Page::Servers;
             }
-            ui.label(text("/  Join", 14.5, MUTED()));
+            ui.label(text("/  Подключение", 14.5, MUTED()));
         });
-        title(ui, "Join");
-        status_line(ui,GOOD(),"Solo and Co-op share the current game saves on this PC.");
-        section(ui, "You", "How the other players see you, and which console larp plays as.");
+        title(ui, "Войти");
+        status_line(ui,GOOD(),"Оба режима используют одни локальные слоты.");
+        section(ui, "Профиль", "Ник и профиль консоли.");
         card(ui, |ui| {
-            row(ui, "Player name", "1 to 24 letters. Shown on your name tag, the player list and the kill feed.", |ui| {
+            row(ui, "Ник", "До 24 байт. Виден над персонажем и в списке игроков.", |ui| {
                 field(ui, &mut self.s.name, ui.available_width(), "Jason", false);
             });
-            row(ui, "Console profile", self.s.console.hint(), |ui| {
+            row(ui, "Профиль консоли", self.s.console.hint(), |ui| {
                 egui::ComboBox::from_id_salt("console").width(ui.available_width() - 8.0).selected_text(text(self.s.console.label(), 15.0, INK())).show_ui(
                     ui,
                     |ui| {
@@ -864,20 +864,20 @@ impl App {
             });
         });
 
-        section(ui, "Server", "Direct connect: the host's address on your shared VPN (Radmin VPN 26.x.x.x or Hamachi 25.x.x.x).");
+        section(ui, "Сервер", "Адрес ведущего в Radmin VPN или Hamachi.");
         card(ui, |ui| {
-            row(ui, "Address", "Ask the host. \"address:port\" works too.", |ui| {
+            row(ui, "Адрес", "Можно указать порт через двоеточие.", |ui| {
                 field(ui, &mut self.s.host, ui.available_width() - 110.0, "26.12.34.56", false);
                 let mut port = if self.s.port == 0 { String::new() } else { self.s.port.to_string() };
                 if field(ui, &mut port, 92.0, "7777", false).changed() {
                     self.s.port = port.trim().parse().unwrap_or(0);
                 }
             });
-            row(ui, "Password", "The session password, if the host set one. Never saved.", |ui| {
-                field(ui, &mut self.password, ui.available_width(), "none", true);
+            row(ui, "Пароль", "Если ведущий задал пароль, введи его здесь.", |ui| {
+                field(ui, &mut self.password, ui.available_width(), "нет", true);
             });
             if !self.s.recent.is_empty() {
-                ui.label(strong("Recent servers", 15.5, INK()));
+                ui.label(strong("Недавние серверы", 15.5, INK()));
                 ui.add_space(2.0);
                 ui.horizontal_wrapped(|ui| {
                     for r in self.s.recent.clone() {
@@ -892,14 +892,14 @@ impl App {
             }
         });
 
-        section(ui, "Save", "What you start from. A free-roam save is best: the story prologue locks you into scenes.");
+        section(ui, "Сохранение", "Начни в свободном мире после пролога.");
         card(ui, |ui| {
             ui.horizontal(|ui| {
-                if segment(ui, self.s.save.is_none(), "Keep my current save").clicked() {
+                if segment(ui, self.s.save.is_none(), "Продолжить игру").clicked() {
                     self.s.save = None;
                 }
                 let chosen = self.s.save.is_some();
-                if segment(ui, chosen, "Import once").clicked() && !chosen {
+                if segment(ui, chosen, "Разовый импорт").clicked() && !chosen {
                     self.s.save = self.slots.first().map(|x| x.dir.clone()).or_else(|| self.entries.iter().find(|e| e.opened.is_ok()).map(|e| e.path.clone()));
                     if self.s.save.is_none() {
                         self.page = Page::Saves;
@@ -910,13 +910,13 @@ impl App {
             match &self.s.save {
                 None => {
                     let what = saves::newest_story(&self.current)
-                        .map(|s| format!("Plays on with the game's own saves (newest: {}, {}).", s.label(), s.slot_name()))
-                        .unwrap_or_else(|| "The game has no save yet: it starts a new one.".into());
+                        .map(|s| format!("Продолжить игру (последнее сохранение — {}, {}).", s.label(), s.slot_name()))
+                        .unwrap_or_else(|| "Сохранений нет. Начнётся новая игра.".into());
                     ui.label(text(what, 14.5, SILVER()));
                 }
                 Some(chosen) => {
                     let chosen = chosen.clone();
-                    let label = self.slots.iter().find(|x| x.dir == chosen).map(|x| format!("Slot · {} — {}", x.name, x.title())).or_else(|| {
+                    let label = self.slots.iter().find(|x| x.dir == chosen).map(|x| format!("Слот · {} — {}", x.name, x.title())).or_else(|| {
                         self.entries.iter().find(|e| e.path == chosen).map(|e| match &e.opened {
                             Ok(s) => s.label(),
                             Err(err) => format!("{} ({err})", path_text(&e.path)),
@@ -927,7 +927,7 @@ impl App {
                         .selected_text(text(label.unwrap_or_else(|| path_text(&chosen)), 15.0, INK()))
                         .show_ui(ui, |ui| {
                             for x in &self.slots {
-                                ui.selectable_value(&mut self.s.save, Some(x.dir.clone()), format!("Slot · {} — {}", x.name, x.title()));
+                                ui.selectable_value(&mut self.s.save, Some(x.dir.clone()), format!("Слот · {} — {}", x.name, x.title()));
                             }
                             for e in &self.entries {
                                 if let Ok(s) = &e.opened {
@@ -935,16 +935,16 @@ impl App {
                                 }
                             }
                         });
-                    ui.label(text("Your current save is moved to Larp\\save-backups first, never deleted.", 13.5, MUTED()));
+                    ui.label(text("Текущее сохранение попадёт в Larp\\save-backups.", 13.5, MUTED()));
                 }
             }
         });
 
         self.split_section(ui);
 
-        section(ui, "Advanced", "");
-        egui::CollapsingHeader::new(text("Extra Sench MP settings", 15.0, SILVER())).show(ui, |ui| {
-            ui.label(text("One SENCHMP_OPTION=value per line. Leave empty for defaults.", 13.5, MUTED()));
+        section(ui, "Дополнительно", "");
+        egui::CollapsingHeader::new(text("Настройки Sench MP", 15.0, SILVER())).show(ui, |ui| {
+            ui.label(text("По одной записи SENCHMP_OPTION=value на строку.", 13.5, MUTED()));
             ui.add(
                 egui::TextEdit::multiline(&mut self.s.extra)
                     .font(egui::TextStyle::Monospace)
@@ -961,7 +961,7 @@ impl App {
         match planned {
             Ok((_, warns)) => {
                 if self.notes.is_empty() {
-                    status_line(ui, GOOD(), "Ready to launch.");
+                    status_line(ui, GOOD(), "Можно запускать.");
                 }
                 for w in warns {
                     status_line(ui, WARN(), &w.text);
@@ -970,7 +970,7 @@ impl App {
             Err(problems) => {
                 let first = problems.iter().find(|p| p.blocks).map(|p| p.text.clone()).unwrap_or_default();
                 let more = problems.iter().filter(|p| p.blocks).count().saturating_sub(1);
-                let s = if more > 0 { format!("{first}  (+{more} more)") } else { first };
+                let s = if more > 0 { format!("{first}  (ещё {more})") } else { first };
                 status_line(ui, WARN(), &s);
             }
         }
@@ -988,10 +988,10 @@ impl App {
             Ok((p, _)) if split => {
                 let mut v: Vec<String> = p.steps.iter().take(p.steps.len().saturating_sub(1)).cloned().collect();
                 if self.s.split.local_server && self.server.is_none() {
-                    v.push(format!("Start a server on this PC (127.0.0.1:{})", self.s.hosting.port));
+                    v.push(format!("Запустить сервер на этом ПК (127.0.0.1:{})", self.s.hosting.port));
                 }
                 v.push(format!(
-                    "Start game 1 (left, {}) as \"{}\", then game 2 (right, {}) as \"{}\" on a copy of the save, both connecting to {}:{}",
+                    "Игра 1 (слева, {}) «{}», затем игра 2 (справа, {}) «{}» на копии сохранения. Адрес {}:{}",
                     self.s.split.control1.label(),
                     self.s.name.trim(),
                     self.s.split.control2.label(),
@@ -1010,8 +1010,8 @@ impl App {
         ui.with_layout(Layout::right_to_left(Align::Max), |ui| {
             clicked = launch_button(ui, ready).clicked() && ready;
             ui.add_space(10.0);
-            plain = sized_button(ui, "No mods", 120.0, can_plain, false)
-                .on_hover_text("Launch with no mods: plain larp, Sench MP not loaded, no server. Uses the same saves as Co-op.")
+            plain = sized_button(ui, "Без модов", 120.0, can_plain, false)
+                .on_hover_text("Запуск без модов и сервера с теми же сохранениями.")
                 .clicked()
                 && can_plain;
             ui.add_space(12.0);
@@ -1046,15 +1046,15 @@ impl App {
     fn split_section(&mut self, ui: &mut Ui) {
         section(
             ui,
-            "Split screen",
-            "Two games side by side on this PC, each with its own controls: test multiplayer by yourself, or play with someone next to you.",
+            "Разделённый экран",
+            "Два окна на одном ПК с раздельным управлением.",
         );
         card(ui, |ui| {
             ui.horizontal(|ui| {
-                if segment(ui, !self.s.split.on, "One game").clicked() {
+                if segment(ui, !self.s.split.on, "Одно окно").clicked() {
                     self.s.split.on = false;
                 }
-                if segment(ui, self.s.split.on, "Split screen (two games)").clicked() {
+                if segment(ui, self.s.split.on, "Два окна").clicked() {
                     self.s.split.on = true;
                 }
             });
@@ -1063,12 +1063,12 @@ impl App {
             }
             ui.add_space(12.0);
             let name2_hint = self.s.split.name2_or(&self.s.name);
-            row(ui, "Player 2 name", "The right-hand game's player.", |ui| {
+            row(ui, "Ник второго игрока", "Игрок справа.", |ui| {
                 field(ui, &mut self.s.split.name2, ui.available_width(), &name2_hint, false);
             });
-            for (n, side) in [(1u8, "left"), (2, "right")] {
-                let hint = if n == 1 { "Player 1 (your name above), on the left half of the screen." } else { "Player 2, on the right half." };
-                row(ui, &format!("Game {n} ({side}) plays with"), hint, |ui| {
+            for (n, side) in [(1u8, "слева"), (2, "справа")] {
+                let hint = if n == 1 { "Первый игрок слева." } else { "Второй игрок справа." };
+                row(ui, &format!("Игра {n} ({side}), управление"), hint, |ui| {
                     let c = if n == 1 { &mut self.s.split.control1 } else { &mut self.s.split.control2 };
                     egui::ComboBox::from_id_salt(("control", n)).width(ui.available_width() - 8.0).selected_text(text(c.label(), 15.0, INK())).show_ui(
                         ui,
@@ -1080,25 +1080,25 @@ impl App {
                     );
                 });
             }
-            row(ui, "Server", "A server on this PC needs nothing else. Or both games join the address under Server above.", |ui| {
-                if segment(ui, self.s.split.local_server, "On this PC").clicked() {
+            row(ui, "Сервер", "Выбери локальный сервер или адрес выше.", |ui| {
+                if segment(ui, self.s.split.local_server, "На этом ПК").clicked() {
                     self.s.split.local_server = true;
                 }
-                if segment(ui, !self.s.split.local_server, "The address above").clicked() {
+                if segment(ui, !self.s.split.local_server, "По адресу выше").clicked() {
                     self.s.split.local_server = false;
                 }
             });
             for line in [
-                "Controllers are numbered in the order Windows connected them: an Xbox controller's light shows its number (1 to 4).",
-                "Mouse & keyboard goes to whichever game window you last clicked; a controller always drives its own game.",
-                "Xbox-style (XInput) controllers only. A PlayStation controller works through Steam Input or DS4Windows.",
-                "Game 2 plays on a fresh copy of your current save and settings (Larp\\data-p2), made at each launch. It starts once game 1 is in the world.",
+                "Номера геймпадов от 1 до 4 в порядке подключения.",
+                "Клавиатура и мышь управляют активным окном. Геймпад закреплён за окном.",
+                "Нужен XInput. Для PlayStation используй Steam Input или DS4Windows.",
+                "Второе окно откроется после загрузки первого на копии данных из Larp\\data-p2.",
             ] {
                 ui.label(text(format!("•  {line}"), 13.5, MUTED()));
             }
             if let Some(Live::Split(run)) = &mut self.live {
                 ui.add_space(8.0);
-                let label = if run.waiting_for_second() { "Close game 1 (game 2 hasn't started)" } else { "Close both games" };
+                let label = if run.waiting_for_second() { "Закрыть первое окно" } else { "Закрыть оба окна" };
                 if button(ui, label).clicked() {
                     run.stop();
                 }
@@ -1124,7 +1124,7 @@ impl App {
     fn launch_join(&mut self, req: &join::JoinRequest, plan: &join::Plan) {
         let dir = match self.new_session("join", &plan.host, plan.port, vec![req.name.trim().to_string()]) {
             Ok(d) => d,
-            Err(e) => return self.notes.push((BAD(), format!("Couldn't make the session folder: {e}"))),
+            Err(e) => return self.notes.push((BAD(), format!("Ошибка создания папки. {e}"))),
         };
         let mut plan = plan.clone();
         for (k, v) in plan.env.iter_mut() {
@@ -1144,7 +1144,7 @@ impl App {
             }
             Err(e) => {
                 let _ = sessions::delete(&dir);
-                self.notes.push((BAD(), format!("Couldn't start: {e}")));
+                self.notes.push((BAD(), format!("Ошибка запуска. {e}")));
             }
         }
     }
@@ -1153,7 +1153,7 @@ impl App {
     fn launch_split(&mut self, req: &join::JoinRequest, plan: &join::Plan) {
         if self.s.split.local_server && self.server.is_none() {
             let Some(exe) = self.server_exe.clone() else {
-                return self.notes.push((BAD(), "No server\\senchmp-server.exe beside the launcher: can't start a local server.".into()));
+                return self.notes.push((BAD(), "Нет server\\senchmp-server.exe.".into()));
             };
             let mut hs = self.s.hosting.clone();
             hs.bind = "127.0.0.1".into();
@@ -1163,20 +1163,20 @@ impl App {
                     self.server = Some(srv);
                     self.server_bind = "127.0.0.1".into();
                     self.split_server = true;
-                    self.server_note = Some((GOOD(), format!("Running on 127.0.0.1:{} for split screen (only this PC can join).", hs.port)));
-                    self.notes.push((GOOD(), format!("Started a server on 127.0.0.1:{}", hs.port)));
+                    self.server_note = Some((GOOD(), format!("Сервер двух окон на 127.0.0.1:{} (только этот ПК).", hs.port)));
+                    self.notes.push((GOOD(), format!("Сервер запущен на 127.0.0.1:{}", hs.port)));
                 }
-                Err(e) => return self.notes.push((BAD(), format!("Couldn't start the server: {e}"))),
+                Err(e) => return self.notes.push((BAD(), format!("Ошибка запуска сервера. {e}"))),
             }
         }
         let notes = match join::prepare(req, plan, &config::cache()) {
             Ok(n) => n,
-            Err(e) => return self.notes.push((BAD(), format!("Couldn't start: {e}"))),
+            Err(e) => return self.notes.push((BAD(), format!("Ошибка запуска. {e}"))),
         };
         let names = vec![req.name.trim().to_string(), self.s.split.name2_or(&req.name)];
         let dir = match self.new_session("split", &plan.host, plan.port, names) {
             Ok(d) => d,
-            Err(e) => return self.notes.push((BAD(), format!("Couldn't make the session folder: {e}"))),
+            Err(e) => return self.notes.push((BAD(), format!("Ошибка создания папки. {e}"))),
         };
         let games = split::games(&req.larp_root, self.s.console, &plan.env, &req.name, &self.s.split, &dir);
         match split::Running::start(&req.larp_root, &dir, games, self.s.split.layout) {
@@ -1191,30 +1191,30 @@ impl App {
             }
             Err(e) => {
                 let _ = sessions::delete(&dir);
-                self.notes.push((BAD(), format!("Couldn't start game 1: {e}")));
+                self.notes.push((BAD(), format!("Ошибка запуска первого окна. {e}")));
             }
         }
     }
 
-    /// "No mods": larp by itself (LARP_NO_MODS=1), the normal save and settings.
+    /// "Без модов": larp by itself (LARP_NO_MODS=1), the normal save and settings.
     fn launch_plain(&mut self) {
         self.notes.clear();
         let Some(root) = self.s.larp_root.clone() else {
             return;
         };
         if larp::is_running() {
-            return self.notes.push((WARN(), "larp is already running: close it first.".into()));
+            return self.notes.push((WARN(), "Сначала закрой игру.".into()));
         }
         match saves::profile(&root) {
             Ok(saves::Profile::Solo | saves::Profile::Coop | saves::Profile::Original)=>{},
-            _=>return self.notes.push((WARN(),"Recover the interrupted save on Saves first.".into())),
+            _=>return self.notes.push((WARN(),"Восстанови сохранение перед запуском.".into())),
         }
         match larp::start_plain(&root, self.s.console) {
             Ok(child) => {
-                self.notes.push((GOOD(), format!("Started larp with no mods ({}). Its log: Larp\\logs\\play.log", self.s.console.label())));
+                self.notes.push((GOOD(), format!("Запуск без модов ({}). Журнал в Larp\\logs\\play.log", self.s.console.label())));
                 self.live = Some(Live::Plain(child));
             }
-            Err(e) => self.notes.push((BAD(), format!("Couldn't start larp: {e}"))),
+            Err(e) => self.notes.push((BAD(), format!("Ошибка запуска. {e}"))),
         }
     }
 
@@ -1255,17 +1255,17 @@ impl App {
                     srv.stop();
                 }
                 self.split_server = false;
-                self.server_note = Some((MUTED(), "Split screen's server stopped with its games.".into()));
+                self.server_note = Some((MUTED(), "Сервер остановлен вместе с играми.".into()));
             }
             if let Some(dir) = dir {
                 if let Some(mut m) = sessions::read_meta(&dir) {
                     m.ended = Some(chrono::Utc::now().timestamp());
                     let _ = sessions::write_meta(&dir, &m);
                 }
-                self.notes.push((MUTED(), "The game closed. Its stats are on the Sessions page.".into()));
+                self.notes.push((MUTED(), "Статистика доступна в разделе «Сеансы».".into()));
                 self.sessions_at = None;
             } else {
-                self.notes.push((MUTED(), "larp closed.".into()));
+                self.notes.push((MUTED(), "Игра закрыта.".into()));
             }
         }
     }
@@ -1283,16 +1283,16 @@ impl App {
     }
 
     fn sessions_body(&mut self, ui: &mut Ui) {
-        title(ui, "Sessions");
+        title(ui, "Сеансы");
         ui.label(text(
-            "Every game you launch from here, newest first: how long it lasted, who was there, your ping, and what went out of sync. Read from the Sench MP logs, so a session still running shows what it has so far.",
+            "История запусков, длительность, игроки, задержка и ошибки синхронизации. Новые записи сверху.",
             14.5,
             MUTED(),
         ));
         ui.add_space(6.0);
         if self.sessions.is_empty() {
             card(ui, |ui| {
-                ui.label(text("No sessions yet. Press LAUNCH on Play; when the game closes its stats show up here.", 14.5, MUTED()));
+                ui.label(text("Статистика появится после запуска игры через лаунчер.", 14.5, MUTED()));
             });
             return;
         }
@@ -1313,15 +1313,15 @@ impl App {
                         ui.vertical(|ui| {
                             let when_text = when(sess.started().max(0) as u64);
                             let mode = match sess.meta.mode.as_str() {
-                                "split" => " · split screen",
+                                "split" => " · два окна",
                                 _ => "",
                             };
-                            let state = if live { "  · running now" } else { "" };
+                            let state = if live { "  · в игре" } else { "" };
                             ui.label(strong(format!("{when_text}{mode}{state}"), 15.5, if live { NEON() } else { INK() }));
                             ui.label(text(session_line(sess), 13.5, MUTED()));
                         });
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let r = ui.add(egui::Button::new(text(if open { "Hide" } else { "Details" }, 14.0, INK())).min_size(egui::vec2(84.0, 32.0)));
+                            let r = ui.add(egui::Button::new(text(if open { "Скрыть" } else { "Подробнее" }, 14.0, INK())).min_size(egui::vec2(84.0, 32.0)));
                             if r.clicked() {
                                 self.session_open = if open { None } else { Some(sess.started()) };
                             }
@@ -1337,19 +1337,19 @@ impl App {
                         ui.add_space(8.0);
                         for (i, g) in sess.games.iter().enumerate() {
                             if sess.games.len() > 1 {
-                                ui.label(strong(format!("Game {} · {}", i + 1, g.name.clone().unwrap_or_default()), 15.0, ACCENT_TEXT()));
+                                ui.label(strong(format!("Игра {} · {}", i + 1, g.name.clone().unwrap_or_default()), 15.0, ACCENT_TEXT()));
                             }
                             game_details(ui, g);
                             ui.add_space(6.0);
                         }
                         if sess.games.is_empty() {
-                            ui.label(text("No Sench MP log for this session (the game may not have loaded the mod).", 14.0, WARN()));
+                            ui.label(text("Нет журнала Sench MP. Возможно, мод не загрузился.", 14.0, WARN()));
                         }
                         if let Some(n) = &sess.note {
                             ui.label(text(n, 13.0, FAINT()));
                         }
                         if let Some(d) = &sess.dir {
-                            if button(ui, "Open the session's folder").on_hover_text("Its logs, to send to the agents").clicked() {
+                            if button(ui, "Открыть папку сеанса").on_hover_text("Журналы для диагностики").clicked() {
                                 open_folder(d);
                             }
                         }
@@ -1360,7 +1360,7 @@ impl App {
         if let Some(d) = delete {
             self.confirm = None;
             if let Err(e) = sessions::delete(&d) {
-                self.notes.push((BAD(), format!("Couldn't delete it: {e}")));
+                self.notes.push((BAD(), format!("Ошибка удаления. {e}")));
             }
             self.sessions_at = None;
         }
@@ -1372,9 +1372,9 @@ impl App {
     }
 
     fn saves_body(&mut self, ui: &mut Ui) {
-        title(ui, "Saves");
+        title(ui, "Сохранения");
         ui.label(text(
-            "The game keeps its own save slots (what its Load menu shows). Here you can back them all up, keep copies under names you choose, send them to a friend, or start from someone else's. Close larp first: the game writes its saves while it runs.",
+            "Перед изменением сохранений закрой игру. Можно создать копию всех слотов или загрузить чужое сохранение.",
             14.5,
             MUTED(),
         ));
@@ -1384,7 +1384,7 @@ impl App {
         let root = self.s.larp_root.clone();
         let has_current = !self.current.is_empty();
 
-        section(ui, "Shared story", "Solo and Co-op use the same local game saves. Save in game before leaving. No transfer is needed.");
+        section(ui, "Общий сюжет", "Оба режима используют одни локальные слоты. Перед выходом сохранись в игре.");
         card(ui, |ui| {
             let Some(r)=root.as_deref() else {return;};
             let state=match saves::profile(r) {
@@ -1393,22 +1393,22 @@ impl App {
             };
             let (label,action)=match state {
                 saves::Profile::Original=>{
-                    status_line(ui,GOOD(),"One save library for Solo and Co-op.");
+                    status_line(ui,GOOD(),"Одна библиотека сохранений для обоих режимов.");
                     return;
                 }
-                saves::Profile::Solo=>("Your former Solo save is live in both modes.","Use old Co-op instead"),
-                saves::Profile::Coop=>("Your former Co-op save is live in both modes.","Use old Solo instead"),
-                saves::Profile::Interrupted=>("Switch interrupted. Recover before launching.","Recover Solo"),
+                saves::Profile::Solo=>("Активны прежние одиночные сохранения.","Взять совместные"),
+                saves::Profile::Coop=>("Активны прежние совместные сохранения.","Взять одиночные"),
+                saves::Profile::Interrupted=>("Переключение прервано. Восстанови данные.","Восстановить одиночные"),
             };
             ui.label(text(label,14.5,INK()));
             ui.add_enabled_ui(self.live.is_none(),|ui| {
                 if state!=saves::Profile::Interrupted {
-                    ui.label(text("Keep the current saves or switch once to the other set below. Archiving moves the unused set to Backups.",13.5,MUTED()));
-                    if button(ui,"Keep current and archive other").clicked() {
+                    ui.label(text("При архивации неиспользуемый набор попадёт в резервные копии.",13.5,MUTED()));
+                    if button(ui,"Оставить текущие, остальные в архив").clicked() {
                         self.act(|app,root| {
                             saves::keep_shared(root,state)?;
                             app.s.save=None;
-                            app.save_notes.push((GOOD(),"Shared saves ready. Previous set available in Backups.".into()));
+                            app.save_notes.push((GOOD(),"Общие сохранения готовы. Старый набор в резервных копиях.".into()));
                             Ok(())
                         });
                         return;
@@ -1418,7 +1418,7 @@ impl App {
                     self.act(|app,root| {
                         saves::switch_profile(root,state)?;
                         app.s.save=None;
-                        app.save_notes.push((GOOD(),"Both modes now use the selected saves.".into()));
+                        app.save_notes.push((GOOD(),"Выбранные сохранения доступны в обоих режимах.".into()));
                         Ok(())
                     });
                 }
@@ -1427,34 +1427,34 @@ impl App {
         // the game's own save slots
         section(
             ui,
-            "In-game saves right now",
-            "The save slots inside the game, as its Load menu lists them. LAUNCH plays with these unless you pick another save on Play.",
+            "Текущие сохранения",
+            "Слоты из меню загрузки. Используются при запуске по умолчанию.",
         );
         card(ui, |ui| {
             if !has_current {
-                ui.label(text("No save yet (or the Larp folder isn't set). The game makes one when you play.", 14.5, MUTED()));
+                ui.label(text("Сохранений нет или не указана папка Larp.", 14.5, MUTED()));
             }
             for s in saves::story(&self.current) {
                 slot_row(ui, s);
             }
             let rest: Vec<String> = self.current.iter().filter(|s| !s.is_story()).map(|s| s.slot_name()).collect();
             if !rest.is_empty() {
-                ui.label(text(format!("Also part of this save: {} (not slots you load; they always come along).", rest.join(", ")), 13.0, FAINT()));
+                ui.label(text(format!("Связанные файлы — {}.", rest.join(", ")), 13.0, FAINT()));
             }
             ui.add_space(10.0);
-            ui.label(text("Every button below works on all of these at once, as one save.", 13.5, MUTED()));
+            ui.label(text("Действия ниже затрагивают все слоты сразу.", 13.5, MUTED()));
             ui.add_space(4.0);
-            action(ui, "Copies them into Larp\\save-backups. Get them back with Restore under Backups below.", |ui| {
-                if ui.add_enabled(has_current, egui::Button::new(text("Back up now", 14.5, INK())).min_size(egui::vec2(150.0, 34.0))).clicked() {
+            action(ui, "Копия в Larp\\save-backups. Вернуть её можно в разделе резервных копий.", |ui| {
+                if ui.add_enabled(has_current, egui::Button::new(text("Создать копию", 14.5, INK())).min_size(egui::vec2(150.0, 34.0))).clicked() {
                     self.act(|app, root| {
                         saves::backup_now(root, &join::stamp()).map(|d| {
-                            app.save_notes.push((GOOD(), format!("Backed up to {}", d.display())));
+                            app.save_notes.push((GOOD(), format!("Копия в {}", d.display())));
                         })
                     });
                 }
             });
-            action(ui, "Packs them into one .zip file to send a friend. They add it on their Saves page with \"Add save zip…\".", |ui| {
-                if ui.add_enabled(has_current, egui::Button::new(text("Export as zip…", 14.5, INK())).min_size(egui::vec2(150.0, 34.0))).clicked() {
+            action(ui, "Собрать ZIP для друга. Он сможет выбрать «Добавить ZIP».", |ui| {
+                if ui.add_enabled(has_current, egui::Button::new(text("Экспорт в ZIP…", 14.5, INK())).min_size(egui::vec2(150.0, 34.0))).clicked() {
                     if let Some(r) = &root {
                         let title = saves::newest_story(&self.current).map(|s| s.label()).unwrap_or_else(|| "save".into());
                         self.export(&saves::larp_saves(r).join(saves::USER), &title);
@@ -1462,35 +1462,35 @@ impl App {
                 }
             });
             if let Some(r) = &root {
-                action(ui, "Shows the game's save files in Explorer.", |ui| {
-                    if ui.add(egui::Button::new(text("Open saves folder", 14.5, INK())).min_size(egui::vec2(150.0, 34.0))).clicked() {
+                action(ui, "Показать файлы в проводнике.", |ui| {
+                    if ui.add(egui::Button::new(text("Папка сохранений", 14.5, INK())).min_size(egui::vec2(150.0, 34.0))).clicked() {
                         open_folder(&saves::larp_saves(r));
                     }
                 });
             }
             ui.add_space(10.0);
-            ui.label(strong("Keep a copy as a Sench MP slot", 15.0, INK()));
+            ui.label(strong("Создать слот Sench MP", 15.0, INK()));
             ui.label(text(
-                "Copies all the in-game saves above under a name you choose (say, before a mission), so you can come back to exactly this point later. The copies are listed under Sench MP save slots.",
+                "Сохрани все игровые слоты под одним именем, чтобы вернуться к ним позже.",
                 13.5,
                 MUTED(),
             ));
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                field(ui, &mut self.slot_name, 260.0, "Name, e.g. Boat free roam", false);
+                field(ui, &mut self.slot_name, 260.0, "Название, например «Перед миссией»", false);
                 let ok = has_current && !self.slot_name.trim().is_empty();
-                if ui.add_enabled(ok, egui::Button::new(text("Save to slot", 14.5, INK())).min_size(egui::vec2(0.0, 34.0))).clicked() {
+                if ui.add_enabled(ok, egui::Button::new(text("Сохранить в слот", 14.5, INK())).min_size(egui::vec2(0.0, 34.0))).clicked() {
                     let name = self.slot_name.clone();
                     let replace = self.confirm.as_deref() == Some(Path::new(&name));
                     self.act(|app, root| match saves::store_slot(root, &config::slots_dir(), &name, replace) {
                         Ok(d) => {
-                            app.save_notes.push((GOOD(), format!("Saved as slot \"{}\"", d.file_name().unwrap_or_default().to_string_lossy())));
+                            app.save_notes.push((GOOD(), format!("Сохранено в слот «{}»", d.file_name().unwrap_or_default().to_string_lossy())));
                             app.slot_name.clear();
                             app.confirm = None;
                             Ok(())
                         }
                         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                            app.save_notes.push((WARN(), format!("{e}. Click Save to slot again to replace it.")));
+                            app.save_notes.push((WARN(), format!("{e}. Для замены нажми «Сохранить в слот» ещё раз.")));
                             app.confirm = Some(PathBuf::from(&name));
                             Ok(())
                         }
@@ -1501,11 +1501,11 @@ impl App {
         });
 
         // slots
-        section(ui, "Sench MP save slots", "Copies you named, each holding every in-game save from that moment (existing save folders are kept in place). Load now swaps it into the game; Next launch does that when you press LAUNCH.");
+        section(ui, "Слоты Sench MP", "Каждый слот содержит все сохранения на момент копирования. Загрузи сразу или при запуске.");
         let slots = self.slots.clone();
         card(ui, |ui| {
             if slots.is_empty() {
-                ui.label(text("None yet. Use \"Keep a copy as a Sench MP slot\" above.", 14.5, MUTED()));
+                ui.label(text("Слотов пока нет. Создай слот выше.", 14.5, MUTED()));
             }
             for x in &slots {
                 let next = self.s.save.as_ref() == Some(&x.dir);
@@ -1515,7 +1515,7 @@ impl App {
                     |ui| {
                         ui.vertical(|ui| {
                             ui.label(strong(&x.name, 15.5, INK()));
-                            ui.label(text(format!("Latest: {} · kept {}", x.title(), when(x.modified)), 13.0, MUTED()));
+                            ui.label(text(format!("Последнее изменение — {} · копия от {}", x.title(), when(x.modified)), 13.0, MUTED()));
                         });
                     },
                     |ui| {
@@ -1523,13 +1523,13 @@ impl App {
                             let dir = x.dir.clone();
                             self.act_any(|app| {
                                 saves::delete_stored(&config::slots_dir(), &dir).map(|_| {
-                                    app.save_notes.push((MUTED(), "Slot deleted.".into()));
+                                    app.save_notes.push((MUTED(), "Слот удалён.".into()));
                                 })
                             });
                         }
                         match &mut self.renaming {
                             Some((dir, name)) if *dir == x.dir => {
-                                if button(ui, "Cancel").clicked() {
+                                if button(ui, "Отмена").clicked() {
                                     self.renaming = None;
                                 } else if button(ui, "OK").clicked() {
                                     let (dir, name) = (dir.clone(), name.clone());
@@ -1542,27 +1542,27 @@ impl App {
                                         })
                                     });
                                 } else {
-                                    field(ui, name, 180.0, "New name", false);
+                                    field(ui, name, 180.0, "Новое имя", false);
                                 }
                             }
                             _ => {
-                                if button(ui, "Rename").on_hover_text("Change this slot's name").clicked() {
+                                if button(ui, "Переименовать").on_hover_text("Изменить имя слота").clicked() {
                                     self.renaming = Some((x.dir.clone(), x.name.clone()));
                                 }
                             }
                         }
-                        if button(ui, "Export…").on_hover_text("Save this slot as a .zip to send a friend").clicked() {
+                        if button(ui, "Экспорт…").on_hover_text("Сохранить слот в ZIP для друга").clicked() {
                             self.export(&x.user(), &x.name.clone());
                         }
-                        if !next && button(ui, "Next launch").on_hover_text("Start from this slot when you press LAUNCH").clicked() {
+                        if !next && button(ui, "При запуске").on_hover_text("Начать с этого слота при следующем запуске").clicked() {
                             self.s.save = Some(x.dir.clone());
                         }
-                        if button(ui, "Load now").on_hover_text("Put it in larp now (your current save is backed up first)").clicked() {
+                        if button(ui, "Загрузить").on_hover_text("Сначала создаётся резервная копия.").clicked() {
                             let dir = x.dir.clone();
                             let name = x.name.clone();
                             self.act(|app, root| {
                                 join::use_save(root, &dir, &config::cache()).map(|b| {
-                                    app.save_notes.push((GOOD(), format!("Loaded slot \"{name}\" into larp{}", backed_up(&b))));
+                                    app.save_notes.push((GOOD(), format!("Загружен слот «{name}»{}", backed_up(&b))));
                                 })
                             });
                         }
@@ -1572,11 +1572,11 @@ impl App {
         });
 
         // backups
-        section(ui, "Backups", "Made automatically every time the launcher swaps the game's save (and with Back up now), so nothing is ever lost. In Larp\\save-backups, newest first.");
+        section(ui, "Резервные копии", "Создаются вручную и при замене сохранений. Папка Larp\\save-backups, новые копии сверху.");
         let backups = self.backups.clone();
         card(ui, |ui| {
             if backups.is_empty() {
-                ui.label(text("No backups yet.", 14.5, MUTED()));
+                ui.label(text("Копий пока нет.", 14.5, MUTED()));
             }
             for b in &backups {
                 stored_row(
@@ -1585,26 +1585,26 @@ impl App {
                     |ui| {
                         ui.vertical(|ui| {
                             ui.label(strong(backup_time(&b.name), 15.0, INK()));
-                            ui.label(text(format!("Latest: {}", b.title()), 13.0, MUTED()));
+                            ui.label(text(format!("Последняя — {}", b.title()), 13.0, MUTED()));
                         });
                     },
                     |ui| {
                         if self.delete_button(ui, &b.dir) {
                             let (dir, root) = (b.dir.clone(), root.clone());
                             self.act_any(|app| {
-                                let root = root.ok_or_else(|| std::io::Error::other("no Larp folder"))?;
-                                saves::delete_stored(&saves::backups_dir(&root), &dir).map(|_| app.save_notes.push((MUTED(), "Backup deleted.".into())))
+                                let root = root.ok_or_else(|| std::io::Error::other("папка Larp не указана"))?;
+                                saves::delete_stored(&saves::backups_dir(&root), &dir).map(|_| app.save_notes.push((MUTED(), "Копия удалена.".into())))
                             });
                         }
-                        if button(ui, "Export…").on_hover_text("Save this backup as a .zip to send a friend").clicked() {
-                            self.export(&b.user(), &format!("backup {}", b.name));
+                        if button(ui, "Экспорт…").on_hover_text("Сохранить копию в ZIP для друга").clicked() {
+                            self.export(&b.user(), &format!("копия {}", b.name));
                         }
-                        if button(ui, "Restore").on_hover_text("Put this backup in larp (your current save is backed up first)").clicked() {
+                        if button(ui, "Восстановить").on_hover_text("Сначала создаётся копия текущих сохранений.").clicked() {
                             let dir = b.dir.clone();
                             let when = backup_time(&b.name);
                             self.act(|app, root| {
                                 join::use_save(root, &dir, &config::cache()).map(|nb| {
-                                    app.save_notes.push((GOOD(), format!("Restored the backup from {when}{}", backed_up(&nb))));
+                                    app.save_notes.push((GOOD(), format!("Восстановлена копия от {when}{}", backed_up(&nb))));
                                 })
                             });
                         }
@@ -1612,19 +1612,19 @@ impl App {
                 );
             }
             if let Some(r) = &root {
-                if saves::backups_dir(r).is_dir() && button(ui, "Open backups folder").clicked() {
+                if saves::backups_dir(r).is_dir() && button(ui, "Открыть папку копий").clicked() {
                     open_folder(&saves::backups_dir(r));
                 }
             }
         });
 
         // elsewhere
-        section(ui, "Saves from elsewhere", "Folders or .zip files holding 0009000000000001 (a friend's export, a free-roam save). Pick one on Play, or here.");
+        section(ui, "Другие сохранения", "Папки и ZIP с каталогом 0009000000000001.");
         let mut remove = None;
         let mut use_it = None;
         card(ui, |ui| {
             if self.entries.is_empty() {
-                ui.label(text("None yet. Add a save folder or zip below.", 14.5, MUTED()));
+                ui.label(text("Добавь папку или архив ниже.", 14.5, MUTED()));
             }
             for (i, e) in self.entries.iter().enumerate() {
                 let chosen = self.s.save.as_ref() == Some(&e.path);
@@ -1634,11 +1634,11 @@ impl App {
                     |ui| {
                         ui.vertical(|ui| match &e.opened {
                             Ok(s) => {
-                                let head = saves::newest_story(&s.slots).map(|x| x.label()).unwrap_or_else(|| "Save".into());
+                                let head = saves::newest_story(&s.slots).map(|x| x.label()).unwrap_or_else(|| "Сохранение".into());
                                 ui.label(strong(head, 15.5, INK()));
-                                let kind = if s.is_zip() { "zip" } else { "folder" };
+                                let kind = if s.is_zip() { "zip" } else { "папка" };
                                 let n = saves::story(&s.slots).len();
-                                ui.label(text(format!("{n} in-game save{} · {kind} · {}", if n == 1 { "" } else { "s" }, path_text(&e.path)), 13.0, MUTED()));
+                                ui.label(text(format!("Сохранений — {n}{} · {kind} · {}", if n == 1 { "" } else { "" }, path_text(&e.path)), 13.0, MUTED()));
                             }
                             Err(err) => {
                                 ui.label(strong(path_text(&e.path), 15.0, SILVER()));
@@ -1647,10 +1647,10 @@ impl App {
                         });
                     },
                     |ui| {
-                        if e.added && button(ui, "Remove").clicked() {
+                        if e.added && button(ui, "Убрать").clicked() {
                             remove = Some(i);
                         }
-                        if e.opened.is_ok() && !chosen && button(ui, "Next launch").clicked() {
+                        if e.opened.is_ok() && !chosen && button(ui, "При запуске").clicked() {
                             use_it = Some(e.path.clone());
                         }
                     },
@@ -1658,14 +1658,14 @@ impl App {
             }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if button(ui, "Add save folder…").clicked() {
-                    if let Some(p) = pick_folder("The folder holding 0009000000000001") {
+                if button(ui, "Добавить папку…").clicked() {
+                    if let Some(p) = pick_folder("Папка с каталогом 0009000000000001") {
                         self.s.library.retain(|q| *q != p);
                         self.s.library.insert(0, p);
                         self.reload_saves();
                     }
                 }
-                if button(ui, "Add save zip…").clicked() {
+                if button(ui, "Добавить ZIP…").clicked() {
                     if let Some(p) = pick_zip() {
                         self.s.library.retain(|q| *q != p);
                         self.s.library.insert(0, p);
@@ -1691,11 +1691,11 @@ impl App {
     fn act(&mut self, f: impl FnOnce(&mut Self, &Path) -> std::io::Result<()>) {
         self.save_notes.clear();
         let Some(root) = self.s.larp_root.clone() else {
-            self.save_notes.push((WARN(), "Choose your Larp folder first (Larp page).".into()));
+            self.save_notes.push((WARN(), "Укажи папку Larp в настройках.".into()));
             return;
         };
         if larp::is_running() {
-            self.save_notes.push((WARN(), "Close VODKA or larp before changing game saves.".into()));
+            self.save_notes.push((WARN(), "Перед изменением сохранений закрой игру.".into()));
             return;
         }
         if let Err(e) = f(self, &root) {
@@ -1714,11 +1714,11 @@ impl App {
         self.refresh_saves();
     }
 
-    /// "Delete", then "Delete? Click again" in red: true on the second click.
+    /// "Удалить", then "Delete? Click again" in red: true on the second click.
     fn delete_button(&mut self, ui: &mut Ui, dir: &Path) -> bool {
         let armed = self.confirm.as_deref() == Some(dir);
-        let label = if armed { text("Really delete?", 14.5, BAD()) } else { text("Delete", 14.5, SILVER()) };
-        if ui.add(egui::Button::new(label).min_size(egui::vec2(0.0, 34.0))).on_hover_text("Deletes it for good (asks once more)").clicked() {
+        let label = if armed { text("Точно удалить?", 14.5, BAD()) } else { text("Удалить", 14.5, SILVER()) };
+        if ui.add(egui::Button::new(label).min_size(egui::vec2(0.0, 34.0))).on_hover_text("Удаление навсегда с подтверждением").clicked() {
             if armed {
                 return true;
             }
@@ -1733,19 +1733,19 @@ impl App {
         let base: String = saves::slot_folder_name(title).unwrap_or_else(|_| "save".into());
         let name = format!("Sench MP save - {base} - {}.zip", join::stamp());
         #[cfg(windows)]
-        let out = rfd::FileDialog::new().set_title("Export the save").set_file_name(&name).add_filter("ZIP", &["zip"]).save_file();
+        let out = rfd::FileDialog::new().set_title("Экспорт сохранения").set_file_name(&name).add_filter("ZIP", &["zip"]).save_file();
         #[cfg(not(windows))]
         let out = Some(config::exports_dir().join(&name));
         let Some(out) = out else { return };
         match saves::export_zip(user, &out) {
             Ok(()) => {
-                self.save_notes.push((GOOD(), format!("Exported to {}. Send it to a friend: they add it with \"Add save zip…\".", out.display())));
+                self.save_notes.push((GOOD(), format!("Архив в {}. Друг может импортировать его кнопкой «Добавить ZIP».", out.display())));
                 #[cfg(windows)]
                 {
                     let _ = std::process::Command::new("explorer.exe").arg(format!("/select,{}", out.display())).spawn();
                 }
             }
-            Err(e) => self.save_notes.push((BAD(), format!("Couldn't export: {e}"))),
+            Err(e) => self.save_notes.push((BAD(), format!("Ошибка экспорта. {e}"))),
         }
     }
 
@@ -1757,11 +1757,11 @@ impl App {
     fn larp_body(&mut self, ui: &mut Ui) {
         title(ui, "Larp");
         ui.label(text(
-            "larp (the CNF build, github.com/larpcity/larp) runs the game; Sench MP is a mod it loads. Unzip larp's FULL release once and point the launcher at it.",
+            "Для запуска через Larp выбери папку полной сборки. Для VODKA открой «Дуо».",
             14.5,
             MUTED(),
         ));
-        section(ui, "Larp folder", "The folder with series-s.cmd and bin\\larp.exe.");
+        section(ui, "Папка Larp", "Папка с series-s.cmd и bin\\larp.exe.");
         card(ui, |ui| {
             ui.horizontal(|ui| {
                 let mut shown = self.s.larp_root.as_deref().map(path_text).unwrap_or_default();
@@ -1776,16 +1776,16 @@ impl App {
                     self.s.larp_root = (!shown.trim().is_empty()).then(|| larp::root_of(Path::new(shown.trim())));
                     self.last = Instant::now() - Duration::from_secs(10);
                 }
-                if button(ui, "Browse…").clicked() {
-                    if let Some(p) = pick_folder("Your Larp folder") {
+                if button(ui, "Обзор…").clicked() {
+                    if let Some(p) = pick_folder("Папка Larp") {
                         self.s.larp_root = Some(larp::root_of(&p));
                         self.last = Instant::now() - Duration::from_secs(10);
                     }
                 }
-                if button(ui, "Find it").clicked() {
+                if button(ui, "Найти").clicked() {
                     match larp::find() {
                         Some(p) => self.s.larp_root = Some(p),
-                        None => self.notes.push((WARN(), "No Larp folder in the usual places (Downloads, %LOCALAPPDATA%\\CNF-Larp, C:\\Larp).".into())),
+                        None => self.notes.push((WARN(), "Папка Larp не найдена.".into())),
                     }
                     self.last = Instant::now() - Duration::from_secs(10);
                 }
@@ -1793,35 +1793,35 @@ impl App {
             ui.add_space(8.0);
             let c = &self.larp;
             let ok = |b| if b { GOOD() } else { BAD() };
-            let exe = if c.has_exe { format!("bin\\larp.exe  ({:.1} MB)", c.exe_size as f64 / 1_048_576.0) } else { "bin\\larp.exe missing".into() };
+            let exe = if c.has_exe { format!("bin\\larp.exe  ({:.1} МБ)", c.exe_size as f64 / 1_048_576.0) } else { "Нет bin\\larp.exe".into() };
             status_line(ui, ok(c.has_exe), &exe);
-            status_line(ui, ok(c.has_series_s), if c.has_series_s { "series-s.cmd" } else { "series-s.cmd missing" });
+            status_line(ui, ok(c.has_series_s), if c.has_series_s { "series-s.cmd" } else { "Нет series-s.cmd" });
             status_line(
                 ui,
                 if c.has_series_x { GOOD() } else { WARN() },
-                if c.has_series_x { "series-x.cmd" } else { "series-x.cmd missing (Series X won't start)" },
+                if c.has_series_x { "series-x.cmd" } else { "Нет series-x.cmd для Series X" },
             );
         });
         section(
             ui,
-            "Game folder",
-            "Your own unpacked GTA VI 1.0.2.1 folder with game_scarlett_master.exe. Saved in larp's game-dir.txt, as its configure.cmd does.",
+            "Папка игры",
+            "Распакованная GTA VI 1.0.2.1 с game_scarlett_master.exe. Путь сохраняется в game-dir.txt.",
         );
         card(ui, |ui| {
             ui.horizontal(|ui| {
-                let shown = self.larp.game_dir.as_deref().map(path_text).unwrap_or_else(|| "not set".into());
+                let shown = self.larp.game_dir.as_deref().map(path_text).unwrap_or_else(|| "не задано".into());
                 ui.label(RichText::new(shown).family(FontFamily::Monospace).size(14.0).color(if self.larp.game_dir.is_some() { INK() } else { FAINT() }));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let can = self.larp.is_larp();
-                    if ui.add_enabled(can, egui::Button::new(text("Change…", 14.5, INK())).min_size(egui::vec2(0.0, 34.0))).clicked() {
-                        if let (Some(root), Some(p)) = (self.s.larp_root.clone(), pick_folder("Your game folder (game_scarlett_master.exe)")) {
+                    if ui.add_enabled(can, egui::Button::new(text("Изменить…", 14.5, INK())).min_size(egui::vec2(0.0, 34.0))).clicked() {
+                        if let (Some(root), Some(p)) = (self.s.larp_root.clone(), pick_folder("Папка игры (game_scarlett_master.exe)")) {
                             let game = larp::game_folder_of(&p);
                             if game.join(larp::GAME_EXE).is_file() {
                                 if let Err(e) = larp::write_game_dir(&root, &game) {
-                                    self.notes.push((BAD(), format!("Couldn't write game-dir.txt: {e}")));
+                                    self.notes.push((BAD(), format!("Ошибка записи game-dir.txt. {e}")));
                                 }
                             } else {
-                                self.notes.push((BAD(), format!("No {} in {}", larp::GAME_EXE, game.display())));
+                                self.notes.push((BAD(), format!("Нет {} в {}", larp::GAME_EXE, game.display())));
                             }
                             self.last = Instant::now() - Duration::from_secs(10);
                         }
@@ -1833,31 +1833,31 @@ impl App {
                 status_line(
                     ui,
                     if self.larp.game_ok { GOOD() } else { BAD() },
-                    if self.larp.game_ok { "game_scarlett_master.exe found" } else { "game_scarlett_master.exe not in that folder" },
+                    if self.larp.game_ok { "Найден game_scarlett_master.exe" } else { "Нет game_scarlett_master.exe" },
                 );
             }
         });
-        section(ui, "Sench MP files", "From the unzipped Sench MP release the launcher came in.");
+        section(ui, "Файлы Sench MP", "Из распакованного архива лаунчера.");
         card(ui, |ui| {
             let f = |p: &Option<PathBuf>| p.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
             match f(&self.dll) {
-                Some(n) => status_line(ui, GOOD(), &format!("Client: mods\\{n}")),
-                None => status_line(ui, BAD(), "Client DLL missing (senchmp.dll beside the launcher or in mods)"),
+                Some(n) => status_line(ui, GOOD(), &format!("Клиент — mods\\{n}")),
+                None => status_line(ui, BAD(), "Нет senchmp.dll рядом с лаунчером или в mods"),
             }
             match f(&self.server_exe) {
-                Some(n) => status_line(ui, GOOD(), &format!("Server: server\\{n}")),
-                None => status_line(ui, WARN(), "server\\senchmp-server.exe missing (only the host needs it)"),
+                Some(n) => status_line(ui, GOOD(), &format!("Сервер — server\\{n}")),
+                None => status_line(ui, WARN(), "Нет server\\senchmp-server.exe (нужен ведущему)"),
             }
             status_line(
                 ui,
                 if self.presets.is_some() { GOOD() } else { WARN() },
                 if self.presets.is_some() {
-                    "Places for the F8 teleport menu: presets\\locations.tsv"
+                    "Места для F8 — presets\\locations.tsv"
                 } else {
-                    "presets\\locations.tsv missing (the F8 menu's place list stays empty)"
+                    "Нет presets\\locations.tsv, список мест будет пуст"
                 },
             );
-            ui.label(text(format!("Release folder: {}", path_text(&self.release)), 13.0, FAINT()));
+            ui.label(text(format!("Папка сборки — {}", path_text(&self.release)), 13.0, FAINT()));
         });
         for (c, n) in &self.notes {
             status_line(ui, *c, n);
@@ -1878,7 +1878,7 @@ fn stored_row(ui: &mut Ui, highlighted: bool, info: impl FnOnce(&mut Ui), button
                 info(ui);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if highlighted {
-                        ui.label(text("Next launch starts here", 13.5, ACCENT_TEXT()));
+                        ui.label(text("Начать отсюда", 13.5, ACCENT_TEXT()));
                     }
                     buttons(ui);
                 });
@@ -1891,19 +1891,19 @@ fn stored_row(ui: &mut Ui, highlighted: bool, info: impl FnOnce(&mut Ui), button
 fn when(secs: u64) -> String {
     use chrono::TimeZone;
     match chrono::Local.timestamp_opt(secs as i64, 0) {
-        chrono::LocalResult::Single(t) if secs > 0 => t.format("%b %-d, %H:%M").to_string(),
-        _ => "unknown time".into(),
+        chrono::LocalResult::Single(t) if secs > 0 => t.format("%d.%m, %H:%M").to_string(),
+        _ => "время неизвестно".into(),
     }
 }
 
 /// A backup folder's name (yyyyMMdd-HHmmss, maybe with " (2)") as "Dec 8 2026, 10:05:00".
 fn backup_time(name: &str) -> String {
     let stem = name.split(' ').next().unwrap_or(name);
-    chrono::NaiveDateTime::parse_from_str(stem, "%Y%m%d-%H%M%S").map(|t| t.format("%b %-d %Y, %H:%M:%S").to_string()).unwrap_or_else(|_| name.to_string())
+    chrono::NaiveDateTime::parse_from_str(stem, "%Y%m%d-%H%M%S").map(|t| t.format("%d.%m.%Y, %H:%M:%S").to_string()).unwrap_or_else(|_| name.to_string())
 }
 
 fn backed_up(b: &Option<PathBuf>) -> String {
-    b.as_ref().map(|d| format!(" (the save it replaced is in {})", d.display())).unwrap_or_default()
+    b.as_ref().map(|d| format!(" (старое сохранение в {})", d.display())).unwrap_or_default()
 }
 
 /// One in-game save: which slot, the mission the game named it after, when it was saved.
@@ -1913,7 +1913,7 @@ fn slot_row(ui: &mut Ui, s: &saves::Slot) {
         let color = if s.kind() == saves::Kind::Autosave { ACCENT_TEXT() } else { SILVER() };
         ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, s.slot_name(), FontId::proportional(14.0), color);
         ui.label(strong(s.label(), 15.0, INK()));
-        ui.label(text(format!("· saved {}", when(s.modified)), 13.5, MUTED()));
+        ui.label(text(format!("· сохранено {}", when(s.modified)), 13.5, MUTED()));
     });
 }
 
@@ -1922,15 +1922,15 @@ fn session_line(s: &sessions::Session) -> String {
     let mut parts = vec![duration(s.seconds())];
     let players = s.games.iter().map(|g| g.players_max).max().unwrap_or(0);
     if players > 0 {
-        parts.push(format!("{players} player{}", if players == 1 { "" } else { "s" }));
+        parts.push(format!("игроков — {players}{}", if players == 1 { "" } else { "" }));
     }
     if let Some(p) = s.games.first().and_then(|g| g.ping_avg) {
-        parts.push(format!("ping {p:.1} ms"));
+        parts.push(format!("задержка {p:.1} мс"));
     }
     let sync: u64 = s.games.iter().map(|g| g.sync.iter().filter(|c| c.of.is_none()).map(|c| c.n).sum::<u64>()).sum();
-    parts.push(format!("{sync} sync problem{}", if sync == 1 { "" } else { "s" }));
+    parts.push(format!("ошибок синхронизации — {sync}{}", if sync == 1 { "" } else { "" }));
     let errors: u32 = s.games.iter().map(|g| g.error_count).sum();
-    parts.push(if errors == 0 { "no errors".into() } else { format!("{errors} error{}", if errors == 1 { "" } else { "s" }) });
+    parts.push(if errors == 0 { "без ошибок".into() } else { format!("ошибок — {errors}{}", if errors == 1 { "" } else { "" }) });
     let server = s.games.first().and_then(|g| g.server.clone()).unwrap_or_else(|| format!("{}:{}", s.meta.host, s.meta.port));
     if !server.trim_matches(':').is_empty() && server != ":0" {
         parts.push(server);
@@ -1941,9 +1941,9 @@ fn session_line(s: &sessions::Session) -> String {
 fn duration(secs: f64) -> String {
     let m = (secs / 60.0).round() as u64;
     match m {
-        0 => format!("{:.0} s", secs.max(0.0)),
-        1..=59 => format!("{m} min"),
-        _ => format!("{} h {} min", m / 60, m % 60),
+        0 => format!("{:.0} с", secs.max(0.0)),
+        1..=59 => format!("{m} мин"),
+        _ => format!("{} ч {} мин", m / 60, m % 60),
     }
 }
 
@@ -1957,50 +1957,50 @@ fn game_details(ui: &mut Ui, g: &sessions::Stats) {
         });
     };
     let lasted = match g.joined_seconds() {
-        Some(j) => format!("{} (in the session {})", duration(g.seconds), duration(j)),
-        None => format!("{} (never joined)", duration(g.seconds)),
+        Some(j) => format!("{} (в сеансе {})", duration(g.seconds), duration(j)),
+        None => format!("{} (без подключения)", duration(g.seconds)),
     };
-    kv(ui, "Lasted", lasted);
+    kv(ui, "Длительность", lasted);
     let others: Vec<String> = g.others.iter().cloned().collect();
     kv(
         ui,
-        "Players",
+        "Игроки",
         if g.players_max == 0 {
             "-".into()
         } else if others.is_empty() {
-            format!("{} at most (only you)", g.players_max)
+            format!("Максимум {} (только ты)", g.players_max)
         } else {
-            format!("{} at most · with {}", g.players_max, others.join(", "))
+            format!("Максимум {} · вместе с {}", g.players_max, others.join(", "))
         },
     );
     kv(
         ui,
-        "Ping",
+        "Задержка",
         match (g.ping_min, g.ping_avg, g.ping_max) {
             (Some(lo), Some(avg), Some(hi)) => {
-                format!("average {avg:.1} ms · lowest {lo:.1} ms · highest {hi:.1} ms ({} readings, one every 5 s)", g.ping_samples)
+                format!("Средняя {avg:.1} мс · минимум {lo:.1} мс · максимум {hi:.1} мс (замеров — {}, раз в 5 с)", g.ping_samples)
             }
-            _ => "no readings (not joined long enough)".into(),
+            _ => "Недостаточно данных".into(),
         },
     );
     if let Some(v) = &g.version {
-        kv(ui, "Sench MP build", v.clone());
+        kv(ui, "Версия Sench MP", v.clone());
     }
     if let Some(r) = &g.refused {
-        kv(ui, "Refused", r.clone());
+        kv(ui, "Отказ", r.clone());
     }
     if g.dropped {
-        kv(ui, "Ended by", "the server closing or going silent".into());
+        kv(ui, "Причина выхода", "сервер закрыт или перестал отвечать".into());
     }
     ui.add_space(4.0);
-    ui.label(strong("Out of sync", 14.5, INK()));
+    ui.label(strong("Рассинхронизация", 14.5, INK()));
     for c in &g.sync {
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(190.0, 20.0), Sense::hover());
             ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, c.what, FontId::proportional(14.0), MUTED());
             let n = match c.of {
                 Some(of) if of > 0 => {
-                    format!("{} of {} ({:.1}%)", c.n, of, c.n as f64 * 100.0 / of as f64)
+                    format!("{} из {} ({:.1}%)", c.n, of, c.n as f64 * 100.0 / of as f64)
                 }
                 _ => c.n.to_string(),
             };
@@ -2010,7 +2010,7 @@ fn game_details(ui: &mut Ui, g: &sessions::Stats) {
     }
     ui.add_space(4.0);
     ui.label(strong(
-        if g.error_count == 0 { "Errors: none".to_string() } else { format!("Errors: {}", g.error_count) },
+        if g.error_count == 0 { "Ошибок нет".to_string() } else { format!("Ошибок — {}", g.error_count) },
         14.5,
         if g.error_count == 0 { GOOD() } else { WARN() },
     ));
@@ -2030,7 +2030,7 @@ fn action(ui: &mut Ui, what: &str, button: impl FnOnce(&mut Ui)) {
 
 /// The big neon LAUNCH button: filled purple with a soft glow.
 fn launch_button(ui: &mut Ui, enabled: bool) -> egui::Response {
-    big_button(ui, "LAUNCH", enabled, true)
+    big_button(ui, "ЗАПУСК", enabled, true)
 }
 
 fn big_button(ui: &mut Ui, label: &str, enabled: bool, primary: bool) -> egui::Response {
