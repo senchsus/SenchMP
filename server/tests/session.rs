@@ -1179,3 +1179,30 @@ fn any_trio_member_can_rally_the_crew_once() {
         }));
     }
 }
+
+#[test]
+fn trio_log_needs_three_distinct_votes_and_rejects_replayed_stage() {
+    let mut w=World::new(Config::default());
+    w.server.enable_trio();
+    for name in ["Alice","Bob","Carol"] {
+        w.add(cfg(name,""));
+        w.run(8);
+    }
+    let send=|w:&mut World,i:usize,line:&str|{
+        w.clients[i].link.send_event(Event::Chat{id:0,text:line.into()});
+        w.run(12);
+    };
+    let latest=|w:&World,i:usize|chat(&w.clients[i]).into_iter().rev()
+        .find(|(id,t)|*id==0 && t.starts_with("Story log:")).unwrap().1;
+    for i in [0,0,1] {send(&mut w,i,"/story confirm 1");}
+    assert_eq!(latest(&w,2),"Story log: 0 1 2");
+    send(&mut w,2,"/story cancel");
+    assert_eq!(latest(&w,0),"Story log: 0 1 0");
+    for i in [2,0,1,1] {send(&mut w,i,"/story confirm 1");}
+    for i in 0..3 {assert_eq!(latest(&w,i),"Story log: 1 2 0");}
+    w.clients[2].link=ClientLink::new(cfg("Carol",""));
+    w.clients[2].events.clear();
+    w.run(20);
+    send(&mut w,2,"/story");
+    assert_eq!(latest(&w,2),"Story log: 1 2 0");
+}
