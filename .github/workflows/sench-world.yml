@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   tags:
+    if: github.event.head_commit.message != 'Publish Sench MP RU for VODKA'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -56,6 +57,7 @@ jobs:
           if-no-files-found: error
           path: package/
   launcher:
+    if: github.event.head_commit.message != 'Publish Sench MP RU for VODKA'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -100,43 +102,57 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  release_duo:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Sench MP Duo 2026.12.15'
-    needs: duo
+  release_ru:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Sench MP RU for VODKA'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_SHA: 7ccbdc2c83d7a245dab0465be88cec65aac9a60a
+      BUILD_RUN: '49601174065'
     steps:
+      - name: Confirm tested Windows build
+        run: |
+          set -eu
+          test "$(gh run view "$BUILD_RUN" --json headSha --jq .headSha)" = "$BUILD_SHA"
+          for i in {1..50}; do
+            result=$(gh run view "$BUILD_RUN" --json conclusion --jq .conclusion)
+            if [ "$result" = success ]; then exit 0; fi
+            if [ -n "$result" ] && [ "$result" != null ]; then exit 1; fi
+            sleep 15
+          done
+          exit 1
       - uses: actions/download-artifact@v4
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
           name: SenchMP-Duo-ready
-          path: duo
-      - name: Publish one tested Windows archive
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          path: pack
+      - name: Publish Sench MP
         run: |
           set -euo pipefail
-          archive=SenchMP-Duo-Windows-x64.zip
-          test -s duo/SenchMP-Launcher.exe
-          test -s duo/mods/senchmp.dll
-          test -s duo/server/senchmp-server.exe
-          test ! -e duo/mods/sench-trio.toml
-          test ! -e duo/server/senchmp-server.toml
-          (cd duo && zip -qr "../$archive" .)
+          test -s pack/mods/senchmp.dll
+          test -s pack/server/senchmp-server.exe
+          test -s pack/SenchMP-Launcher.exe
+          test ! -e pack/mods/sench-trio.toml
+          test ! -e pack/server/senchmp-server.toml
+          archive=SenchMP-Windows-x64.zip
+          (cd pack && zip -qr "../$archive" .)
           unzip -tq "$archive"
           cat > notes.md <<'END'
-          **Скачайте SenchMP-Duo-Windows-x64.zip в Assets.** Один архив для обоих игроков. Source code не нужен.
+          **Скачайте SenchMP-Windows-x64.zip**. Один архив для ведущего и друзей.
 
-          1. Полностью распакуйте ZIP в отдельную папку на каждом ПК. Сделайте резервные копии сохранений.
-          2. Зайдите в общую сеть Radmin VPN или LAN. Закройте игру. Откройте SenchMP-Launcher.exe → Duo.
-          3. Ведущий выбирает «Я ведущий», свой IPv4, пароль, ник, цвет и папку с vodka.exe. Нажмите «Установить и запустить сервер». Оставьте лаунчер открытым.
-          4. Друг выбирает «Я подключаюсь», тот же адрес и пароль, другой ник и свою папку игры. Нажмите «Установить и настроить клиент», затем «Проверить связь».
-          5. Запустите VODKA с нативными модами. После пролога в свободном мире подождите 10 секунд и нажмите Ctrl + F5. Меню открывается по F8.
+          Убран вызов проверки кат-сцены, на котором VODKA вылетала при загрузке мира до подключения. Переведены основные экраны лаунчера и меню F8. При загрузке возможна пауза задания.
 
-          Экспериментальная сборка. Проверены автоматические тесты и запуск сервера с тестовыми клиентами. Игра на двух ПК ещё не проверена. Запуск сюжетных роликов и оригинальные сохранения между ПК не синхронизируются.
+          Распакуйте архив полностью. При обновлении закройте игру, замените DLL в VODKA/mods и сохраните свой sench-trio.toml. Не передавайте конфиг с паролем.
+          Для новой игры откройте SenchMP-Launcher.exe → Дуо, укажите папку с vodka.exe, адрес ведущего, пароль и разные ники. Запустите VODKA с нативными модами. Через 10 секунд в свободном мире после пролога нажмите Ctrl + F5.
+
+          Экспериментальная сборка. Проверка на двух игровых ПК не завершена. Сюжетные сохранения между ПК не копируются.
           END
           echo >> notes.md
           echo "SHA-256: $(sha256sum "$archive" | cut -d' ' -f1)" >> notes.md
-          gh release create duo-2026.12.15 "$archive" --target "$GITHUB_SHA" --title "Sench MP Duo · Windows x64 · 15.12.2026" --notes-file notes.md --latest
-          gh release view duo-2026.12.15 --json assets --jq '.assets[].name' | grep -Fx "$archive"
+          gh release create sench-ru-2026.12.15 "$archive" --target "$BUILD_SHA" --title "Sench MP · Русская версия для VODKA" --notes-file notes.md --latest
+          gh release view sench-ru-2026.12.15 --json assets --jq '.assets[].name' | grep -Fx "$archive"
