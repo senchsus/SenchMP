@@ -322,8 +322,8 @@ class MenuPanel extends Sprite {
         var y = 0.0;
         // Header: the logo on the theme's fill colour.
         rect(g, FILL, 1, 0, y, W, 92);
-        var logo = text("SenchMP", 30, 0xFFFFFF, 0, y + 14, W, "center");
-        text("MULTIPLAYER MENU", 11, 0xFFFFFF, 0, y + 60, W, "center").alpha = 0.8;
+        var logo = text("Sench MP", 30, 0xFFFFFF, 0, y + 14, W, "center");
+        text("СЕТЕВАЯ ИГРА", 11, 0xFFFFFF, 0, y + 60, W, "center").alpha = 0.8;
         logo.x = 0;
         y += 92;
         // Title bar.
@@ -358,7 +358,7 @@ class MenuPanel extends Sprite {
             if (flags.indexOf("n") >= 0) {
                 var bx = lab.x + lab.width + 8;
                 rect(g, on ? 0xFFFFFF : NEON, on ? 0.25 : 0.22, bx, y + 11, 34, 16, 8);
-                text("NEW", 9, on ? ink : NEON, bx + 6, y + 13);
+                text("НОВ.", 9, on ? ink : NEON, bx + 6, y + 13);
             }
             var right = W - 14;
             switch (kind) {
