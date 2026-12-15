@@ -242,6 +242,7 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
     // Never set: larp ends the process without unloading mods. The leave on exit is the parting Bye
     // that DllMain sends on DLL_PROCESS_DETACH (core/parting.rs).
     let stop = Arc::new(AtomicBool::new(false));
+    let _=crate::game::IDENTITY.set((cfg.name.clone(),cfg.tag_color));
     let link_cfg = senchmp_net::ClientConfig {
         name: cfg.name.clone(),
         password: cfg.password.clone(),
