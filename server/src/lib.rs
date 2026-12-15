@@ -262,6 +262,14 @@ impl Server {
                     self.broadcast(event,Some(id));
                 }
                 Event::Chat { text, .. } => {
+                    if let (Some(w),Some(rgb))=(self.trio.as_mut(),text.strip_prefix("/tag ")) {
+                        if rgb.len()==6 && rgb.bytes().all(|b|b.is_ascii_hexdigit()) && !w.colors.contains_key(&id) {
+                            let value=u32::from_str_radix(rgb,16).unwrap();
+                            w.colors.insert(id,value);
+                            self.broadcast(Event::Chat{id:0,text:format!("Tag {id} {value:06X}")},None);
+                        }
+                        continue;
+                    }
                     if self.trio.is_some() && (text=="/story" || text.starts_with("/story ")) {
                         self.story_command(id,&text,now_us);
                         continue;
@@ -537,7 +545,7 @@ impl Server {
                     pl.pvp_known.clear();
                     if let Some(world)=self.trio.as_mut() {
                         pl.state=None;
-                        world.roster_changed(); world.signals.remove(&id);
+                        world.roster_changed(); world.colors.remove(&id); world.signals.remove(&id);
                         for (t,ev) in world.signals.values() {
                             if now_us.saturating_sub(*t)<4_000_000 {pl.conn.send_event(ev.clone());}
                         }
@@ -780,7 +788,7 @@ impl Server {
     fn remove(&mut self, id: u8, why: &'static str, now_us: u64) {
         if let Some(p) = self.players.remove(&id) {
             if let Some(world)=&mut self.trio {
-                world.roster_changed(); world.signals.remove(&id);
+                world.roster_changed(); world.colors.remove(&id); world.signals.remove(&id);
                 world.wanted.remove(&id);
                 world.clear_since=None;
             }
