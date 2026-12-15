@@ -24,6 +24,8 @@ pub struct Settings {
     /// Newest first, at most 8.
     pub recent: Vec<Recent>,
     /// The save to start from; None keeps larp's current save.
+    // A one-shot import must never replace later autosaves on startup.
+    #[serde(skip)]
     pub save: Option<PathBuf>,
     /// Saves the player added (folders or zips).
     pub library: Vec<PathBuf>,
@@ -154,4 +156,13 @@ mod tests {
         let partial: Settings = toml::from_str("name = \"Lucia\"").unwrap();
         assert_eq!((partial.name.as_str(), partial.port), ("Lucia", 7777));
     }
+}
+
+#[test]
+fn old_join_save_is_not_reapplied_over_new_progress() {
+    let mut settings: Settings = toml::from_str("save = 'older-slot'").unwrap();
+    assert!(settings.save.is_none());
+    settings.save = Some(PathBuf::from("chosen-once"));
+    let restored: Settings = toml::from_str(&toml::to_string(&settings).unwrap()).unwrap();
+    assert!(restored.save.is_none());
 }
