@@ -134,6 +134,7 @@ struct Types {
 pub struct Blips {
     marks: BTreeMap<u8, Mark>,
     types: Option<Types>,
+    resolved_at: Option<Instant>,
     style: Option<Style>,
     off: Option<bool>,
     pub created: u64,
@@ -155,6 +156,7 @@ impl Blips {
             return;
         }
         if ui::blip_mgr() == 0 {
+            self.types = None;
             // Loading or the map is torn down: the game dropped its blips; start over when it's back.
             if !self.marks.is_empty() {
                 self.lost += self.marks.len() as u64;
@@ -162,8 +164,11 @@ impl Blips {
             }
             return;
         }
-        if self.types.is_none() {
+        if self.types.is_none() || (self.types.as_ref().is_some_and(|t| t.foot == 0)
+            && self.resolved_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(2))) {
+            self.resolved_at = Some(Instant::now());
             self.types = Some(resolve_types());
+            self.note.clear();
         }
         let style = *self.style.get_or_insert_with(|| match std::env::var("SENCHMP_BLIP_STYLE").as_deref() {
             Ok("colour") | Ok("color") => Style::Colour,
