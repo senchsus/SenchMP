@@ -807,3 +807,43 @@ mod profile_tests {
         assert!(backups(root).is_empty());
     }
 }
+
+// Migration only. Both launch modes always use the live USER directory.
+// Move the inactive legacy tree into the regular Backups list without merging slots.
+pub fn keep_shared(root:&Path, expected:Profile)->io::Result<()> {
+    let inactive=match expected {
+        Profile::Solo=>"coop",
+        Profile::Coop=>"solo",
+        _=>return Err(io::Error::other("Choose an existing active profile first.")),
+    };
+    if profile(root)?!=expected {return Err(io::Error::other("Profile changed. Refresh first."));}
+    for path in [root.join("data"),root.join("data").join(TITLE_ID),larp_saves(root)] {
+        if !plain_dir(&path)? {return Err(io::Error::other("Game save folder missing."));}
+    }
+    checked_story(&larp_saves(root).join(USER))?;
+    let old=parked(root).join(inactive);
+    verify_tree(&old,0)?;
+    let backups=backups_dir(root);
+    plain_dir(&backups)?;
+    std::fs::create_dir_all(&backups)?;
+    let dest=free_dir(&backups,&format!("{}-legacy-{inactive}",crate::join::stamp()));
+    std::fs::create_dir(&dest)?;
+    std::fs::rename(old,dest.join(USER))
+}
+
+#[test]
+fn shared_story_preserves_coop_progress_and_archives_old_solo() {
+    let t=tempfile::tempdir().unwrap();
+    let root=t.path();
+    let active=tests::make_save(&larp_saves(root),"Solo 20");
+    switch_profile(root,Profile::Original).unwrap();
+    tests::make_save(&larp_saves(root),"Co-op 35");
+    assert!(keep_shared(root,Profile::Solo).is_err());
+    keep_shared(root,Profile::Coop).unwrap();
+    assert_eq!(profile(root).unwrap(),Profile::Original);
+    assert_eq!(slots(&active)[0].title.as_deref(),Some("Co-op 35"));
+    assert!(backups(root).iter().any(|b|b.name.contains("legacy-solo") && b.title()=="Solo 20"));
+    tests::make_save(&larp_saves(root),"Solo 40");
+    assert_eq!(profile(root).unwrap(),Profile::Original);
+    assert_eq!(slots(&active)[0].title.as_deref(),Some("Solo 40"));
+}
