@@ -14,6 +14,7 @@ pub struct HostSettings {
     pub max_players: u8,
     /// Opt in to the server's private, persistent three-player mode.
     pub trio: bool,
+    pub duo: bool,
     pub motd: String,
     /// World sync: the first player's game supplies traffic and pedestrians for everyone.
     pub world_sync: bool,
@@ -42,6 +43,7 @@ impl Default for HostSettings {
             port: crate::join::DEFAULT_PORT,
             max_players: 16,
             trio: false,
+            duo: false,
             motd: "Sench MP session".into(),
             world_sync: true,
             name: String::new(),
@@ -79,7 +81,7 @@ pub fn server_toml(s: &HostSettings) -> String {
         s.port,
         quoted(s.bind.trim()),
         quoted(&s.password),
-        if s.trio { 3 } else { s.max_players.clamp(1, 16) },
+        if s.trio && s.duo { 2 } else if s.trio { 3 } else { s.max_players.clamp(1, 16) },
         quoted(&s.motd),
         s.trio || s.world_sync,
         quoted(&revived_proto::info::clean(&s.name, revived_proto::info::MAX_SERVER_NAME)),
@@ -134,7 +136,7 @@ pub fn check(s: &HostSettings, server_exe: Option<&Path>) -> Vec<String> {
         v.push("Choose the address to host on (your Radmin VPN 26.x.x.x or Hamachi 25.x.x.x address).".into());
     }
     if s.trio && s.password.trim().is_empty() {
-        v.push("Private trio requires a server password.".into());
+        v.push("Private co-op requires a server password.".into());
     }
     if s.port == 0 {
         v.push("The port is 1 to 65535 (Sench MP's is 7777).".into());
@@ -183,7 +185,7 @@ impl Server {
     /// Writes the config beside the exe and starts it, its output going to a new log there.
     pub fn start(exe: &Path, s: &HostSettings) -> io::Result<Server> {
         if s.trio && s.password.trim().is_empty() {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Private trio requires a server password."));
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Private co-op requires a server password."));
         }
         let dir = exe.parent().ok_or_else(|| io::Error::other("no folder"))?;
         let config = dir.join("senchmp-server.toml");
@@ -192,7 +194,7 @@ impl Server {
         let out = std::fs::File::create(&log)?;
         let err = out.try_clone()?;
         let mut cmd = std::process::Command::new(exe);
-        if s.trio { cmd.arg("--trio"); }
+        if s.trio { cmd.arg(if s.duo {"--duo"} else {"--trio"}); }
         cmd.arg("--config").arg(&config).current_dir(dir).stdout(out).stderr(err);
         #[cfg(windows)]
         {
@@ -301,4 +303,15 @@ fn private_trio_requires_password_and_matches_server_rules() {
     assert_eq!(v["ambient"].as_bool(),Some(true));
     assert_eq!(v["pvp"].as_str(),Some("off"));
     assert!(!toml::from_str::<HostSettings>("max_players = 8").unwrap().trio);
+}
+
+#[test]
+fn duo_settings_keep_private_rules_and_old_presets_default_to_three() {
+    let mut settings:HostSettings=toml::from_str("trio = true").unwrap();
+    assert!(!settings.duo);
+    settings.duo=true;
+    let v:toml::Value=toml::from_str(&server_toml(&settings)).unwrap();
+    assert_eq!(v["max_players"].as_integer(),Some(2));
+    assert_eq!(v["ambient"].as_bool(),Some(true));
+    assert_eq!(v["pvp"].as_str(),Some("off"));
 }
