@@ -1446,6 +1446,10 @@ impl Menu {
                 if let Some(job)=mission::job(){
                     rows.push(row("Shared job",Kind::Info,"",job,Op::None));
                 }
+                if let Some([x,y,z])=mission::rally(){
+                    rows.push(row("Last crew rally",Kind::Act,dist(Vec3::new(x,y,z)),
+                        "Set GPS to the last objective reached together. Story saves stay separate.",Op::Objective(x,y)));
+                }
                 for (id,v) in mission::views(){
                     if !v.active && !v.scene {continue;}
                     let label=players.iter().find(|p|p.id==id).map_or("You",|p|p.name);
