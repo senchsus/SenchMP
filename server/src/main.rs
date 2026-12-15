@@ -15,7 +15,7 @@ use revived_net::Socket;
 use revived_server::record::{Rec, Recorder};
 use revived_server::{Config, LogLine, Server, TICK_US};
 
-const USAGE: &str = "usage: senchmp-server [--trio] [--config FILE] [--port N] [--bind ADDR] [--password PW] [--ambient] [--record DIR] [--pvp off|opt-in|on|teams]";
+const USAGE: &str = "usage: senchmp-server [--trio|--duo] [--config FILE] [--port N] [--bind ADDR] [--password PW] [--ambient] [--record DIR] [--pvp off|opt-in|on|teams]";
 
 static STOP: AtomicBool = AtomicBool::new(false);
 
@@ -71,7 +71,8 @@ fn load_config(args: &[String]) -> Result<Config, String> {
 
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let trio = args.first().is_some_and(|s| s == "--trio");
+    let duo = args.first().is_some_and(|s| s == "--duo");
+    let trio = duo || args.first().is_some_and(|s| s == "--trio");
     if trio { args.remove(0); }
     let mut cfg = match load_config(&args) {
         Ok(c) => c,
@@ -82,10 +83,10 @@ fn main() -> ExitCode {
     };
     if trio {
         if cfg.password.trim().is_empty() {
-            eprintln!("Private trio needs a password in the config");
+            eprintln!("Private co-op needs a password in the config");
             return ExitCode::from(2);
         }
-        cfg.max_players=3;
+        cfg.max_players=if duo {2} else {3};
         cfg.ambient=true;
         cfg.pvp=revived_server::pvp::Rule::parse("off").unwrap();
     }
@@ -120,10 +121,11 @@ fn main() -> ExitCode {
     if let Some(r) = &rec {
         log(format!("recording every player's path into {} (B107)", r.dir.display()));
     }
-    let world_path=std::path::PathBuf::from(format!("sench-{}.world",cfg.port));
+    let prefix=if duo {"sench-duo"} else {"sench"};
+    let world_path=std::path::PathBuf::from(format!("{prefix}-{}.world",cfg.port));
     let mut server = Server::new(cfg, version());
     if trio {
-        server.enable_trio();
+        if duo {server.enable_duo();} else {server.enable_trio();}
         match server.load_world(&world_path,now_us()) {
             Ok(true)=>log(format!("resumed {}",world_path.display())),
             Ok(false)=>log(format!("new world {}",world_path.display())),
@@ -135,6 +137,7 @@ fn main() -> ExitCode {
     }
     let mut saved=server.world_stamp();
     let mut next_save=0;
+    let mut attempted_revision=saved.5;
     let mut last_save=now_us();
     let send = |sock: &Socket, out: Vec<(revived_net::proto::Packet, SocketAddr)>| {
         for (p, to) in out {
@@ -183,9 +186,10 @@ fn main() -> ExitCode {
         if t >= next_tick {
             let out = server.tick(t);
             send(&sock, out);
-            if trio && t>=next_save {
+            if trio && (t>=next_save || server.world_stamp().5!=attempted_revision) {
                 next_save=t+1_000_000;
                 let stamp=server.world_stamp();
+                attempted_revision=stamp.5;
                 if stamp!=saved || (stamp.3 && t.saturating_sub(last_save)>=10_000_000) {
                     match server.save_world(&world_path,t) {
                         Ok(())=>{saved=stamp;last_save=t;}
