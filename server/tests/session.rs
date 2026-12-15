@@ -1235,3 +1235,19 @@ fn duo_caps_at_two_and_shares_cutscenes_rally_progress_and_escape() {
         }
     }
 }
+
+#[test]
+fn duo_color_is_sender_bound_replayed_and_not_spoofable() {
+    let mut w=World::new(Config::default());
+    w.server.enable_duo();
+    let a=w.add(cfg("alpha",""));
+    w.run(12);
+    for line in ["/tag 2 FF0000","/tag 7F55FF","/tag FFFFFF"] {
+        w.clients[a].link.send_event(Event::Chat{id:2,text:line.into()});
+        w.run(8);
+    }
+    let b=w.add(cfg("beta",""));
+    w.run(14);
+    let colors:Vec<_>=chat(&w.clients[b]).into_iter().filter(|(id,t)|*id==0 && t.starts_with("Tag ")).collect();
+    assert_eq!(colors,vec![(0,"Tag 1 7F55FF".into())]);
+}
