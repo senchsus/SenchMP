@@ -120,8 +120,22 @@ fn main() -> ExitCode {
     if let Some(r) = &rec {
         log(format!("recording every player's path into {} (B107)", r.dir.display()));
     }
+    let world_path=std::path::PathBuf::from(format!("sench-{}.world",cfg.port));
     let mut server = Server::new(cfg, version());
-    if trio {server.enable_trio();}
+    if trio {
+        server.enable_trio();
+        match server.load_world(&world_path,now_us()) {
+            Ok(true)=>log(format!("resumed {}",world_path.display())),
+            Ok(false)=>log(format!("new world {}",world_path.display())),
+            Err(e)=>{
+                eprintln!("Cannot read {}: {e}. Original left intact.",world_path.display());
+                return ExitCode::from(1);
+            }
+        }
+    }
+    let mut saved=server.world_stamp();
+    let mut next_save=0;
+    let mut last_save=now_us();
     let send = |sock: &Socket, out: Vec<(revived_net::proto::Packet, SocketAddr)>| {
         for (p, to) in out {
             if let Err(e) = sock.send(&p, to) {
@@ -169,6 +183,16 @@ fn main() -> ExitCode {
         if t >= next_tick {
             let out = server.tick(t);
             send(&sock, out);
+            if trio && t>=next_save {
+                next_save=t+1_000_000;
+                let stamp=server.world_stamp();
+                if stamp!=saved || (stamp.3 && t.saturating_sub(last_save)>=10_000_000) {
+                    match server.save_world(&world_path,t) {
+                        Ok(())=>{saved=stamp;last_save=t;}
+                        Err(e)=>{log(format!("world save failed: {e}"));next_save=t+10_000_000;}
+                    }
+                }
+            }
             if let Some(r) = &mut rec {
                 let recs = r.rec.feed(server.states());
                 if let Err(e) = r.write(recs) {
@@ -205,6 +229,12 @@ fn main() -> ExitCode {
         std::thread::sleep(Duration::from_millis(1));
     }
     send(&sock, server.shutdown());
+    if trio {
+        if let Err(e)=server.save_world(&world_path,now_us()){
+            eprintln!("World save failed: {e}");
+            return ExitCode::from(1);
+        }
+    }
     log("stopped".into());
     ExitCode::SUCCESS
 }

@@ -1,5 +1,7 @@
 //! A single vehicle transform is used for the driver and both passengers.
 use super::{Server,PlayerState};
+#[path="trio_save.rs"]
+mod save;
 
 #[derive(Default)]
 pub(super) struct World {
@@ -14,7 +16,7 @@ pub(super) struct World {
 struct Job {
     start:[f64;3],
     count:u32,
-    started:u64,
+    deadline:u64,
     leaving:bool,
 }
 
@@ -37,7 +39,7 @@ impl World {
 
     fn loot_object(&mut self, pos:[f64;3], now:u64)->Option<String>{
         self.loot=self.loot.saturating_add(1);
-        let job=self.job.get_or_insert(Job{start:pos,count:0,started:now,leaving:false});
+        let job=self.job.get_or_insert(Job{start:pos,count:0,deadline:now.saturating_add(900_000_000),leaving:false});
         if distance(job.start,pos)>65. || job.leaving {return None;}
         job.count+=1;
         job.leaving=job.count>=2;
@@ -46,7 +48,7 @@ impl World {
 
     fn advance(&mut self, states:&[(u8,u64,PlayerState)], now:u64)->Option<String>{
         let job=self.job.as_ref()?;
-        if now.saturating_sub(job.started)>=900_000_000 {
+        if now>=job.deadline {
             self.job=None;
             self.clear_since=None;
             return Some("Mission: time expired".into());

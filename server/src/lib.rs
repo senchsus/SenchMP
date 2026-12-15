@@ -364,6 +364,10 @@ impl Server {
                 }
                 // A123: a world object broke or was looted on a player's game: to everyone else, and kept.
                 Event::WorldObject { model, pos, state, .. } => {
+                    if self.trio.is_some() && (state&3==0 || pos.iter().any(|v|v.abs()>50000.)) {
+                        self.dropped_events+=1;
+                        continue;
+                    }
                     if pos.iter().all(|c| c.is_finite()) && self.players.get_mut(&id).is_some_and(|p| p.objects.take(now_us, combat::OBJECT_RATE, combat::OBJECT_BURST)) {
                         let key = (model, pos.map(f32::to_bits));
                         let key = if self.trio.is_some() {
@@ -374,13 +378,13 @@ impl Server {
                                     (d<0.12*0.12).then_some((*k,d))
                                 }).min_by(|a,b|a.1.total_cmp(&b.1)).map_or(key,|x|x.0)
                         } else {key};
-                        self.objects_seq += 1;
                         let s = self.objects.entry(key).or_insert((pos, 0, 0));
                         let old=s.1;
                         s.1 |= state & 3;
                         let merged=s.1;
                         let canonical=s.0;
                         if self.trio.is_some() && old==merged {continue;}
+                        self.objects_seq += 1;
                         s.2 = self.objects_seq;
                         // B124: drop the least recently reported (the map's own order is by model hash, so its
                         // first entry could be the one just added).

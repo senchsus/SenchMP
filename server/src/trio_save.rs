@@ -1,0 +1,175 @@
+//! Private per-server state. Only game-world facts, never players, secrets or GTA save files.
+use super::{Job, Server};
+use std::io::{self,Write,Read};
+use std::path::Path;
+use std::fs::{File,OpenOptions};
+use revived_net::proto::sha256;
+
+const LIMIT:u64=128*1024;
+const MAGIC:&[u8]=b"SENCH-WORLD-1";
+
+fn invalid()->io::Error {io::Error::new(io::ErrorKind::InvalidData,"invalid SenchMP world file")}
+
+struct Cursor<'a>(&'a [u8]);
+impl Cursor<'_> {
+    fn take<const N:usize>(&mut self)->io::Result<[u8;N]> {
+        let v=self.0.get(..N).ok_or_else(invalid)?.try_into().unwrap();
+        self.0=&self.0[N..];
+        Ok(v)
+    }
+    fn num(&mut self)->io::Result<u32>{Ok(u32::from_le_bytes(self.take()?))}
+    fn position(&mut self)->io::Result<[f32;3]> {
+        let p=[self.num()?,self.num()?,self.num()?].map(f32::from_bits);
+        if p.iter().all(|v|v.is_finite() && v.abs()<=50000.) {Ok(p)} else {Err(invalid())}
+    }
+}
+
+impl Server {
+    fn encode_world(&self,now:u64)->io::Result<Vec<u8>>{
+        let w=self.trio.as_ref().ok_or_else(invalid)?;
+        let mut v=MAGIC.to_vec();
+        v.extend(w.loot.to_le_bytes());
+        v.extend(w.completed.to_le_bytes());
+        if let Some(job)=&w.job {
+            v.push(job.count as u8);
+            for f in job.start {v.extend((f as f32).to_le_bytes());}
+            v.extend(job.deadline.saturating_sub(now).to_le_bytes());
+        } else {v.push(0);}
+        let mut objects:Vec<_>=self.objects.iter().collect();
+        objects.sort_unstable_by_key(|(_,(_,_,seq))|*seq);
+        v.extend((objects.len() as u32).to_le_bytes());
+        for ((model,_),(pos,state,_)) in objects {
+            v.extend(model.to_le_bytes());
+            for x in pos {v.extend(x.to_le_bytes());}
+            v.push(*state);
+        }
+        let digest=sha256(&v);
+        v.extend(digest);
+        Ok(v)
+    }
+
+    fn decode_world(&mut self,data:&[u8],now:u64)->io::Result<()> {
+        if data.len()<MAGIC.len()+32 || !data.starts_with(MAGIC){return Err(invalid());}
+        let (body,digest)=data.split_at(data.len()-32);
+        if sha256(body).as_slice()!=digest {return Err(invalid());}
+        let mut c=Cursor(&body[MAGIC.len()..]);
+        let loot=c.num()?;
+        let completed=c.num()?;
+        let count=c.take::<1>()?[0] as u32;
+        let job=match count {
+            0=>None,
+            1|2=>{
+                let start=c.position()?.map(f64::from);
+                let remaining=u64::from_le_bytes(c.take()?);
+                if remaining>900_000_000{return Err(invalid());}
+                Some(Job{start,count,leaving:count==2,deadline:now.saturating_add(remaining)})
+            }
+            _=>return Err(invalid())
+        };
+        let n=c.num()? as usize;
+        if n>crate::MAX_OBJECTS{return Err(invalid());}
+        let mut objs=std::collections::BTreeMap::new();
+        for seq in 1..=n {
+            let model=c.num()?;
+            let pos=c.position()?;
+            let state=c.take::<1>()?[0];
+            if !(1..=3).contains(&state) || objs.insert((model,pos.map(f32::to_bits)),(pos,state,seq as u64)).is_some(){return Err(invalid());}
+        }
+        if !c.0.is_empty(){return Err(invalid());}
+        let w=self.trio.as_mut().ok_or_else(invalid)?;
+        w.loot=loot;
+        w.completed=completed;
+        w.job=job;
+        w.clear_since=None;
+        self.objects=objs;
+        self.objects_seq=n as u64;
+        Ok(())
+    }
+
+    pub fn load_world(&mut self,path:&Path,now:u64)->io::Result<bool>{
+        let file=match File::open(path) {
+            Ok(f)=>f,
+            Err(e) if e.kind()==io::ErrorKind::NotFound=>return Ok(false),
+            Err(e)=>return Err(e)
+        };
+        let mut buf=Vec::new();
+        file.take(LIMIT+1).read_to_end(&mut buf)?;
+        if buf.len() as u64>LIMIT{return Err(invalid());}
+        self.decode_world(&buf,now)?;
+        Ok(true)
+    }
+
+    pub fn world_stamp(&self)->(u64,u32,u32,bool){
+        self.trio.as_ref().map(|w|(self.objects_seq,w.loot,w.completed,w.job.is_some())).unwrap_or_default()
+    }
+
+    pub fn save_world(&self,path:&Path,now:u64)->io::Result<()>{
+        let data=self.encode_world(now)?;
+        let temp=path.with_extension(format!("{}.tmp",std::process::id()));
+        let mut f=OpenOptions::new().write(true).create_new(true).open(&temp)?;
+        let result=f.write_all(&data).and_then(|_|f.sync_all());
+        drop(f);
+        let result=result.and_then(|_|std::fs::rename(&temp,path));
+        if result.is_err(){let _=std::fs::remove_file(temp);}
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn server()->Server {
+        let mut s=Server::new(crate::Config::default(),[0,2,0]);
+        s.enable_trio();
+        s
+    }
+    #[test]
+    fn restores_time_left_loot_and_broken_objects_without_partial_load(){
+        let mut s=server();
+        let pos=[4f32,5.,6.];
+        s.objects.insert((9,pos.map(f32::to_bits)),(pos,3,7));
+        let w=s.trio.as_mut().unwrap();
+        w.completed=5;
+        w.loot_object(pos.map(f64::from),100);
+        let mut data=s.encode_world(1_000_100).unwrap();
+        let mut restored=server();
+        restored.decode_world(&data,200).unwrap();
+        let w=restored.trio.as_ref().unwrap();
+        assert_eq!((w.completed,w.loot),(5,1));
+        assert_eq!(w.job.as_ref().unwrap().deadline,899_000_200);
+        assert_eq!(restored.objects.len(),1);
+        data[16]^=1;
+        assert!(restored.decode_world(&data,0).is_err());
+        assert_eq!(restored.objects.len(),1);
+        assert!(restored.decode_world(&data[..8],0).is_err());
+    }
+}
+
+#[cfg(test)]
+mod disk_tests {
+    use super::*;
+    #[test]
+    fn overwrites_atomically_and_resumes_after_two_restarts(){
+        let dir=std::env::temp_dir().join(format!("sench-trio-test-{}",std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path=dir.join("session.world");
+        let open=||{
+            let mut s=Server::new(crate::Config::default(),[0,2,0]);
+            s.enable_trio();
+            s
+        };
+        let mut a=open();
+        assert!(!a.load_world(&path,0).unwrap());
+        a.trio.as_mut().unwrap().loot_object([1.,2.,3.],1);
+        a.save_world(&path,2).unwrap();
+        let mut b=open();
+        assert!(b.load_world(&path,0).unwrap());
+        b.trio.as_mut().unwrap().loot_object([5.,6.,7.],10);
+        b.save_world(&path,100).unwrap();
+        let mut c=open();
+        assert!(c.load_world(&path,0).unwrap());
+        assert!(c.trio.unwrap().job.unwrap().leaving);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
+}
