@@ -1455,18 +1455,25 @@ impl Menu {
             Page::World if crate::game::trio() => {
                 use crate::game::mission;
                 let mut rows=Vec::new();
+                let size=mission::crew_size();
+                let views=mission::views();
+                let watching=views.iter().filter(|(_,v)|v.scene).count();
+                if watching>0 {
+                    rows.push(row("Cutscene",Kind::Info,format!("{watching}/{size}"),
+                        "Crew job paused. Wait until everyone is back in game.",Op::None));
+                }
                 rows.push(row("Story log",Kind::Act,"Refresh","Check saved crew milestones. GTA saves stay separate.",Op::StoryLog));
                 if let Some([personal,next,votes])=mission::story(){
                     rows.push(row("Personal best",Kind::Info,personal.to_string(),
                         "Keep your nickname to resume on this server.",Op::None));
                     if next>0 {
-                        rows.push(row(format!("Confirm stage {next}"),Kind::Act,format!("{votes}/3"),
-                            "Only after finishing together. Three votes save the stage permanently.",Op::StoryConfirm(next)));
+                        rows.push(row(format!("Confirm stage {next}"),Kind::Act,format!("{votes}/{size}"),
+                            "Only after finishing together. All votes save the stage permanently.",Op::StoryConfirm(next)));
                         if votes>0 {
                             rows.push(row("Cancel vote",Kind::Act,"","Clear all pending votes after failure or retry.",Op::StoryCancel));
                         }
                     } else {
-                        rows.push(row("Waiting for three",Kind::Info,"","Refresh once everyone joins.",Op::None));
+                        rows.push(row("Waiting for crew",Kind::Info,"","Refresh once everyone joins.",Op::None));
                     }
                 }
                 if let Some(job)=mission::job(){
@@ -1476,7 +1483,7 @@ impl Menu {
                     rows.push(row("Last crew rally",Kind::Act,dist(Vec3::new(x,y,z)),
                         "Set GPS to the last objective reached together. Story saves stay separate.",Op::Objective(x,y)));
                 }
-                for (id,v) in mission::views(){
+                for (id,v) in views{
                     if !v.active && !v.scene {continue;}
                     let label=players.iter().find(|p|p.id==id).map_or("You",|p|p.name);
                     rows.push(row(label,Kind::Info,if v.scene {"Cutscene"} else {"Story"},
@@ -1485,7 +1492,7 @@ impl Menu {
                         let close=|p:Vec3|mission::near_objective([p.x,p.y,p.z],pt);
                         let count=usize::from(close(here))+players.iter().filter(|p|p.at.is_some_and(close)).count();
                         let [x,y,z]=pt;
-                        rows.push(row(format!("Objective {}   {}/3 nearby",n+1,count.min(3)),Kind::Act,
+                        rows.push(row(format!("Objective {}   {}/{size} nearby",n+1,count.min(size)),Kind::Act,
                             dist(Vec3::new(x,y,z)),"Select to route to this position. Moving targets update on the map.",Op::Objective(x,y)));
                     }
                 }
