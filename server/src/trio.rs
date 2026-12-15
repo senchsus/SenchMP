@@ -280,16 +280,22 @@ impl World {
             if let super::Event::Mission {active,scene,points,..} = event {
                 if *scene { return None; }
                 if *active {
-                    // Simultaneous local missions may have unrelated destinations.
-                    if source.is_some() { return None; }
-                    source = Some((id,points));
+                    if source.is_none() { source = Some((id,points)); }
                 }
             }
         }
         let (id,points) = source?;
         let &goal = points.iter().find(|&&p| {
             p.iter().all(|v| v.is_finite() && v.abs() <= 50000.) &&
-            states.iter().all(|(_,_,s)| {
+            // If several games report missions, require the same destination on each.
+            self.signals.values().all(|(at,ev)| {
+                if now.saturating_sub(*at) >= 6_000_000 { return true; }
+                match ev {
+                    super::Event::Mission {active:true,points:other,..} =>
+                        other.iter().any(|q| distance(q.map(f64::from),p.map(f64::from)) < 3.),
+                    _ => true,
+                }
+            }) && states.iter().all(|(_,_,s)| {
                 let [x,y,z] = p.map(f64::from);
                 (x-s.pos[0]).hypot(y-s.pos[1]) <= 15. && (z-s.pos[2]).abs() <= 5.
             })
@@ -440,4 +446,19 @@ fn no_stage_confirmation_during_a_scene_even_if_only_one_peer_is_watching() {
     w.signals.clear();
     assert!(!w.vote(&party,2,1,4));
     assert!(w.vote(&party,1,1,5));
+}
+
+#[test]
+fn duo_rally_accepts_matching_missions_but_not_different_floors() {
+    let mut w=World::default();
+    w.duo=true;
+    let team=|t| [1,2].map(|id|(id,t,PlayerState{pos:[1.,2.,3.],health:100,..Default::default()}));
+    let signal=|id,z| (0,super::Event::Mission{id,active:true,scene:false,points:vec![[1.,2.,z]]});
+    w.signals.insert(1,signal(1,3.));
+    w.signals.insert(2,signal(2,8.));
+    assert!(w.rally(&team(0),0).is_none());
+    assert!(w.rally(&team(2_000_000),2_000_000).is_none());
+    w.signals.insert(2,signal(2,3.1));
+    assert!(w.rally(&team(2_100_000),2_100_000).is_none());
+    assert!(w.rally(&team(4_100_000),4_100_000).is_some());
 }
