@@ -1125,3 +1125,21 @@ fn trio_rejoin_under_loss_restores_job_and_objects_without_stale_story(){
     assert!(w.clients[c].events.iter().any(|e|matches!(e,LinkEvent::Event(Event::WorldObject{model:42,state:3,..}))));
     assert!(!w.clients[c].events.iter().any(|e|matches!(e,LinkEvent::Event(Event::Mission{active:true,..}))));
 }
+
+#[test]
+fn private_trio_refuses_wrong_password_and_fourth_connection() {
+    let mut w = World::new(Config{password:"crew".into(),..Config::default()});
+    w.server.enable_trio();
+    let wrong = w.add(cfg("wrong","other"));
+    w.run(10);
+    assert!(matches!(w.clients[wrong].link.state(),LinkState::Refused{reason:RefuseReason::Password,..}));
+    for name in ["alpha","bravo","charlie"] {
+        let i = w.add(cfg(name,"crew"));
+        w.run(10);
+        assert!(w.clients[i].link.player_id().is_some());
+    }
+    let fourth = w.add(cfg("delta","crew"));
+    w.run(10);
+    assert!(matches!(w.clients[fourth].link.state(),LinkState::Refused{reason:RefuseReason::Full,..}));
+    assert_eq!(w.server.player_count(),3);
+}

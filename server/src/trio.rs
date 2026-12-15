@@ -56,7 +56,7 @@ impl World {
         if !job.leaving {return None;}
         let safe=states.len()==3 && states.iter().all(|(id,t,p)| {
             now.saturating_sub(*t)<1_000_000 && p.health>0 && p.flags & revived_net::proto::flags::DEAD == 0 && distance(p.pos,job.start)>=150.
-                && !self.wanted.get(id).is_some_and(|(level,at)|*level>0 && now.saturating_sub(*at)<20_000_000)
+                && !self.wanted.get(id).is_some_and(|(level,_)|*level>0)
         });
         if !safe {self.clear_since=None;return None;}
         if now.saturating_sub(*self.clear_since.get_or_insert(now))<5_000_000 {return None;}
@@ -168,4 +168,28 @@ mod tests {
         align(&mut s,300_000);
         assert_eq!(s[0].2.pos[0],6.);
     }
+}
+
+#[test]
+fn escape_requires_five_uninterrupted_seconds_for_everyone() {
+    let mut world = World::default();
+    world.loot_object([0.;3], 0);
+    world.loot_object([10.,0.,0.], 1);
+    let mut tick = |t:u64, health, wanted:Option<u8>| {
+        let now = t * 1_000_000;
+        if let Some(level) = wanted { world.wanted.insert(2, (level,now)); }
+        let states = [1,2,3].map(|id| (id,now,PlayerState{
+            health: if id==3 {health} else {100}, pos:[160.,0.,0.], ..Default::default()
+        }));
+        world.advance(&states,now)
+    };
+    assert!(tick(1,100,Some(2)).is_none());
+    // An unchanged wanted level may not be reported again for minutes.
+    for t in 2..30 { assert!(tick(t,100,None).is_none()); }
+    assert!(tick(30,100,Some(0)).is_none());
+    for t in 31..35 { assert!(tick(t,100,None).is_none()); }
+    assert!(tick(35,0,None).is_none());
+    for t in 36..41 { assert!(tick(t,100,None).is_none()); }
+    assert!(tick(41,100,None).unwrap().contains("complete!"));
+    assert!(tick(42,100,None).is_none());
 }
