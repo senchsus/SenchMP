@@ -8,6 +8,9 @@ pub(super) struct World {
     pub(super) wanted: std::collections::BTreeMap<u8,(u8,u64)>,
     pub(super) clear_since: Option<u64>,
     pub(super) signals: std::collections::BTreeMap<u8,(u64,super::Event)>,
+    duo: bool,
+    watching: usize,
+    roster_changed: bool,
     progress: std::collections::BTreeMap<[u8;32],u32>,
     revision: u64,
     votes: std::collections::BTreeSet<u8>,
@@ -32,6 +35,19 @@ fn distance(a:[f64;3],b:[f64;3])->f64 {
 }
 
 impl World {
+    fn size(&self)->usize { if self.duo {2} else {3} }
+
+    fn viewers(&self,now:u64)->usize {
+        self.signals.values().filter(|(at,ev)| now.saturating_sub(*at)<6_000_000 &&
+            matches!(ev,super::Event::Mission{scene:true,..})).count()
+    }
+
+    pub(super) fn roster_changed(&mut self){
+        self.clear_votes();
+        self.gathering=None;
+        self.roster_changed=true;
+    }
+
     pub(super) fn status(&self)->Option<String>{
         if let Some(j)=&self.job {
             Some(if j.leaving {
@@ -54,9 +70,11 @@ impl World {
     }
 
     fn advance(&mut self, states:&[(u8,u64,PlayerState)], now:u64)->Option<String>{
+        let required=self.size();
+        let watching=self.viewers(now)>0;
         let job=self.job.as_mut()?;
         // Never charge offline time or allow the escape streak to span a disconnect.
-        let together = states.len()==3 && states.iter().all(|(_,at,_)| now.saturating_sub(*at)<1_000_000);
+        let together = !watching && states.len()==required && states.iter().all(|(_,at,_)| now.saturating_sub(*at)<1_000_000);
         if !together {
             self.clear_since=None;
             job.paused.get_or_insert(now);
@@ -71,7 +89,7 @@ impl World {
             return Some("Mission: time expired".into());
         }
         if !job.leaving {return None;}
-        let safe=states.len()==3 && states.iter().all(|(id,t,p)| {
+        let safe=states.len()==required && states.iter().all(|(id,t,p)| {
             now.saturating_sub(*t)<1_000_000 && p.health>0 && p.flags & revived_net::proto::flags::DEAD == 0 && distance(p.pos,job.start)>=150.
                 && !self.wanted.get(id).is_some_and(|(level,_)|*level>0)
         });
@@ -94,6 +112,18 @@ impl Server {
     }
 
     pub(super) fn mission_tick(&mut self,states:&[(u8,u64,PlayerState)],now:u64){
+        let Some(world)=self.trio.as_mut() else {return;};
+        let count=world.viewers(now);
+        let changed=count!=world.watching;
+        let refresh=std::mem::take(&mut world.roster_changed);
+        let size=world.size();
+        world.watching=count;
+        if changed || (refresh && count>0) {
+            let text=if count==0 {"Crew scene: timer released".to_owned()}
+                else {format!("Crew scene: {count}/{size} watching - crew timer paused")};
+            self.broadcast(super::Event::Chat{id:0,text},None);
+        }
+        if refresh {self.story_command(0,"/story",now);}
         if let Some(text)=self.trio.as_mut().and_then(|w|w.rally(states,now)){
             self.broadcast(super::Event::Chat{id:0,text},None);
         }
@@ -104,6 +134,12 @@ impl Server {
 }
 
 impl Server {
+    pub fn enable_duo(&mut self) {
+        self.enable_trio();
+        self.cfg.max_players=2;
+        self.trio.as_mut().unwrap().duo=true;
+    }
+
     pub fn enable_trio(&mut self) {
         self.trio=Some(World::default());
         self.cfg.max_players=3;
@@ -219,12 +255,13 @@ fn escape_requires_five_uninterrupted_seconds_for_everyone() {
 impl World {
     pub(super) fn rally_status(&self) -> Option<String> {
         let [x,y,z] = self.checkpoint?;
-        Some(format!("Crew rally 3/3: {x:.2} {y:.2} {z:.2}"))
+        let n=self.size();
+        Some(format!("Crew rally {n}/{n}: {x:.2} {y:.2} {z:.2}"))
     }
 
     fn rally(&mut self, states: &[(u8,u64,PlayerState)], now: u64) -> Option<String> {
         let pending = self.gathering.take();
-        if states.len() != 3 || states.iter().any(|(_,t,p)| {
+        if states.len() != self.size() || states.iter().any(|(_,t,p)| {
             now.saturating_sub(*t) >= 1_000_000 || p.health == 0 || p.flags & revived_net::proto::flags::DEAD != 0
         }) {
             return None;
@@ -297,7 +334,7 @@ impl World {
     }
 
     fn stage(&self, crew:&[(u8,[u8;32])]) -> Option<u32> {
-        if crew.len()!=3 {return None;}
+        if crew.len()!=self.size() {return None;}
         crew.iter().map(|(_,key)|self.progress.get(key).copied().unwrap_or(0)).min()
     }
 
@@ -326,7 +363,7 @@ impl Server {
     pub(super) fn story_command(&mut self,id:u8,text:&str,now:u64) {
         let Some(w)=self.trio.as_mut() else {return;};
         let crew:Vec<_>=self.players.iter().map(|(&i,p)|(i,profile(&p.name))).collect();
-        let mut notify=false;
+        let mut notify=id==0;
         if text=="/story cancel" || w.vote_start.is_some_and(|t|now.saturating_sub(t)>=120_000_000) {
             w.clear_votes();
             notify=true;
@@ -339,7 +376,8 @@ impl Server {
         for (i,key) in crew {
             if !notify && i!=id {continue;}
             let personal=w.progress.get(&key).copied().unwrap_or(0);
-            let text=format!("Story log: {personal} {next} {}",w.votes.len());
+            let prefix=if w.duo {"Duo log"} else {"Story log"};
+            let text=format!("{prefix}: {personal} {next} {}",w.votes.len());
             if let Some(p)=self.players.get_mut(&i) {
                 p.conn.send_event(super::Event::Chat{id:0,text});
             }
@@ -366,4 +404,18 @@ fn crew_replay_never_rewinds_personal_progress() {
     assert_eq!(w.progress[&profile("Alpha")],7);
     assert!(!w.vote(&crew,3,1,120_000_003));
     assert!(w.votes.is_empty());
+}
+
+#[test]
+fn duo_pauses_during_cutscene_and_does_not_count_stale_signals() {
+    let mut w=World{duo:true,..Default::default()};
+    w.loot_object([1.,2.,3.],0);
+    let team=|t|[1,2].map(|id|(id,t,PlayerState{health:100,..Default::default()}));
+    w.signals.insert(1,(10,super::Event::Mission{id:1,scene:true,active:true,points:vec![]}));
+    w.advance(&team(10),10);
+    assert_eq!(w.job.as_ref().unwrap().paused,Some(10));
+    w.advance(&team(6_000_010),6_000_010);
+    assert_eq!(w.job.as_ref().unwrap().deadline,906_000_000);
+    w.advance(&team(7_000_000)[..1],7_000_000);
+    assert!(w.job.as_ref().unwrap().paused.is_some());
 }
