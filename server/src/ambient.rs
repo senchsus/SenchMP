@@ -116,6 +116,8 @@ pub struct Ambient {
     /// The first host (sticky): the weather authority, and where players without a known place get their world.
     host: u8,
     offers: BTreeSet<u8>,
+    /// Prefer the game actually simulating a nearby story scene.
+    pub(crate) story: BTreeSet<u8>,
     /// A118: every known player -> who it gets the ambient world from: itself (it hosts its own area) or a
     /// host near it. Not in the map: nobody (no host in reach and it can't host).
     source: BTreeMap<u8, u8>,
@@ -230,6 +232,7 @@ impl Ambient {
     /// Player `id` left. Returns (player, its new source) for everyone whose source changed.
     pub fn remove(&mut self, id: u8) -> Vec<(u8, u8)> {
         self.offers.remove(&id);
+        self.story.remove(&id);
         self.wanted.remove(&id);
         self.robbing.remove(&id);
         self.kill_rate.remove(&id);
@@ -290,6 +293,14 @@ impl Ambient {
         // P4.7 (0.0.90): a robbing follower (AmbientKill how 4) takes over a host that is not wanted and did not
         // rob more recently: the newest robber hosts the store.
         for h in hosts {
+            if self.story.contains(&h) {continue;}
+            if let Some(next)=self.source.iter().find_map(|(&p,&source)| {
+                if source!=h || !self.story.contains(&p) || !self.offers.contains(&p) {return None;}
+                (dist(self.pos(p)?, self.pos(h)?) < AREA_JOIN_M).then_some(p)
+            }) {
+                for s in self.source.values_mut().filter(|s| **s==h) {*s=next;}
+                continue;
+            }
             let real = |id: u8| self.wanted.get(&id).copied().unwrap_or(0);
             if real(h) != 0 {
                 continue;
@@ -317,7 +328,9 @@ impl Ambient {
                     let (Some(pa), Some(pb)) = (self.pos(*a), self.pos(*b)) else { continue };
                     if dist(pa, pb) < AREA_JOIN_M {
                         let (wa, wb) = (self.wanted_level(*a) != 0, self.wanted_level(*b) != 0);
-                        let loser = if wa != wb {
+                        let loser = if self.story.contains(a)!=self.story.contains(b) {
+                            if self.story.contains(a) {*b} else {*a}
+                        } else if wa != wb {
                             if wa { *b } else { *a }
                         } else if self.moved(*a) > self.moved(*b) + AREA_MOVED_MARGIN_M {
                             *a
@@ -621,6 +634,28 @@ mod tests {
         let near = a.near(2, [0.0, 0.0, 0.0]);
         assert_eq!(near.iter().map(|e| (e.kind, e.pos[0])).collect::<Vec<_>>(), vec![(AmbientKind::Ped, 1.0), (AmbientKind::Vehicle, 3.0)]);
         assert_eq!(a.kill(2, 0x18, 1, 0), Some(1), "the ped with that key, not the car");
+    }
+
+    #[test]
+    fn trio_story_source_stays_local_and_releases_after_end() {
+        let mut a=Ambient::default();
+        for id in 1..=3 {a.offer(id,true);}
+        let near=[(1,HOME),(2,[10.,0.,0.]),(3,[20.,0.,0.])];
+        a.place(&near,0);
+        a.set_wanted(1,2);
+        a.story.insert(3);
+        a.place(&near,1_000_000);
+        assert_eq!([1,2,3].map(|i|a.source_of(i)),[3,3,3]);
+        a.story.insert(2);
+        a.place(&near,2_000_000);
+        assert_eq!(a.source_of(2),3);
+        a.story.clear();
+        a.place(&near,3_000_000);
+        assert_eq!(a.source_of(3),1);
+        a.story.insert(2);
+        a.place(&[(1,HOME),(2,[9000.,0.,0.]),(3,HOME)],30_000_000);
+        assert_eq!(a.source_of(1),1);
+        assert_eq!(a.source_of(2),2);
     }
 
     #[test]

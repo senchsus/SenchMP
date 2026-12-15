@@ -844,6 +844,16 @@ impl Server {
         // A118: who hosts where follows the players' places.
         if self.cfg.ambient {
             let places: Vec<(u8, [f64; 3])> = states.iter().map(|(id, _, s)| (*id, s.pos)).collect();
+            if let Some(world)=&self.trio {
+                self.ambient.story.clear();
+                for (&id,(when,event)) in &world.signals {
+                    if now_us.saturating_sub(*when)<6_000_000
+                        && matches!(event,Event::Mission{active:true,..})
+                        && self.players.get(&id).and_then(|p|p.state).is_some_and(|(t,_)|now_us.saturating_sub(t)<2_000_000) {
+                        self.ambient.story.insert(id);
+                    }
+                }
+            }
             let changed = self.ambient.place(&places, now_us);
             self.tell_sources(&changed);
         }

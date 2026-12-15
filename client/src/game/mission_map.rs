@@ -31,6 +31,9 @@ impl World {
         let hud=query(0x2500C6A2BC6DF401);
         let mut flag=[0u8;1];
         let signal=hud || (mem::read_into(mem::base()+0x98F84A8,&mut flag) && flag[0]==1);
+        let coords=if signal || self.mission_probe.view.active {
+            self.native(0x684259FCDFE3CE68)
+        } else {None};
         let probe=&mut self.mission_probe;
         if signal {
             probe.seen=Some(now);
@@ -39,7 +42,7 @@ impl World {
         let active=probe.candidate.is_some_and(|t|t.elapsed()>=Duration::from_millis(600))
             || (probe.view.active && (scene || probe.seen.is_some_and(|t|t.elapsed()<Duration::from_secs(4))));
         let points=if active && !scene {
-            objectives(&self.blips.own_handles()).unwrap_or_default()
+            objectives(&self.blips.own_handles(),coords).unwrap_or_default()
         } else {Vec::new()};
         let next=View{active,scene,points};
         if next!=probe.view || ((active||scene) && probe.sent.is_none_or(|t|t.elapsed()>=Duration::from_secs(2))) {
@@ -60,7 +63,7 @@ fn ptr(at:usize)->Option<usize>{
 }
 fn word(at:usize)->Option<u32>{Some(u32::from_le_bytes(bytes(at)?))}
 
-fn objectives(own:&[u32])->Option<Vec<[f32;3]>>{
+fn objectives(own:&[u32],coords:Option<usize>)->Option<Vec<[f32;3]>>{
     let base=mem::base();
     let pool=ptr(base+g::BLIP_POOL as usize)?;
     let data=ptr(pool)?;
@@ -83,9 +86,18 @@ fn objectives(own:&[u32])->Option<Vec<[f32;3]>>{
         let style=if matches!(word(b+0x44),Some(1..=64)){ptr(b+0x48).and_then(word)}else{None};
         if kind!=Some(0x1857A152) && style!=Some(0x1857A152) {continue;}
         let Some(provider)=ptr(b+blip::PROVIDER as usize) else {continue};
-        if ptr(provider)!=Some(base+g::BLIP_POINT_VTABLE as usize){continue;}
-        let Some(raw)=bytes::<12>(provider+blip::POINT_POS as usize) else {continue};
-        let pos:[f32;3]=std::array::from_fn(|j|f32::from_le_bytes(raw[j*4..j*4+4].try_into().unwrap()));
+        let pos:[f32;3]=if ptr(provider)==Some(base+g::BLIP_POINT_VTABLE as usize){
+            let Some(raw)=bytes::<12>(provider+blip::POINT_POS as usize) else {continue};
+            std::array::from_fn(|j|f32::from_le_bytes(raw[j*4..j*4+4].try_into().unwrap()))
+        } else {
+            // Moving objectives use a live entity provider. Resolve the local handle
+            // on the game thread. No remote entity address is accepted.
+            let Some(handler)=coords else {continue};
+            if word(b+0x140)!=Some(id) || word(generations+4*i)!=Some(generation) {continue;}
+            // SAFETY: GET_BLIP_COORDS(Blip) returns a vector in two VIper result slots.
+            let at=unsafe{cmd::invoke(handler,Args::new().u32(id),2).vec3()};
+            [at.x,at.y,at.z]
+        };
         if !pos.iter().all(|v|v.is_finite() && v.abs()<=50000.) || pos[0].hypot(pos[1])<0.1 {continue;}
         if word(b+0x140)!=Some(id) || ptr(b+blip::PROVIDER as usize)!=Some(provider){continue;}
         out.push(pos);

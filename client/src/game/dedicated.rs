@@ -2723,7 +2723,11 @@ impl World {
             let vel = unsafe { engine::velocity(ped) }.unwrap_or(Vec3::new(0.0, 0.0, 0.0));
             let dead = unsafe { engine::death_state(ped) } >= g::death_state::DYING;
             // Traffic first (cars and their drivers), then walkers: 48 entries go to the most visible.
-            let rank = if in_car.is_some() { d } else { d + 1000.0 };
+            // The ambient packet has limited slots. Keep nearby objective actors
+            // ahead of unrelated passing traffic in an active story scene.
+            let near_target=self.mission_probe.local_points().iter().any(|&[x,y,z]|
+                at.distance(Vec3::new(x,y,z))<18.0);
+            let rank = if near_target { d - 1000.0 } else if in_car.is_some() { d } else { d + 1000.0 };
             found.push((
                 rank,
                 AmbientEntity {
