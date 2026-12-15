@@ -137,8 +137,8 @@ pub struct Player<'a> {
 
 /// How long a long teleport waits for collision before giving up (the player stays put).
 const TRAVEL_TIMEOUT: Duration = Duration::from_secs(10);
-const TABS: [&str; 7] = ["PLAYERS", "SELF", "VEHICLES", "MODEL", "TELEPORT", "PVP", "DIAGNOSTICS"];
-const SELF_ROWS: [&str; 5] = ["God mode", "Never wanted", "Heal", "Teleport to waypoint", "Repair my vehicle"];
+const TABS: [&str; 7] = ["ИГРОКИ", "ПЕРСОНАЖ", "ТРАНСПОРТ", "МОДЕЛЬ", "ТЕЛЕПОРТ", "PVP", "ДИАГНОСТИКА"];
+const SELF_ROWS: [&str; 5] = ["Бессмертие", "Без розыска", "Восстановить здоровье", "К метке на карте", "Починить машину"];
 const PVP_ROWS: usize = 2;
 
 impl Menu {
@@ -163,11 +163,11 @@ impl Menu {
                 None => unsafe { engine::set_ped_position(local, to, true) },
             }
             self.travel = None;
-            self.message = format!("Teleported ({:.1} s to load)", since.elapsed().as_secs_f32());
+            self.message = format!("Переход за {:.1} с", since.elapsed().as_secs_f32());
             self.log = Some(format!("long teleport landed at {:.1}, {:.1}, {:.1} after {:.1} s", at.x, at.y, z, since.elapsed().as_secs_f32()));
         } else if since.elapsed() >= TRAVEL_TIMEOUT {
             self.travel = None;
-            self.message = "Destination didn't load in 10 s; stayed here".into();
+            self.message = "Место не загрузилось за 10 с. Переход отменён.".into();
             self.log = Some(format!("long teleport to {:.1}, {:.1}, {:.1} timed out", at.x, at.y, at.z));
         }
     }
@@ -175,21 +175,21 @@ impl Menu {
     /// Teleports to `at` now if it is close and level, else after its collision loads.
     fn go(&mut self, local: usize, here: Vec3, at: Vec3) -> String {
         if !at.is_finite() {
-            return "Destination is not a valid position".into();
+            return "Неверная позиция".into();
         }
         if here.distance(at) <= 35.0 && (at.z - here.z).abs() <= 3.0 && unsafe { engine::ped_vehicle(local) }.is_none() {
             unsafe { engine::set_ped_position(local, at, true) };
-            return "Teleported".into();
+            return "Готово".into();
         }
         self.travel = Some((at, Instant::now(), true));
-        format!("Loading the destination ({:.0} m)...", here.distance(at))
+        format!("Загрузка места ({:.0} м)…", here.distance(at))
     }
 
     /// To the map waypoint (A137): its height comes from the height map when it has one, else from the
     /// ground once loaded.
     pub fn waypoint(&mut self, local: usize) -> String {
         let Some((x, y)) = engine::waypoint() else {
-            return "No waypoint set: mark one on the map first".into();
+            return "Сначала поставь метку на карте".into();
         };
         let here = unsafe { engine::position(local) };
         match engine::terrain_height(x, y) {
@@ -197,7 +197,7 @@ impl Menu {
             None => self.travel = Some((Vec3::new(x, y, 0.0), Instant::now(), false)),
         }
         self.log = Some(format!("waypoint teleport to {x:.1}, {y:.1}"));
-        format!("To the waypoint ({:.0} m)...", (here.x - x).hypot(here.y - y))
+        format!("К метке ({:.0} м)…", (here.x - x).hypot(here.y - y))
     }
 
     /// The menu's page and keys; `local` is 0 while the player can't use it (pauses, cutscenes). Long teleports
@@ -278,47 +278,47 @@ impl Menu {
                     if apply {
                         msg = Some(match p.at {
                             Some(at) => self.go(local, here, at),
-                            None => "Their body is still loading".into(),
+                            None => "Персонаж ещё загружается".into(),
                         });
                     }
                     if alternate {
                         msg = Some(if p.in_car {
                             self.actions.push(Action::IntoCar(p.id));
-                            format!("Into {}'s car...", p.name)
+                            format!("В машину игрока {}…", p.name)
                         } else {
-                            "They are not in a car".into()
+                            "Игрок не в машине".into()
                         });
                     }
-                    let distance = p.at.map(|at| format!("{:.0} m away", here.distance(at))).unwrap_or_else(|| "body loading".into());
-                    let car = if p.in_car { "  [in a car]" } else { "" };
+                    let distance = p.at.map(|at| format!("{:.0} м", here.distance(at))).unwrap_or_else(|| "загрузка".into());
+                    let car = if p.in_car { "  [в машине]" } else { "" };
                     let list: String = players
                         .iter()
                         .enumerate()
                         .map(|(k, q)| format!("{} #{} {}\n", if k == i { ">" } else { " " }, q.id, q.name))
                         .collect();
-                    format!("PLAYERS  {}/{len}   {distance}{car}\n{list}F11  Teleport to player   F6  Into their car", i + 1)
+                    format!("ИГРОКИ  {}/{len}   {distance}{car}\n{list}F11  К игроку   F6  В машину", i + 1)
                 }
-                None => "PLAYERS\nNo other players here yet".into(),
+                None => "ИГРОКИ\nДругих игроков нет".into(),
             },
             1 => {
                 if apply {
                     msg = Some(match i {
                         0 => {
                             self.actions.push(Action::God(!view.god));
-                            format!("God mode {}", if view.god { "off" } else { "on" })
+                            format!("Бессмертие {}", if view.god { "выкл." } else { "вкл." })
                         }
                         1 => {
                             self.actions.push(Action::NeverWanted(!view.never_wanted));
-                            format!("Never wanted {}", if view.never_wanted { "off" } else { "on" })
+                            format!("Без розыска {}", if view.never_wanted { "выкл." } else { "вкл." })
                         }
                         2 => {
                             self.actions.push(Action::Heal);
-                            "Healed".into()
+                            "Здоровье восстановлено".into()
                         }
                         3 => self.waypoint(local),
                         _ => {
                             self.actions.push(Action::Repair);
-                            "Repairing...".into()
+                            "Ремонт…".into()
                         }
                     });
                 }
@@ -327,55 +327,55 @@ impl Menu {
                     .enumerate()
                     .map(|(k, name)| {
                         let state = match k {
-                            0 => if view.god { "  ON" } else { "  off" },
-                            1 => if view.never_wanted { "  ON" } else { "  off" },
+                            0 => if view.god { "  ВКЛ." } else { "  выкл." },
+                            1 => if view.never_wanted { "  ВКЛ." } else { "  выкл." },
                             _ => "",
                         };
                         format!("{} {name}{state}\n", if k == i { ">" } else { " " })
                     })
                     .collect();
-                format!("SELF\n{rows}F11  Do it / switch")
+                format!("ПЕРСОНАЖ\n{rows}F11  Выбрать")
             }
             2 => match cars {
                 Some((cat, list)) if !list.is_empty() => {
                     let (hash, label) = &list[i];
                     if apply {
                         self.actions.push(Action::Spawn(*hash));
-                        msg = Some(format!("Spawning {label}..."));
+                        msg = Some(format!("Создание {label}…"));
                     }
                     let near: String = (i.saturating_sub(2)..(i + 3).min(list.len()))
                         .map(|k| format!("{} {}\n", if k == i { ">" } else { " " }, list[k].1))
                         .collect();
-                    format!("VEHICLES  {cat} ({}/{})  {}/{len}\n{near}F11  Spawn and get in   F6  Next category\nShift+F9/F10  10 at a time", self.category + 1, view.vehicles.len(), i + 1)
+                    format!("ТРАНСПОРТ  {cat} ({}/{})  {}/{len}\n{near}F11  Создать и сесть   F6  Категория\nShift+F9/F10  По 10", self.category + 1, view.vehicles.len(), i + 1)
                 }
-                Some((cat, _)) => format!("VEHICLES  {cat}\nNone in this category\nF6  Next category"),
-                None => "VEHICLES\nReading the game's vehicle list...".into(),
+                Some((cat, _)) => format!("ТРАНСПОРТ  {cat}\nПусто\nF6  Категория"),
+                None => "ТРАНСПОРТ\nЗагрузка списка…".into(),
             },
             3 => match view.models.get(i) {
                 Some((hash, label)) => {
                     if apply {
                         self.actions.push(Action::Model(*hash));
-                        msg = Some(format!("Changing to {label}..."));
+                        msg = Some(format!("Смена на {label}…"));
                     }
                     let near: String = (i.saturating_sub(2)..(i + 3).min(view.models.len()))
                         .map(|k| format!("{} {}\n", if k == i { ">" } else { " " }, view.models[k].1))
                         .collect();
-                    format!("MODEL  {}/{len}\n{near}F11  Play as this   (on foot only)\nShift+F9/F10  10 at a time", i + 1)
+                    format!("МОДЕЛЬ  {}/{len}\n{near}F11  Выбрать пешком\nShift+F9/F10  По 10", i + 1)
                 }
-                None => "MODEL\nReading the game's models...".into(),
+                None => "МОДЕЛЬ\nЗагрузка…".into(),
             },
             4 => {
                 if i == 0 {
                     if apply {
                         msg = Some(self.waypoint(local));
                     }
-                    format!("TELEPORT  1/{len}\n> Map waypoint\nF11  Teleport (in a car: with the car)")
+                    format!("ТЕЛЕПОРТ  1/{len}\n> Метка на карте\nF11  Перейти вместе с машиной")
                 } else {
                     let p = &presets[i - 1];
                     if apply {
                         msg = Some(self.go(local, here, p.at));
                     }
-                    format!("TELEPORT  {}/{len}\n> {}  ({:.0} m away)\nF11  Teleport   Shift+F9/F10  10 at a time", i + 1, p.name, here.distance(p.at))
+                    format!("ТЕЛЕПОРТ  {}/{len}\n> {}  ({:.0} м)\nF11  Перейти   Shift+F9/F10  По 10", i + 1, p.name, here.distance(p.at))
                 }
             }
             5 => {
@@ -386,44 +386,44 @@ impl Menu {
                         _ => "/pvp status",
                     };
                     self.actions.push(Action::Chat(line.into()));
-                    msg = Some(format!("Sent {line}"));
+                    msg = Some(format!("Отправлено {line}"));
                 }
                 if alternate && view.teams {
                     let team = (view.team + 1) % 5;
                     self.actions.push(Action::Chat(format!("/team {team}")));
-                    msg = Some(format!("Sent /team {team}"));
+                    msg = Some(format!("Отправлено /team {team}"));
                 }
-                let rows = [if view.passive { "Leave passive mode (PvP on)" } else { "Passive mode (nobody can hurt you)" }, "Ask the server for my status"];
+                let rows = [if view.passive { "Включить PvP" } else { "Пассивный режим" }, "Запросить статус"];
                 let rows: String = rows.iter().enumerate().map(|(k, r)| format!("{} {r}\n", if k == i { ">" } else { " " })).collect();
                 let others: String = view.pvp_others.iter().map(|l| format!("  {l}\n")).collect();
                 let chat: String = view.chat.iter().rev().take(3).rev().map(|l| format!("  {l}\n")).collect();
-                let team = if view.teams { "   F6  Next team" } else { "" };
-                format!("PVP   {}\n{rows}{others}{chat}F11  Do it{team}", view.pvp_me)
+                let team = if view.teams { "   F6  Следующая команда" } else { "" };
+                format!("PVP   {}\n{rows}{others}{chat}F11  Выбрать{team}", view.pvp_me)
             }
             _ => {
                 if alternate {
                     self.saved = Some(here);
-                    msg = Some("Saved this position".into());
+                    msg = Some("Позиция сохранена".into());
                 }
                 if next {
                     self.hide_tags = !self.hide_tags;
                 }
                 if prev {
                     self.log = Some(format!("{stats} | local {:.2}, {:.2}, {:.2}", here.x, here.y, here.z));
-                    msg = Some("Diagnostics written to senchmp.log".into());
+                    msg = Some("Записано в senchmp.log".into());
                 }
                 if apply {
                     msg = Some(match self.saved {
                         Some(at) => self.go(local, here, at),
-                        None => "No position saved (F6 saves one)".into(),
+                        None => "Нет позиции. Сохрани её по F6.".into(),
                     });
                 }
                 format!(
-                    "DIAGNOSTICS\n{stats}\nLocal {:.2}, {:.2}, {:.2}\nF9  Log snapshot   F10  Tags: {}\nF6  Save position   F11  Return",
+                    "ДИАГНОСТИКА\n{stats}\nПозиция {:.2}, {:.2}, {:.2}\nF9  Журнал   F10  Ники — {}\nF6  Сохранить   F11  Вернуться",
                     here.x,
                     here.y,
                     here.z,
-                    if self.hide_tags { "off" } else { "on" }
+                    if self.hide_tags { "выкл." } else { "вкл." }
                 )
             }
         };
@@ -434,7 +434,7 @@ impl Menu {
             self.message = view.result.to_string();
         }
         self.text = format!(
-            "Sench MP   F8 Close   F7 Page {}/{}: {}   F9/F10 Browse\n\n{page}\n{}",
+            "Sench MP   F8 Закрыть   F7 Страница {}/{} — {}   F9/F10 Листать\n\n{page}\n{}",
             self.tab + 1,
             TABS.len(),
             TABS[self.tab],
@@ -453,13 +453,13 @@ fn classic_menu() -> bool {
 }
 
 const THEME_KEYS: [&str; 5] = ["original", "slate", "daylight", "leonida-dusk", "warming"];
-const THEME_NAMES: [&str; 5] = ["Original", "Slate", "Daylight", "Leonida dusk", "Warming"];
+const THEME_NAMES: [&str; 5] = ["Основная", "Графит", "Дневная", "Сумерки", "Тёплая"];
 const SIZES: [u32; 3] = [90, 100, 115];
 const SPEEDS: [f32; 6] = [1.0, 1.2, 1.4, 1.6, 1.8, 2.0];
 /// Rows shown at once; the rest scroll.
 const MAX_ROWS: usize = 12;
 /// What a hotkey can do (Settings › Controls and hotkeys).
-const BINDABLE: [&str; 6] = ["God mode", "Never wanted", "Heal", "Teleport to waypoint", "Repair my vehicle", "Spawn first favourite car"];
+const BINDABLE: [&str; 6] = ["Бессмертие", "Без розыска", "Восстановить здоровье", "К метке на карте", "Починить машину", "Первая машина из избранного"];
 /// Keys a hotkey can use: F1–F5, F12 and the numpad digits (F6–F11 and the arrows belong to the menu).
 const BIND_KEYS: [(i32, &str); 16] = [
     (0x70, "F1"),
@@ -880,12 +880,12 @@ impl Menu {
                 self.prefs().binds[b] = Some(BIND_KEYS[i].0);
                 self.prefs().save();
                 self.ui.binding = None;
-                self.say(format!("{} on {}", BINDABLE[b], BIND_KEYS[i].1));
+                self.say(format!("{} на {}", BINDABLE[b], BIND_KEYS[i].1));
             } else if hit[5] {
                 self.prefs().binds[b] = None;
                 self.prefs().save();
                 self.ui.binding = None;
-                self.say(format!("{}: no hotkey", BINDABLE[b]));
+                self.say(format!("{} без клавиши", BINDABLE[b]));
             } else if hit[7] {
                 self.ui.binding = None;
             }
@@ -922,9 +922,9 @@ impl Menu {
                             // No height given: land on the ground there, as a waypoint does.
                             self.ui.last_spot = Some(here);
                             self.travel = Some((at, Instant::now(), false));
-                            format!("Loading the destination ({:.0} m)...", (here.x - at.x).hypot(here.y - at.y))
+                            format!("Загрузка места ({:.0} м)…", (here.x - at.x).hypot(here.y - at.y))
                         }
-                        None => "Type X, Y, Z (Z may be left out)".into(),
+                        None => "Введи X, Y, Z (Z необязательна)".into(),
                     };
                     self.say(msg);
                     self.ui.typed.clear();
@@ -981,7 +981,7 @@ impl Menu {
                 let kind = r.kind;
                 if kind == Kind::Locked {
                     if enter {
-                        self.say(format!("Locked: {}", r.value));
+                        self.say(format!("Недоступно — {}", r.value));
                     }
                 } else if enter && shift {
                     self.shift_enter(&op, here);
@@ -1007,11 +1007,11 @@ impl Menu {
                 let p = self.prefs();
                 let msg = if let Some(i) = p.favs.iter().position(|f| *f == h) {
                     p.favs.remove(i);
-                    "Removed from favourites"
+                    "Убрано из избранного"
                 } else {
                     p.favs.insert(0, h);
                     p.favs.truncate(64);
-                    "Added to favourites"
+                    "Добавлено в избранное"
                 };
                 p.save();
                 self.say(msg);
@@ -1022,7 +1022,7 @@ impl Menu {
                 if i < p.spots.len() {
                     let (name, _) = p.spots.remove(i);
                     p.save();
-                    self.say(format!("Removed {name}"));
+                    self.say(format!("Удалено — {name}"));
                 }
             }
             _ => self.save_spot(here),
@@ -1032,13 +1032,13 @@ impl Menu {
     fn save_spot(&mut self, here: Vec3) {
         let p = self.prefs();
         if p.spots.len() >= 64 {
-            self.say("64 spots saved already: remove one first");
+            self.say("Достигнут лимит в 64 места");
             return;
         }
-        let name = format!("Spot {}", p.spots.len() + 1);
+        let name = format!("Место {}", p.spots.len() + 1);
         p.spots.push((name.clone(), here));
         p.save();
-        self.say(format!("Saved as {name}"));
+        self.say(format!("Сохранено — {name}"));
     }
 
     fn hotkeys(&mut self, local: usize, view: &View) {
@@ -1059,15 +1059,15 @@ impl Menu {
         let msg = match i {
             0 => {
                 self.actions.push(Action::God(!view.god));
-                format!("God mode {}", if view.god { "off" } else { "on" })
+                format!("Бессмертие {}", if view.god { "выкл." } else { "вкл." })
             }
             1 => {
                 self.actions.push(Action::NeverWanted(!view.never_wanted));
-                format!("Never wanted {}", if view.never_wanted { "off" } else { "on" })
+                format!("Без розыска {}", if view.never_wanted { "выкл." } else { "вкл." })
             }
             2 => {
                 self.actions.push(Action::Heal);
-                "Healed".into()
+                "Здоровье восстановлено".into()
             }
             3 => {
                 self.ui.last_spot = Some(unsafe { engine::position(local) });
@@ -1075,14 +1075,14 @@ impl Menu {
             }
             4 => {
                 self.actions.push(Action::Repair);
-                "Repairing...".into()
+                "Ремонт…".into()
             }
             _ => match self.prefs().favs.first().copied() {
                 Some(h) => {
                     self.actions.push(Action::Spawn(h));
-                    "Spawning your favourite...".into()
+                    "Загрузка избранного…".into()
                 }
-                None => "No favourite car yet (Shift+Enter on one in Vehicles)".into(),
+                None => "Добавь машину через Shift+Enter".into(),
             },
         };
         self.say(msg);
@@ -1101,19 +1101,19 @@ impl Menu {
             }
             Op::God => {
                 self.actions.push(Action::God(!view.god));
-                Some(format!("God mode {}", if view.god { "off" } else { "on" }))
+                Some(format!("Бессмертие {}", if view.god { "выкл." } else { "вкл." }))
             }
             Op::Never => {
                 self.actions.push(Action::NeverWanted(!view.never_wanted));
-                Some(format!("Never wanted {}", if view.never_wanted { "off" } else { "on" }))
+                Some(format!("Без розыска {}", if view.never_wanted { "выкл." } else { "вкл." }))
             }
             Op::Heal => {
                 self.actions.push(Action::Heal);
-                Some("Healed".into())
+                Some("Здоровье восстановлено".into())
             }
             Op::Armor => {
                 self.actions.push(Action::Armor);
-                Some("Armor...".into())
+                Some("Броня…".into())
             }
             Op::RunSpeed => {
                 let p = self.prefs();
@@ -1124,7 +1124,7 @@ impl Menu {
                 let v = SPEEDS[p.run_speed];
                 p.save();
                 self.actions.push(Action::RunSpeed(v));
-                Some(format!("Run speed {v:.1}×"))
+                Some(format!("Скорость бега {v:.1}×"))
             }
             Op::Stamina => {
                 let p = self.prefs();
@@ -1132,11 +1132,11 @@ impl Menu {
                 let on = p.stamina;
                 p.save();
                 self.actions.push(Action::Stamina(on));
-                Some(format!("Infinite stamina {}", if on { "on" } else { "off" }))
+                Some(format!("Выносливость без ограничений {}", if on { "вкл." } else { "выкл." }))
             }
             Op::Model(h) => {
                 self.actions.push(Action::Model(*h));
-                Some(if h.is_some() { "Changing model...".into() } else { "Back to your own character...".into() })
+                Some(if h.is_some() { "Смена модели…".into() } else { "Возврат персонажа…".into() })
             }
             Op::VehCat => {
                 let n = view.vehicles.len() + usize::from(!self.prefs().favs.is_empty());
@@ -1147,11 +1147,11 @@ impl Menu {
             }
             Op::Spawn(h) => {
                 self.actions.push(Action::Spawn(*h));
-                Some("Spawning...".into())
+                Some("Создание…".into())
             }
             Op::Repair => {
                 self.actions.push(Action::Repair);
-                Some("Repairing...".into())
+                Some("Ремонт…".into())
             }
             Op::Waypoint => {
                 self.ui.last_spot = Some(here);
@@ -1159,23 +1159,23 @@ impl Menu {
             }
             Op::ToPlayer(id) => match players.iter().find(|p| p.id == *id) {
                 Some(Player { at: Some(at), .. }) => Some(self.go_from(local, here, *at)),
-                Some(_) => Some("Their body is still loading".into()),
-                None => Some("They left".into()),
+                Some(_) => Some("Персонаж ещё загружается".into()),
+                None => Some("Игрок вышел".into()),
             },
             Op::IntoCar(id) => {
                 self.actions.push(Action::IntoCar(*id));
-                Some("Into their car...".into())
+                Some("Посадка в машину…".into())
             }
             Op::Objective(x,y) => {
                 self.actions.push(Action::WaypointAt(*x,*y));
-                Some("GPS set to the current objective position".into())
+                Some("Маршрут к цели построен".into())
             }
             Op::WaypointTo(id) => match players.iter().find(|p| p.id == *id).and_then(|p| p.at) {
                 Some(at) => {
                     self.actions.push(Action::WaypointAt(at.x, at.y));
-                    Some("Waypoint set".into())
+                    Some("Метка установлена".into())
                 }
-                None => Some("Their body is still loading".into()),
+                None => Some("Персонаж ещё загружается".into()),
             },
             Op::Place(i) => match PRESETS.get().and_then(|p| p.get(*i)) {
                 Some(p) => Some(self.go_from(local, here, p.at)),
@@ -1195,13 +1195,13 @@ impl Menu {
                     self.ui.last_spot = Some(here);
                     Some(m)
                 }
-                None => Some("No teleport to go back from yet".into()),
+                None => Some("Ещё не было переходов".into()),
             },
             Op::Coords => {
                 self.ui.typing = Some(Typing::Coords);
                 self.ui.typed.clear();
                 self.ui.letters = letter_keys().map(|(vk, _)| key(vk)).to_vec();
-                Some("Type X, Y, Z and press Enter".into())
+                Some("Введи X, Y, Z и нажми Enter".into())
             }
             Op::StoryLog | Op::StoryCancel | Op::StoryConfirm(_) => {
                 let cmd=match op {
@@ -1210,25 +1210,25 @@ impl Menu {
                     _=>"/story".to_owned(),
                 };
                 self.actions.push(Action::Chat(cmd));
-                Some("Request sent to crew server".into())
+                Some("Запрос отправлен".into())
             }
             Op::Passive => {
                 let line = if view.passive { "/passive off" } else { "/passive on" };
                 self.actions.push(Action::Chat(line.into()));
-                Some(format!("Sent {line}"))
+                Some(format!("Отправлено {line}"))
             }
             Op::Team => {
                 let team = if dir < 0 { (view.team + 4) % 5 } else { (view.team + 1) % 5 };
                 self.actions.push(Action::Chat(format!("/team {team}")));
-                Some(format!("Sent /team {team}"))
+                Some(format!("Отправлено /team {team}"))
             }
             Op::PvpStatus => {
                 self.actions.push(Action::Chat("/pvp status".into()));
-                Some("Asked the server".into())
+                Some("Запрос отправлен".into())
             }
             Op::Tags => {
                 self.hide_tags = !self.hide_tags;
-                Some(format!("Name tags {}", if self.hide_tags { "off" } else { "on" }))
+                Some(format!("Ники {}", if self.hide_tags { "выкл." } else { "вкл." }))
             }
             Op::Theme => {
                 let p = self.prefs();
@@ -1258,28 +1258,28 @@ impl Menu {
                 let p = self.prefs();
                 p.classic_keys = !p.classic_keys;
                 p.save();
-                Some("Both key layouts always work; this picks the hints shown".into())
+                Some("Обе раскладки активны. Меняются только подсказки.".into())
             }
             Op::Bind(i) => {
                 if dir == 0 {
                     self.ui.binding = Some(*i);
                     self.ui.bind_held = BIND_KEYS.map(|(vk, _)| key(vk));
-                    Some("Press F1–F5, F12 or a numpad key (Backspace: none, Esc: cancel)".into())
+                    Some("Нажми F1–F5, F12 или цифру справа. Backspace — убрать, Esc — отмена.".into())
                 } else {
                     None
                 }
             }
             Op::Log => {
                 self.log = Some(format!("menu snapshot | local {:.2}, {:.2}, {:.2}", here.x, here.y, here.z));
-                Some("Written to senchmp.log".into())
+                Some("Записано в senchmp.log".into())
             }
             Op::SavePos => {
                 self.saved = Some(here);
-                Some("Saved this position".into())
+                Some("Позиция сохранена".into())
             }
             Op::ReturnPos => match self.saved {
                 Some(at) => Some(self.go_from(local, here, at)),
-                None => Some("No position saved yet".into()),
+                None => Some("Нет сохранённой позиции".into()),
             },
         };
         if let Some(m) = msg {
@@ -1296,34 +1296,34 @@ impl Menu {
         let dist = |at: Vec3| {
             let d = here.distance(at);
             if d >= 1000.0 {
-                format!("{:.1} km", d / 1000.0)
+                format!("{:.1} км", d / 1000.0)
             } else {
-                format!("{d:.0} m")
+                format!("{d:.0} м")
             }
         };
         let (title, rows): (&str, Vec<Row>) = match page {
             Page::Main => (
-                "MAIN MENU",
+                "ГЛАВНОЕ МЕНЮ",
                 vec![
-                    row("Players", Kind::Sub, format!("{} online", players.len() + 1), "Everyone in this session: go to them, get into their car, mark them on the map.", Op::Go(Page::Players)),
-                    row("Self", Kind::Sub, "", "God mode, health and armor, wanted level, movement.", Op::Go(Page::Me)),
-                    row("Appearance", Kind::Sub, "", "Pick a model to play as, or go back to your own character.", Op::Go(Page::Appearance)),
-                    row("Vehicles", Kind::Sub, "", "Spawn by category or search, favourites, repair.", Op::Go(Page::Vehicles)),
-                    Row { new: true, ..row("Weapons", Kind::Sub, "", "Your loadout from GTA VI's guns. Coming in a later build.", Op::Go(Page::Weapons)) },
-                    row("Teleport", Kind::Sub, "", "Waypoint, players, places, your saved spots, coordinates.", Op::Go(Page::Teleport)),
+                    row("Игроки", Kind::Sub, format!("В сети — {}", players.len() + 1), "Перейти к игроку, сесть в машину или поставить метку.", Op::Go(Page::Players)),
+                    row("Персонаж", Kind::Sub, "", "Здоровье, броня, розыск и движение.", Op::Go(Page::Me)),
+                    row("Внешность", Kind::Sub, "", "Выбрать модель или вернуть своего персонажа.", Op::Go(Page::Appearance)),
+                    row("Транспорт", Kind::Sub, "", "Поиск, избранное и ремонт.", Op::Go(Page::Vehicles)),
+                    Row { new: true, ..row("Оружие", Kind::Sub, "", "В разработке.", Op::Go(Page::Weapons)) },
+                    row("Телепорт", Kind::Sub, "", "Метки, игроки, места и координаты.", Op::Go(Page::Teleport)),
                     if crate::game::trio() {
-                        row("Crew missions",Kind::Sub,"","Objectives, distance, nearby players and current job.",Op::Go(Page::World))
-                    } else {row("World", Kind::Sub, "", "Time, weather and traffic.", Op::Go(Page::World))},
-                    row("PvP", Kind::Sub, "", "Passive mode, teams and what this server allows.", Op::Go(Page::Pvp)),
-                    Row { new: true, ..row("HUD and camera", Kind::Sub, "", "Name tags now; hiding the HUD and a free camera later.", Op::Go(Page::Hud)) },
-                    row("Settings", Kind::Sub, "", "Theme, keys and hotkeys, where the menu sits.", Op::Go(Page::Settings)),
-                    row("Diagnostics", Kind::Sub, "", "Session stats and position for bug reports.", Op::Go(Page::Diag)),
+                        row("Задания группы",Kind::Sub,"","Цели, расстояние и участники.",Op::Go(Page::World))
+                    } else {row("Мир", Kind::Sub, "", "Время, погода и трафик.", Op::Go(Page::World))},
+                    row("PvP", Kind::Sub, "", "Пассивный режим, команды и правила сервера.", Op::Go(Page::Pvp)),
+                    Row { new: true, ..row("Интерфейс и камера", Kind::Sub, "", "Отображение ников и настройки камеры.", Op::Go(Page::Hud)) },
+                    row("Настройки", Kind::Sub, "", "Тема, клавиши и положение меню.", Op::Go(Page::Settings)),
+                    row("Диагностика", Kind::Sub, "", "Статистика и координаты для отчёта об ошибке.", Op::Go(Page::Diag)),
                 ],
             ),
             Page::Players => (
-                "PLAYERS",
+                "ИГРОКИ",
                 if players.is_empty() {
-                    vec![row("No other players here yet", Kind::Info, "", "Players show here once they join.", Op::None)]
+                    vec![row("Других игроков нет", Kind::Info, "", "Здесь появятся подключившиеся игроки.", Op::None)]
                 } else {
                     players
                         .iter()
@@ -1331,11 +1331,11 @@ impl Menu {
                             let far = p.at.map(dist);
                             let desc = format!(
                                 "{}{} · {}",
-                                if p.host { "Host · " } else { "" },
-                                if p.in_car { "in a car" } else { "on foot" },
-                                far.as_deref().map_or("body loading".to_string(), |d| format!("{d} away"))
+                                if p.host { "Ведущий · " } else { "" },
+                                if p.in_car { "в машине" } else { "пешком" },
+                                far.as_deref().map_or("загрузка".to_string(), |d| format!("Расстояние {d}"))
                             );
-                            row(p.name, Kind::Sub, if p.host { "host".to_string() } else { far.unwrap_or_default() }, desc, Op::Go(Page::Player(p.id)))
+                            row(p.name, Kind::Sub, if p.host { "ведущий".to_string() } else { far.unwrap_or_default() }, desc, Op::Go(Page::Player(p.id)))
                         })
                         .collect()
                 },
@@ -1343,54 +1343,54 @@ impl Menu {
             Page::Player(id) => {
                 let p = players.iter().find(|p| p.id == id);
                 if crate::game::trio() && crate::game::mission::views().iter().any(|(i,v)|*i==id && v.scene) {
-                    return ("PLAYER".into(),vec![row("Watching cutscene",Kind::Info,"","Travel becomes available after the scene.",Op::None)]);
+                    return ("ИГРОК".into(),vec![row("Смотрит ролик",Kind::Info,"","Дождись конца ролика.",Op::None)]);
                 }
                 let in_car = p.is_some_and(|p| p.in_car);
                 return (
-                    p.map_or("PLAYER".to_string(), |p| p.name.to_uppercase()),
+                    p.map_or("ИГРОК".to_string(), |p| p.name.to_uppercase()),
                     vec![
                         if let Some((hash,_))=p.and_then(|peer|{
-                            let prefix=format!("{}'s character (",peer.name);
+                            let prefix=format!("Персонаж игрока {} (",peer.name);
                             view.models.iter().find(|(hash,label)| hash.is_some() && label.starts_with(&prefix))
                         }) {
-                            row("Match character",Kind::Act,"","Use their current appearance on foot. Your story and save remain yours.",Op::Model(*hash))
+                            row("Взять модель игрока",Kind::Act,"","Только пешком. Твой сюжет и сохранение не изменятся.",Op::Model(*hash))
                         } else {
-                            locked("Match character","Unavailable","Same model or still loading. Check Appearance > Model on foot.")
+                            locked("Взять модель игрока","Недоступно","Модель совпадает или загружается. Проверь «Внешность».")
                         },
-                        row("Restore my character",Kind::Act,"","Return to the character from your own save.",Op::Model(None)),
-                        row("Teleport to them", Kind::Act, p.and_then(|p| p.at).map(dist).unwrap_or_default(), "Far teleports wait for the ground to load before you land.", Op::ToPlayer(id)),
+                        row("Вернуть персонажа",Kind::Act,"","Вернуться к персонажу из своего сохранения.",Op::Model(None)),
+                        row("К игроку", Kind::Act, p.and_then(|p| p.at).map(dist).unwrap_or_default(), "При переходе на большое расстояние дождись загрузки местности.", Op::ToPlayer(id)),
                         if in_car {
-                            row("Get into their car", Kind::Act, "", "Puts you in a free seat of the car they're in.", Op::IntoCar(id))
+                            row("Сесть в машину", Kind::Act, "", "Занять свободное место в машине игрока.", Op::IntoCar(id))
                         } else {
-                            locked("Get into their car", "Not in a car", "Puts you in a free seat of the car they're in.")
+                            locked("Сесть в машину", "Игрок пешком", "Занять свободное место в машине игрока.")
                         },
-                        row("Set a waypoint to them", Kind::Act, "", "Marks where they are now on your map.", Op::WaypointTo(id)),
-                        locked("Spectate", "Admins only (P3.1)", "Watch their camera. Comes with server roles and a free camera (A147)."),
+                        row("Отметить на карте", Kind::Act, "", "Поставить метку в текущей позиции игрока.", Op::WaypointTo(id)),
+                        locked("Наблюдать", "Только администраторы", "Камера игрока пока недоступна."),
                     ],
                 );
             }
             Page::Me => (
-                "SELF",
+                "ПЕРСОНАЖ",
                 vec![
-                    row("God mode", Kind::Toggle(view.god), "", "Nothing can hurt you.", Op::God),
-                    row("Never wanted", Kind::Toggle(view.never_wanted), "", "The police ignore you. Clears your wanted level right away.", Op::Never),
-                    locked("Wanted level", "Coming (A148)", "Set your wanted level. The player with a wanted level runs the chase for everyone nearby."),
-                    row("Heal", Kind::Act, "", "Fills your health.", Op::Heal),
-                    row("Armor", Kind::Act, "", "Gives you a full vest.", Op::Armor),
-                    locked("Noclip", "Coming soon", "Fly through walls. Locked for 30 s after another player shoots you, so it can't be used to escape a fight."),
-                    locked("Super jump", "Coming (A148)", "Jump about three times higher."),
-                    row("Run speed", Kind::Slider(prefs.run_speed as f32 / (SPEEDS.len() - 1) as f32), format!("{:.1}×", SPEEDS[prefs.run_speed]), "How fast you run, from normal to double. Left and Right change it.", Op::RunSpeed),
-                    row("Infinite stamina", Kind::Toggle(prefs.stamina), "", "Sprint and swim without getting tired.", Op::Stamina),
-                    row("Appearance", Kind::Sub, "", "Models, and outfits later.", Op::Go(Page::Appearance)),
+                    row("Бессмертие", Kind::Toggle(view.god), "", "Защита от урона.", Op::God),
+                    row("Без розыска", Kind::Toggle(view.never_wanted), "", "Сбросить розыск.", Op::Never),
+                    locked("Уровень розыска", "В разработке", "Настройка уровня розыска."),
+                    row("Восстановить здоровье", Kind::Act, "", "Восстановить здоровье.", Op::Heal),
+                    row("Броня", Kind::Act, "", "Восстановить броню.", Op::Armor),
+                    locked("Свободный полёт", "Скоро", "Передвижение сквозь стены."),
+                    locked("Суперпрыжок", "В разработке", "Прыжок втрое выше."),
+                    row("Скорость бега", Kind::Slider(prefs.run_speed as f32 / (SPEEDS.len() - 1) as f32), format!("{:.1}×", SPEEDS[prefs.run_speed]), "Стрелками выбери скорость до двойной.", Op::RunSpeed),
+                    row("Бесконечная выносливость", Kind::Toggle(prefs.stamina), "", "Бег и плавание без усталости.", Op::Stamina),
+                    row("Внешность", Kind::Sub, "", "Модели персонажей. Одежда появится позже.", Op::Go(Page::Appearance)),
                 ],
             ),
             Page::Appearance => (
-                "CHARACTER",
+                "ПЕРСОНАЖ",
                 vec![
-                    row("Model", Kind::Sub, format!("{}", view.models.len()), "Play as any person model in the game. Everyone in the session sees it.", Op::Go(Page::Models)),
-                    Row { new: true, ..locked("Outfit editor", "Coming (A146)", "Dress the model you picked, one clothing slot at a time: hat, glasses, mask, top, jacket, gloves, legs, shoes, bag.") },
-                    locked("Saved outfits", "Coming (A146)", "Your outfits, each saved with its model. Works on any server."),
-                    row("Back to my own character", Kind::Act, "", "Your character from your save, as you left it.", Op::Model(None)),
+                    row("Модель", Kind::Sub, format!("{}", view.models.len()), "Выбранную модель видят все игроки.", Op::Go(Page::Models)),
+                    Row { new: true, ..locked("Редактор одежды", "В разработке", "Настройка отдельных предметов одежды.") },
+                    locked("Наряды", "В разработке", "Наряды вместе с моделью."),
+                    row("Вернуть свою модель", Kind::Act, "", "Персонаж из твоего сохранения.", Op::Model(None)),
                 ],
             ),
             Page::Models => {
@@ -1398,9 +1398,9 @@ impl Menu {
                     .models
                     .iter()
                     .filter(|(_, label)| matches(label))
-                    .map(|(h, label)| row(label.clone(), Kind::Act, "", "Switch to this model (on foot only). Everyone in the session sees it.", Op::Model(*h)))
+                    .map(|(h, label)| row(label.clone(), Kind::Act, "", "Сменить модель пешком. Изменение увидят все.", Op::Model(*h)))
                     .collect();
-                ("CHOOSE A MODEL", if rows.is_empty() { vec![row(if view.models.is_empty() { "Reading the game's models..." } else { "Nothing matches" }, Kind::Info, "", "", Op::None)] } else { rows })
+                ("ВЫБОР МОДЕЛИ", if rows.is_empty() { vec![row(if view.models.is_empty() { "Загрузка моделей…" } else { "Ничего не найдено" }, Kind::Info, "", "", Op::None)] } else { rows })
             }
             Page::Vehicles => {
                 let favs = !prefs.favs.is_empty();
@@ -1409,43 +1409,43 @@ impl Menu {
                 let all: Vec<&(u64, String)> = view.vehicles.iter().flat_map(|(_, l)| l.iter()).collect();
                 let label_of = |h: u64| all.iter().find(|(k, _)| *k == h).map_or_else(|| format!("{:08x}", h as u32), |(_, l)| l.clone());
                 let (cat_name, list): (String, Vec<(u64, String)>) = if !q.is_empty() {
-                    ("Search".into(), all.iter().filter(|(_, l)| matches(l)).map(|e| (*e).clone()).collect())
+                    ("Поиск".into(), all.iter().filter(|(_, l)| matches(l)).map(|e| (*e).clone()).collect())
                 } else if favs && cat == 0 {
-                    ("Favourites".into(), prefs.favs.iter().map(|h| (*h, label_of(*h))).collect())
+                    ("Избранное".into(), prefs.favs.iter().map(|h| (*h, label_of(*h))).collect())
                 } else if let Some((name, l)) = view.vehicles.get(cat - usize::from(favs)) {
                     ((*name).into(), l.clone())
                 } else {
-                    ("Reading the game's vehicles...".into(), Vec::new())
+                    ("Загрузка транспорта…".into(), Vec::new())
                 };
-                let mut rows = vec![row("Category", Kind::List, cat_name, "Every vehicle the game has, read from the game itself. F: search them all.", Op::VehCat)];
+                let mut rows = vec![row("Категория", Kind::List, cat_name, "Весь транспорт игры. F — поиск.", Op::VehCat)];
                 if list.is_empty() && !q.is_empty() {
-                    rows.push(row("Nothing matches", Kind::Info, "", "Backspace clears the search.", Op::None));
+                    rows.push(row("Ничего не найдено", Kind::Info, "", "Backspace очищает поиск.", Op::None));
                 }
                 for (h, label) in list {
                     let star = prefs.favs.contains(&h);
-                    rows.push(Row { star, ..row(label, Kind::Act, "", "Spawns next to you and puts you in. Replaces the last one you spawned. Shift+Enter: favourite.", Op::Spawn(h)) });
+                    rows.push(Row { star, ..row(label, Kind::Act, "", "Заменить прошлую машину и сесть в новую. Shift+Enter — в избранное.", Op::Spawn(h)) });
                 }
-                rows.push(row("Repair my vehicle", Kind::Act, "", "Fixes damage, tyres and windows.", Op::Repair));
-                rows.push(locked("Colours and parts", "Coming (A148)", "Paint, wheels, mods and plate."));
+                rows.push(row("Починить машину", Kind::Act, "", "Ремонт кузова, шин и стёкол.", Op::Repair));
+                rows.push(locked("Цвета и детали", "В разработке", "Покраска, колёса, детали и номер."));
                 self.category = cat;
-                return ("VEHICLES".into(), rows);
+                return ("ТРАНСПОРТ".into(), rows);
             }
             Page::Weapons => (
-                "LOADOUT",
-                ["Sidearm 1", "Sidearm 2", "Long gun 1", "Long gun 2", "Throwable", "Melee", "Parachute", "Body armor", "Attachments and tints", "Equip this loadout", "Save as a loadout", "Saved loadouts"]
+                "СНАРЯЖЕНИЕ",
+                ["Слот 1", "Слот 2", "Слот 3", "Слот 4", "Метательное", "Ближний бой", "Парашют", "Броня", "Оформление", "Выбрать набор", "Сохранить набор", "Мои наборы"]
                     .iter()
-                    .map(|l| locked(l, "Coming (A145)", "Like the game itself: two sidearms, two long guns, one throwable and one melee weapon, from GTA VI's 53 guns. Needs each gun's name and number from the game first."))
+                    .map(|l| locked(l, "В разработке", "Настройка снаряжения пока недоступна."))
                     .collect(),
             ),
             Page::Teleport => (
-                "TELEPORT",
+                "ТЕЛЕПОРТ",
                 vec![
-                    row("Map waypoint", Kind::Act, engine::waypoint().map(|(x, y)| dist(Vec3::new(x, y, here.z))).unwrap_or_else(|| "none set".into()), "In a car you go with the car.", Op::Waypoint),
-                    row("To a player", Kind::Sub, "", "Pick someone in the session.", Op::Go(Page::Players)),
-                    row("Places", Kind::Sub, format!("{}", presets.len()), "Named places, searchable (F).", Op::Go(Page::Places)),
-                    Row { new: true, ..row("My saved spots", Kind::Sub, format!("{}", prefs.spots.len()), "Spots you saved with Shift+Enter anywhere in the menu.", Op::Go(Page::Spots)) },
-                    if self.ui.last_spot.is_some() { row("Back to the last spot", Kind::Act, "", "Undo the last teleport.", Op::Back) } else { locked("Back to the last spot", "No teleport yet", "Undo the last teleport.") },
-                    row("Coordinates", Kind::Act, "", "Jump to an exact position: type X, Y, Z and press Enter.", Op::Coords),
+                    row("Метка на карте", Kind::Act, engine::waypoint().map(|(x, y)| dist(Vec3::new(x, y, here.z))).unwrap_or_else(|| "нет метки".into()), "Переход вместе с машиной.", Op::Waypoint),
+                    row("К игроку", Kind::Sub, "", "Выбери участника сеанса.", Op::Go(Page::Players)),
+                    row("Места", Kind::Sub, format!("{}", presets.len()), "Поиск по названию через F.", Op::Go(Page::Places)),
+                    Row { new: true, ..row("Мои места", Kind::Sub, format!("{}", prefs.spots.len()), "Сохраняй места через Shift+Enter.", Op::Go(Page::Spots)) },
+                    if self.ui.last_spot.is_some() { row("Вернуться назад", Kind::Act, "", "Отменить последний переход.", Op::Back) } else { locked("Вернуться назад", "Переходов не было", "Отменить последний переход.") },
+                    row("Координаты", Kind::Act, "", "Введи X, Y, Z и нажми Enter.", Op::Coords),
                 ],
             ),
             Page::Places => {
@@ -1453,16 +1453,16 @@ impl Menu {
                     .iter()
                     .enumerate()
                     .filter(|(_, p)| matches(&p.name))
-                    .map(|(i, p)| row(p.name.clone(), Kind::Act, dist(p.at), "Far teleports wait for the ground to load before you land.", Op::Place(i)))
+                    .map(|(i, p)| row(p.name.clone(), Kind::Act, dist(p.at), "При переходе на большое расстояние дождись загрузки местности.", Op::Place(i)))
                     .collect();
-                ("PLACES", if rows.is_empty() { vec![row(if presets.is_empty() { "No places list loaded" } else { "Nothing matches" }, Kind::Info, "", "", Op::None)] } else { rows })
+                ("МЕСТА", if rows.is_empty() { vec![row(if presets.is_empty() { "Список мест не загружен" } else { "Ничего не найдено" }, Kind::Info, "", "", Op::None)] } else { rows })
             }
             Page::Spots => {
-                let mut rows = vec![row("Save this spot", Kind::Act, "", "Saves where you stand. Shift+Enter does the same from anywhere in the menu.", Op::SaveSpot)];
+                let mut rows = vec![row("Сохранить место", Kind::Act, "", "Сохранить текущую позицию. В меню работает Shift+Enter.", Op::SaveSpot)];
                 for (i, (name, at)) in prefs.spots.iter().enumerate() {
-                    rows.push(row(name.clone(), Kind::Act, dist(*at), "Enter: go there. Shift+Enter: remove it.", Op::Spot(i)));
+                    rows.push(row(name.clone(), Kind::Act, dist(*at), "Enter — перейти. Shift+Enter — удалить.", Op::Spot(i)));
                 }
-                ("MY SAVED SPOTS", rows)
+                ("МОИ МЕСТА", rows)
             }
             Page::World if crate::game::trio() => {
                 use crate::game::mission;
@@ -1471,113 +1471,113 @@ impl Menu {
                 let views=mission::views();
                 let watching=views.iter().filter(|(_,v)|v.scene).count();
                 if watching>0 {
-                    rows.push(row("Cutscene",Kind::Info,format!("{watching}/{size}"),
-                        "Crew job paused. Wait until everyone is back in game.",Op::None));
+                    rows.push(row("Кат-сцена",Kind::Info,format!("{watching}/{size}"),
+                        "Задание на паузе. Дождись возвращения игроков.",Op::None));
                 }
-                rows.push(row("Story log",Kind::Act,"Refresh","Check saved crew milestones. GTA saves stay separate.",Op::StoryLog));
+                rows.push(row("Журнал сюжета",Kind::Act,"Обновить","Этапы группы. Файлы игры у каждого свои.",Op::StoryLog));
                 if let Some([personal,next,votes])=mission::story(){
-                    rows.push(row("Personal best",Kind::Info,personal.to_string(),
-                        "Keep your nickname to resume on this server.",Op::None));
+                    rows.push(row("Личный рекорд",Kind::Info,personal.to_string(),
+                        "Сохрани ник для продолжения на этом сервере.",Op::None));
                     if watching>0 {
-                        rows.push(row("Story log paused",Kind::Info,"","Confirm the stage after the last viewer returns.",Op::None));
+                        rows.push(row("Журнал на паузе",Kind::Info,"","Подтверди этап после окончания ролика.",Op::None));
                     } else if next>0 {
-                        rows.push(row(format!("Confirm stage {next}"),Kind::Act,format!("{votes}/{size}"),
-                            "Only after finishing together. All votes save the stage permanently.",Op::StoryConfirm(next)));
+                        rows.push(row(format!("Подтвердить этап {next}"),Kind::Act,format!("{votes}/{size}"),
+                            "Только после совместного прохождения. Этап запишется после всех голосов.",Op::StoryConfirm(next)));
                         if votes>0 {
-                            rows.push(row("Cancel vote",Kind::Act,"","Clear all pending votes after failure or retry.",Op::StoryCancel));
+                            rows.push(row("Отменить голосование",Kind::Act,"","Сбросить голоса после провала или перезапуска.",Op::StoryCancel));
                         }
                     } else {
-                        rows.push(row("Waiting for crew",Kind::Info,"","Refresh once everyone joins.",Op::None));
+                        rows.push(row("Ожидание группы",Kind::Info,"","Обнови после подключения всех игроков.",Op::None));
                     }
                 }
                 if let Some(job)=mission::job(){
-                    rows.push(row("Shared job",Kind::Info,"",job,Op::None));
+                    rows.push(row("Общее задание",Kind::Info,"",job,Op::None));
                 }
                 if let Some([x,y,z])=mission::rally(){
-                    rows.push(row("Last crew rally",Kind::Act,dist(Vec3::new(x,y,z)),
-                        "Set GPS to the last objective reached together. Story saves stay separate.",Op::Objective(x,y)));
+                    rows.push(row("Последнее место сбора",Kind::Act,dist(Vec3::new(x,y,z)),
+                        "Маршрут к последней общей цели. Сохранения раздельные.",Op::Objective(x,y)));
                 }
                 for (id,v) in views{
                     if !v.active && !v.scene {continue;}
-                    let label=players.iter().find(|p|p.id==id).map_or("You",|p|p.name);
-                    rows.push(row(label,Kind::Info,if v.scene {"Cutscene"} else {"Story"},
-                        "Local story activity. Original saves remain separate.",Op::None));
+                    let label=players.iter().find(|p|p.id==id).map_or("Ты",|p|p.name);
+                    rows.push(row(label,Kind::Info,if v.scene {"Кат-сцена"} else {"Сюжет"},
+                        "Активность на этом ПК. Сохранения у каждого свои.",Op::None));
                     for (n,pt) in v.points.into_iter().enumerate() {
                         let close=|p:Vec3|mission::near_objective([p.x,p.y,p.z],pt);
                         let count=usize::from(close(here))+players.iter().filter(|p|p.at.is_some_and(close)).count();
                         let [x,y,z]=pt;
-                        rows.push(row(format!("Objective {}   {}/{size} nearby",n+1,count.min(size)),Kind::Act,
-                            dist(Vec3::new(x,y,z)),"Select to route to this position. Moving targets update on the map.",Op::Objective(x,y)));
+                        rows.push(row(format!("Цель {}   рядом {}/{size}",n+1,count.min(size)),Kind::Act,
+                            dist(Vec3::new(x,y,z)),"Выбери для построения маршрута. Метки обновляются на карте.",Op::Objective(x,y)));
                     }
                 }
-                if rows.is_empty(){rows.push(row("Free roam",Kind::Info,"","No active objectives detected.",Op::None));}
-                ("CREW MISSIONS",rows)
+                if rows.is_empty(){rows.push(row("Свободная игра",Kind::Info,"","Активных целей нет.",Op::None));}
+                ("ЗАДАНИЯ ГРУППЫ",rows)
             }
             Page::World => (
-                "WORLD",
-                ["Time of day", "Weather", "Freeze time", "Traffic", "People on foot"]
+                "МИР",
+                ["Время суток", "Погода", "Остановить время", "Трафик", "Прохожие"]
                     .iter()
-                    .map(|l| locked(l, "Host only (P3.1)", "For everyone in the session. Opens for the host and admins once servers have roles."))
+                    .map(|l| locked(l, "Только ведущий", "Для всех игроков. Требуются роли сервера."))
                     .collect(),
             ),
             Page::Pvp => {
                 let mut rows = vec![
-                    row("Passive mode", Kind::Toggle(view.passive), "", "Nobody can hurt you, and you can't hurt anyone.", Op::Passive),
-                    if view.teams { row("Team", Kind::List, format!("{}", view.team), "Only on servers with teams.", Op::Team) } else { locked("Team", "No teams here", "Only on servers with teams.") },
-                    row("My PvP state", Kind::Info, view.pvp_me.clone(), "What the server says about you.", Op::None),
-                    row("Ask the server", Kind::Act, "", "Asks for your PvP state again.", Op::PvpStatus),
+                    row("Пассивный режим", Kind::Toggle(view.passive), "", "Игроки не наносят друг другу урон.", Op::Passive),
+                    if view.teams { row("Команда", Kind::List, format!("{}", view.team), "Только на командных серверах.", Op::Team) } else { locked("Команда", "Команд нет", "Только на командных серверах.") },
+                    row("Мой статус PvP", Kind::Info, view.pvp_me.clone(), "Статус на сервере.", Op::None),
+                    row("Запросить статус", Kind::Act, "", "Обновить статус PvP.", Op::PvpStatus),
                 ];
                 for l in &view.pvp_others {
                     rows.push(row(l.clone(), Kind::Info, "", "", Op::None));
                 }
                 for l in view.chat.iter().rev().take(3).rev() {
-                    rows.push(row(l.clone(), Kind::Info, "", "The server's last replies.", Op::None));
+                    rows.push(row(l.clone(), Kind::Info, "", "Последние ответы сервера.", Op::None));
                 }
                 ("PVP", rows)
             }
             Page::Hud => (
-                "HUD AND CAMERA",
+                "ИНТЕРФЕЙС И КАМЕРА",
                 vec![
-                    locked("Show HUD", "Coming (A147)", "Hide everything for clean screenshots."),
-                    row("Name tags", Kind::Toggle(!self.hide_tags), "", "Names and distance over other players.", Op::Tags),
-                    locked("Speedometer", "Coming soon", "Your speed in a vehicle, bottom right."),
-                    locked("Photo mode", "Coming (A147)", "A free camera. The game keeps running for everyone else."),
+                    locked("Интерфейс", "В разработке", "Скрыть интерфейс для снимков."),
+                    row("Ники игроков", Kind::Toggle(!self.hide_tags), "", "Имена и расстояние над игроками.", Op::Tags),
+                    locked("Спидометр", "Скоро", "Скорость машины внизу справа."),
+                    locked("Фоторежим", "В разработке", "Свободная камера без паузы для остальных."),
                 ],
             ),
             Page::Settings => (
-                "SETTINGS",
+                "НАСТРОЙКИ",
                 vec![
-                    row("Theme", Kind::List, THEME_NAMES[prefs.theme], "Changes the menu at once. The default follows the launcher.", Op::Theme),
-                    row("Selected row", Kind::List, if prefs.classic_row { "Classic" } else { "Sench MP" }, "Classic is Rockstar's white bar with dark text.", Op::Classic),
-                    row("Menu side", Kind::List, if prefs.right { "Right" } else { "Left" }, "Which side of the screen the menu sits on.", Op::Side),
-                    row("Menu size", Kind::List, format!("{}%", SIZES[prefs.size]), "Bigger for TVs and 4K, smaller for laptops.", Op::Size),
-                    locked("Sounds", "Coming (A147)", "The game's own menu sounds on move, select and back."),
-                    row("Controls and hotkeys", Kind::Sub, "", "Key hints, and a key for any of the common actions.", Op::Go(Page::Keys)),
+                    row("Тема", Kind::List, THEME_NAMES[prefs.theme], "По умолчанию как в лаунчере.", Op::Theme),
+                    row("Выделение", Kind::List, if prefs.classic_row { "Классика" } else { "Sench MP" }, "Белая полоса с тёмным текстом.", Op::Classic),
+                    row("Сторона меню", Kind::List, if prefs.right { "Справа" } else { "Слева" }, "Положение меню на экране.", Op::Side),
+                    row("Размер меню", Kind::List, format!("{}%", SIZES[prefs.size]), "Подбери масштаб под экран.", Op::Size),
+                    locked("Звуки", "В разработке", "Звуки при выборе и переходах."),
+                    row("Управление и клавиши", Kind::Sub, "", "Подсказки и быстрые действия.", Op::Go(Page::Keys)),
                 ],
             ),
             Page::Keys => {
                 let mut rows = vec![
-                    row("Key hints", Kind::List, if prefs.classic_keys { "Classic F-keys" } else { "Arrows and Enter" }, "Both layouts always work: arrows, Enter, Backspace, or F9/F10, F11, F7, F6.", Op::Layout),
-                    locked("Controller", "Coming (A144)", "Open the menu from a controller."),
+                    row("Подсказки", Kind::List, if prefs.classic_keys { "Клавиши F" } else { "Стрелки и Enter" }, "Обе раскладки активны. F9/F10, F11, F7, F6 или стрелки, Enter и Backspace.", Op::Layout),
+                    locked("Геймпад", "В разработке", "Открывать меню с геймпада."),
                 ];
                 for (i, name) in BINDABLE.iter().enumerate() {
                     let v = if self.ui.binding == Some(i) {
-                        "Press a key...".to_string()
+                        "Нажми клавишу…".to_string()
                     } else {
-                        prefs.binds[i].and_then(|k| BIND_KEYS.iter().find(|(c, _)| *c == k)).map_or("Not set".to_string(), |(_, n)| (*n).to_string())
+                        prefs.binds[i].and_then(|k| BIND_KEYS.iter().find(|(c, _)| *c == k)).map_or("Не задано".to_string(), |(_, n)| (*n).to_string())
                     };
-                    rows.push(row(format!("{name} hotkey"), Kind::Act, v, "Enter, then press F1–F5, F12 or a numpad key. Works with the menu closed.", Op::Bind(i)));
+                    rows.push(row(format!("Клавиша — {name}"), Kind::Act, v, "Enter, затем F1–F5, F12 или цифра справа. Действует вне меню.", Op::Bind(i)));
                 }
-                ("CONTROLS AND HOTKEYS", rows)
+                ("УПРАВЛЕНИЕ", rows)
             }
             Page::Diag => (
-                "DIAGNOSTICS",
+                "ДИАГНОСТИКА",
                 vec![
-                    row("Session", Kind::Info, format!("{} players", players.len() + 1), stats.to_string(), Op::None),
-                    row("Position", Kind::Info, format!("{:.1}, {:.1}, {:.1}", here.x, here.y, here.z), "Your position in the world.", Op::None),
-                    row("Write a log snapshot", Kind::Act, "", "For Send-Logs.cmd.", Op::Log),
-                    row("Save this position", Kind::Act, "", "Kept until the game closes.", Op::SavePos),
-                    row("Return to the saved position", Kind::Act, "", "Goes back to the position saved above.", Op::ReturnPos),
+                    row("Сеанс", Kind::Info, format!("Игроков — {}", players.len() + 1), stats.to_string(), Op::None),
+                    row("Координаты", Kind::Info, format!("{:.1}, {:.1}, {:.1}", here.x, here.y, here.z), "Твоя позиция в мире.", Op::None),
+                    row("Записать в журнал", Kind::Act, "", "Для диагностики.", Op::Log),
+                    row("Сохранить позицию", Kind::Act, "", "До закрытия игры.", Op::SavePos),
+                    row("Вернуться к позиции", Kind::Act, "", "Переход к сохранённой точке.", Op::ReturnPos),
                 ],
             ),
         };
@@ -1589,7 +1589,7 @@ impl Menu {
         if self.ui.toast.as_ref().is_some_and(|(_, t)| t.elapsed() >= Duration::from_secs(5)) {
             self.ui.toast = None;
         }
-        // The trainer's answer replaces "Spawning...", "Changing model...".
+        // The trainer's answer replaces "Создание…", "Смена модели…".
         if !view.result.is_empty() && self.ui.toast.as_ref().is_some_and(|(m, _)| m.ends_with("...")) {
             self.ui.toast = Some((capitalise(view.result), Instant::now()));
         }
@@ -1630,13 +1630,13 @@ impl Menu {
         let desc = rows.get(sel).map(|r| clean(&r.desc)).unwrap_or_default();
         let toast = self.ui.toast.as_ref().map(|(m, _)| clean(m)).unwrap_or_default();
         let footer = if self.ui.typing.is_some() {
-            "Type   Enter Done   Backspace Delete   Esc Clear"
+            "Enter Готово   Backspace Удалить   Esc Очистить"
         } else if prefs.classic_keys {
-            "F11 Select   F7 Back   F9/F10 Move   F6 Change   F8 Close"
+            "F11 Выбор   F7 Назад   F9/F10 Вверх/вниз   F6 Изменить   F8 Закрыть"
         } else if self.ui.page.searchable() {
-            "Enter Select   Backspace Back   ← → Change   F Search   F8 Close"
+            "Enter Выбор   Backspace Назад   ← → Изменить   F Поиск   F8 Закрыть"
         } else {
-            "Enter Select   Backspace Back   ← → Change   F8 Close"
+            "Enter Выбор   Backspace Назад   ← → Изменить   F8 Закрыть"
         };
         let search = match &self.ui.typing {
             Some(Typing::Coords) => format!("?{}", if self.ui.typed.is_empty() { "X, Y, Z".into() } else { self.ui.typed.clone() }),
