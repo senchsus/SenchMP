@@ -9,6 +9,7 @@ pub(super) struct World {
     pub(super) clear_since: Option<u64>,
     pub(super) signals: std::collections::BTreeMap<u8,(u64,super::Event)>,
     duo: bool,
+    pub(super) colors: std::collections::BTreeMap<u8,u32>,
     watching: usize,
     roster_changed: bool,
     progress: std::collections::BTreeMap<[u8;32],u32>,
@@ -126,7 +127,11 @@ impl Server {
                 else {format!("Crew scene: {count}/{size} watching - crew timer paused")};
             self.broadcast(super::Event::Chat{id:0,text},None);
         }
-        if refresh {self.story_command(0,"/story",now);}
+        if refresh {
+            self.story_command(0,"/story",now);
+            let colors=self.trio.as_ref().unwrap().colors.clone();
+            for (id,rgb) in colors { self.broadcast(super::Event::Chat{id:0,text:format!("Tag {id} {rgb:06X}")},None); }
+        }
         if let Some(text)=self.trio.as_mut().and_then(|w|w.rally(states,now)){
             self.broadcast(super::Event::Chat{id:0,text},None);
         }
