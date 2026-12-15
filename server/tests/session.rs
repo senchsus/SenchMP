@@ -1170,5 +1170,12 @@ fn any_trio_member_can_rally_the_crew_once() {
                            "owner {owner}, client {i}, phase {phase}");
             }
         }
+        w.clients[2].link=ClientLink::new(cfg("charlie",""));
+        w.clients[2].events.clear();
+        w.loss=0.25;
+        w.run(160);
+        assert!(chat(&w.clients[2]).iter().any(|(id,text)| {
+            *id==0 && text=="Crew rally 3/3: 20.00 30.00 10.00"
+        }));
     }
 }
