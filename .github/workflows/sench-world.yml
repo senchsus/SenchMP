@@ -6,13 +6,36 @@ on:
 permissions:
   contents: read
 jobs:
+  tags:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends haxe fonts-dejavu-core python3-pil
+          /usr/bin/python3 client/src/overlay/nametags/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sench-tag-movie
+          path: client/src/overlay/nametags/tags.gfx
+          retention-days: 1
+          if-no-files-found: error
   test:
+    needs: tags
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: sench-tag-movie
+          path: client/src/overlay/nametags
       - run: cargo test --locked --workspace --no-fail-fast
       - run: cargo build --locked --release -p senchmp -p senchmp-server -p senchmp-bot
       - run: ./tools/trio-smoke.ps1
