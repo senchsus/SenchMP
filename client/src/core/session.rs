@@ -171,6 +171,7 @@ pub struct Session {
     buffers: BTreeMap<u8, InterpBuffer>,
     // Don't animate cinematic positions in another player's free-roam world.
     scenes: BTreeMap<u8,std::time::Instant>,
+    send_tag:bool,
     offset_us: Option<i64>,
     pub rtt_us: Option<u64>,
     last_send_us: Option<u64>,
@@ -214,6 +215,7 @@ impl Session {
             join_alerts: Vec::new(),
             buffers: BTreeMap::new(),
             scenes: BTreeMap::new(),
+            send_tag:false,
             offset_us: None,
             rtt_us: None,
             last_send_us: None,
@@ -241,6 +243,8 @@ impl Session {
             FromNet::Joined { player_id, players } => {
                 crate::game::mission::reset();
                 self.phase = Phase::Joined;
+                self.send_tag=crate::game::trio();
+                if let Ok(mut t)=crate::game::TAGS.lock(){*t=[None;4];}
                 self.player_id = Some(player_id);
                 crate::game::LOCAL_ID.store(player_id, std::sync::atomic::Ordering::Relaxed);
                 // A137: a new session: PvP states come again from this server.
@@ -309,6 +313,7 @@ impl Session {
             FromNet::Event(Event::Leave { id }) => {
                 crate::game::mission::remove(id);
                 self.scenes.remove(&id);
+                if let Ok(mut t)=crate::game::TAGS.lock(){if let Some(c)=t.get_mut(id as usize){*c=None;}}
                 self.buffers.remove(&id);
                 if let Ok(mut m) = crate::game::PVP_IN.lock() {
                     m.remove(&id);
@@ -340,6 +345,7 @@ impl Session {
             }
             FromNet::Event(Event::Chat { id, text }) => {
                 if id==0 && crate::game::trio() {
+                    if crate::game::receive_color(&text){return None;}
                     if text.starts_with("Crew scene: ") {
                         #[cfg(windows)]
                         crate::game::dedicated::announce(std::iter::once(text.clone()));
@@ -580,6 +586,9 @@ impl Session {
                 }
             }
             if crate::game::trio() {
+                if std::mem::take(&mut self.send_tag) {
+                    if let Some((_,rgb))=crate::game::IDENTITY.get(){out.push(ToNet::Chat(format!("/tag {rgb:06X}")));}
+                }
                 if let Some(ev)=crate::game::mission::take(){out.push(ToNet::Mission(ev));}
             }
             // A137: chat and server commands from the F8 menu (a few per tick).
