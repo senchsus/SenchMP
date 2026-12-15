@@ -44,7 +44,7 @@ impl Default for HostSettings {
             max_players: 16,
             trio: false,
             duo: false,
-            motd: "Sench MP session".into(),
+            motd: "Сеанс Sench MP".into(),
             world_sync: true,
             name: String::new(),
             description: String::new(),
@@ -119,9 +119,9 @@ pub fn builtin_presets(base: &HostSettings) -> Vec<Preset> {
         },
     };
     vec![
-        p("Sandbox", "Explore together. Nobody can hurt anyone.", "sandbox, chill", "off", true),
-        p("Free-roam PvP", "Free roam; PvP is on, /passive to opt out.", "freeroam, pvp", "on", true),
-        p("Crime", "Robberies and heists; PvP is your choice.", "crime, robbery", "opt-in", true),
+        p("Песочница", "Исследование мира без PvP.", "sandbox, chill", "off", true),
+        p("Свободная игра PvP", "Для отключения PvP введи /passive.", "freeroam, pvp", "on", true),
+        p("Ограбления", "Совместные задания. PvP по выбору.", "crime, robbery", "opt-in", true),
     ]
 }
 
@@ -130,16 +130,16 @@ pub fn check(s: &HostSettings, server_exe: Option<&Path>) -> Vec<String> {
     let mut v = Vec::new();
     match server_exe {
         Some(p) if p.is_file() => {}
-        _ => v.push("senchmp-server.exe not found: keep the launcher in the unzipped Sench MP folder (beside server\\).".into()),
+        _ => v.push("Не найден senchmp-server.exe. Распакуй архив целиком.".into()),
     }
     if s.bind.trim().parse::<Ipv4Addr>().is_err() {
-        v.push("Choose the address to host on (your Radmin VPN 26.x.x.x or Hamachi 25.x.x.x address).".into());
+        v.push("Выбери свой IP в Radmin VPN или Hamachi.".into());
     }
     if s.trio && s.password.trim().is_empty() {
-        v.push("Private co-op requires a server password.".into());
+        v.push("Для закрытой игры нужен пароль.".into());
     }
     if s.port == 0 {
-        v.push("The port is 1 to 65535 (Sench MP's is 7777).".into());
+        v.push("Порт от 1 до 65535. По умолчанию 7777.".into());
     }
     v
 }
@@ -185,7 +185,7 @@ impl Server {
     /// Writes the config beside the exe and starts it, its output going to a new log there.
     pub fn start(exe: &Path, s: &HostSettings) -> io::Result<Server> {
         if s.trio && s.password.trim().is_empty() {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Private co-op requires a server password."));
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "Для закрытой игры нужен пароль."));
         }
         let dir = exe.parent().ok_or_else(|| io::Error::other("no folder"))?;
         let config = dir.join("senchmp-server.toml");
@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(v["password"].as_str(), Some("a\"b\\c"));
         assert_eq!(v["max_players"].as_integer(), Some(16));
         assert_eq!(v["ambient"].as_bool(), Some(false));
-        assert_eq!(v["motd"].as_str(), Some("Sench MP session"));
+        assert_eq!(v["motd"].as_str(), Some("Сеанс Sench MP"));
         assert_eq!(v["lobby"].as_str(), Some("local"));
         assert_eq!(v["pvp"].as_str(), Some("on"));
         let s = HostSettings { tags: "a, ,b,c,d,e,f".into(), lobby: "weird".into(), ..Default::default() };
