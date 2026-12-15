@@ -211,7 +211,7 @@ impl App {
         [v.first().copied().unwrap_or(0) as u16, v.get(1).copied().unwrap_or(0) as u16, v.get(2).copied().unwrap_or(0) as u16]
     }
 
-    /// The top bar: the palm and "Sench MP", the pages beside it, and the status line under both (servers up, players
+    /// The top bar: the Sench mark and "Sench MP", the pages beside it, and the status line under both (servers up, players
     /// online, the launcher's and the mod's versions).
     pub(super) fn top_nav(&mut self, ui: &mut Ui) {
         let (up, players) = self.servers.list.totals();
@@ -2136,15 +2136,15 @@ impl App {
             ui.vertical(|ui| {
                 ui.set_width(w);
                 panel(ui, |ui| {
-                    ui.label(strong("Original contributors", 18.0, INK()));
-                    ui.label(text("Co-developers and early testers. Thank you.", 13.5, MUTED()));
+                    ui.label(strong("Sench MP", 18.0, INK()));
+                    ui.label(text("Project and source credits.", 13.5, MUTED()));
                     ui.add_space(4.0);
                     for (name, role, lead) in [
-                        ("ChoccyMilk", "Original developer", true),
+                        ("senchsus", "Sench MP", true),
+                        ("ChoccyMilk", "Original developer", false),
                         ("Snotyep", "Dev", false),
                         ("InkyScud", "Tester", false),
                         ("Micro.wav", "Tester", false),
-                        ("Claude.ai", "Support", false),
                     ] {
                         ui.horizontal(|ui| {
                             let (r, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), Sense::hover());
