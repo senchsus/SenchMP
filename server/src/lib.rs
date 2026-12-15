@@ -253,7 +253,7 @@ impl Server {
                     let world=self.trio.as_mut().unwrap();
                     // Allow an immediate end even if retransmission batches it with the start.
                     if world.signals.get(&id).is_some_and(|(t,ev)|now_us.saturating_sub(*t)<200_000 &&
-                        (active || scene || matches!(ev,Event::Mission{active:false,scene:false,..}))) {
+                        matches!(ev,Event::Mission{active:a,scene:c,..} if *a==active && *c==scene)) {
                         self.dropped_events+=1;
                         continue;
                     }
@@ -537,7 +537,7 @@ impl Server {
                     pl.pvp_known.clear();
                     if let Some(world)=self.trio.as_mut() {
                         pl.state=None;
-                        world.clear_votes(); world.signals.remove(&id);
+                        world.roster_changed(); world.signals.remove(&id);
                         for (t,ev) in world.signals.values() {
                             if now_us.saturating_sub(*t)<4_000_000 {pl.conn.send_event(ev.clone());}
                         }
@@ -605,7 +605,7 @@ impl Server {
         self.prepend_objects(&mut backlog);
         self.broadcast(Event::Join { id, name: name.clone() }, None);
         let roster = self.roster_for(id);
-        if let Some(w)=&mut self.trio {w.clear_votes();}
+        if let Some(w)=&mut self.trio {w.roster_changed();}
         self.players.insert(id, Player { id, name: name.clone(), addr: from, conn, salt: joined_salt, last_heard_us: now_us, state: None, shots: combat::Bucket::new(combat::SHOT_BURST), hits: combat::Bucket::new(combat::HIT_BURST), outfit: None, roster, backlog, ambient_combat: combat::Bucket::new(combat::AMBIENT_COMBAT_BURST), wanted: combat::Bucket::new(combat::WANTED_BURST), objects: combat::Bucket::new(combat::OBJECT_BURST), version, pvp_known: BTreeMap::new() });
         self.by_addr.insert(from, id);
         if let Some(world)=&self.trio {
@@ -780,7 +780,7 @@ impl Server {
     fn remove(&mut self, id: u8, why: &'static str, now_us: u64) {
         if let Some(p) = self.players.remove(&id) {
             if let Some(world)=&mut self.trio {
-                world.clear_votes(); world.signals.remove(&id);
+                world.roster_changed(); world.signals.remove(&id);
                 world.wanted.remove(&id);
                 world.clear_since=None;
             }
