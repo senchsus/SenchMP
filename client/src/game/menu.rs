@@ -1342,6 +1342,9 @@ impl Menu {
             ),
             Page::Player(id) => {
                 let p = players.iter().find(|p| p.id == id);
+                if crate::game::trio() && crate::game::mission::views().iter().any(|(i,v)|*i==id && v.scene) {
+                    return ("PLAYER".into(),vec![row("Watching cutscene",Kind::Info,"","Travel becomes available after the scene.",Op::None)]);
+                }
                 let in_car = p.is_some_and(|p| p.in_car);
                 return (
                     p.map_or("PLAYER".to_string(), |p| p.name.to_uppercase()),
@@ -1466,7 +1469,9 @@ impl Menu {
                 if let Some([personal,next,votes])=mission::story(){
                     rows.push(row("Personal best",Kind::Info,personal.to_string(),
                         "Keep your nickname to resume on this server.",Op::None));
-                    if next>0 {
+                    if watching>0 {
+                        rows.push(row("Story log paused",Kind::Info,"","Confirm the stage after the last viewer returns.",Op::None));
+                    } else if next>0 {
                         rows.push(row(format!("Confirm stage {next}"),Kind::Act,format!("{votes}/{size}"),
                             "Only after finishing together. All votes save the stage permanently.",Op::StoryConfirm(next)));
                         if votes>0 {
