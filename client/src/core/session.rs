@@ -169,6 +169,8 @@ pub struct Session {
     names: BTreeMap<u8, String>,
     pub join_alerts: Vec<String>,
     buffers: BTreeMap<u8, InterpBuffer>,
+    // Don't animate cinematic positions in another player's free-roam world.
+    scenes: BTreeMap<u8,std::time::Instant>,
     offset_us: Option<i64>,
     pub rtt_us: Option<u64>,
     last_send_us: Option<u64>,
@@ -211,6 +213,7 @@ impl Session {
             names: BTreeMap::new(),
             join_alerts: Vec::new(),
             buffers: BTreeMap::new(),
+            scenes: BTreeMap::new(),
             offset_us: None,
             rtt_us: None,
             last_send_us: None,
@@ -245,6 +248,7 @@ impl Session {
                     m.clear();
                 }
                 self.names = players.iter().cloned().collect();
+                self.scenes.clear();
                 self.buffers.clear();
                 self.join_alerts.clear();
                 self.join_alerts.push(format!("Connected  |  {}/16 players", self.names.len() + 1));
@@ -260,8 +264,9 @@ impl Session {
             }
             FromNet::Snapshot(players) => {
                 self.snapshots += 1;
+                self.scenes.retain(|_,at|at.elapsed()<std::time::Duration::from_secs(6));
                 for (id, t, state) in players {
-                    if Some(id) != self.player_id {
+                    if Some(id) != self.player_id && !self.scenes.contains_key(&id) {
                         self.buffers.entry(id).or_default().push(t, state);
                     }
                 }
@@ -303,6 +308,7 @@ impl Session {
             }
             FromNet::Event(Event::Leave { id }) => {
                 crate::game::mission::remove(id);
+                self.scenes.remove(&id);
                 self.buffers.remove(&id);
                 if let Ok(mut m) = crate::game::PVP_IN.lock() {
                     m.remove(&id);
@@ -319,6 +325,14 @@ impl Session {
                 Some(format!("pvp #{id}: flags={flags:#04x} team={team}"))
             }
             FromNet::Event(Event::Mission{id,active,scene,points}) => {
+                if (1..=3).contains(&id) && self.player_id!=Some(id) {
+                    if scene {
+                        self.scenes.insert(id,std::time::Instant::now());
+                        self.buffers.remove(&id);
+                    } else {
+                        self.scenes.remove(&id);
+                    }
+                }
                 let note=crate::game::mission::receive(id,crate::game::mission::View{active,scene,points});
                 #[cfg(windows)]
                 if let Some(line)=&note {crate::game::dedicated::announce(std::iter::once(line.clone()));}
@@ -471,6 +485,7 @@ impl Session {
                 crate::game::LOCAL_ID.store(0, std::sync::atomic::Ordering::Relaxed);
                 self.set_ambient_host(0);
                 self.join_alerts.clear();
+                self.scenes.clear();
                 self.buffers.clear();
                 self.views.clear();
                 Some("server closed the session or went silent".into())
@@ -925,6 +940,24 @@ mod tests {
         s.on_net(FromNet::Event(Event::Clock { minutes: 1440 + 5 }));
         let v = crate::game::SERVER_CLOCK.load(Relaxed);
         assert_eq!((v >> 16, v & 0xffff), (before + 2, 5));
+    }
+
+    #[test]
+    fn cutscene_positions_are_not_interpolated_into_free_roam() {
+        let mut s=Session::new();
+        s.on_net(FromNet::Joined{player_id:1,players:vec![(2,"peer".into())]});
+        let scene=|scene| FromNet::Event(Event::Mission{id:2,active:true,scene,points:vec![]});
+        s.on_net(FromNet::Snapshot(vec![(2,1,at(1.,0.))]));
+        s.on_net(scene(true));
+        s.on_net(FromNet::Snapshot(vec![(2,2,at(900.,0.))]));
+        assert!(!s.buffers.contains_key(&2));
+        s.on_net(scene(false));
+        s.on_net(FromNet::Snapshot(vec![(2,3,at(2.,0.))]));
+        assert_eq!(s.buffers[&2].len(),1);
+        s.on_net(scene(true));
+        s.scenes.insert(2,std::time::Instant::now()-std::time::Duration::from_secs(7));
+        s.on_net(FromNet::Snapshot(vec![(2,4,at(3.,0.))]));
+        assert_eq!(s.buffers[&2].len(),1);
     }
 
     #[test]
