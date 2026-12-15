@@ -1997,7 +1997,9 @@ impl World {
                 }
                 let own_model = remote.is_none();
                 let have_outfit = super::REMOTE_OUTFITS.lock().is_ok_and(|m| m.get(&p.id).is_some_and(|o| !o.is_empty()));
-                if !own_model && !have_outfit && waited < Duration::from_secs(15) {
+                // Give same-model peers time to send their own clothes before the visibility fallback.
+                let outfit_wait = if own_model { 3 } else { 15 };
+                if (!own_model || super::trio()) && !have_outfit && waited < Duration::from_secs(outfit_wait) {
                     // A different character with no outfit yet would be invisible: wait for it.
                     self.models.wait(p.id);
                     self.detail = format!("waiting for #{}'s outfit", p.id);
