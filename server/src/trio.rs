@@ -8,6 +8,8 @@ pub(super) struct World {
     pub(super) wanted: std::collections::BTreeMap<u8,(u8,u64)>,
     pub(super) clear_since: Option<u64>,
     pub(super) signals: std::collections::BTreeMap<u8,(u64,super::Event)>,
+    checkpoint: Option<[f32;3]>,
+    gathering: Option<(u8,[f32;3],u64)>,
     loot:u32,
     completed:u32,
     job: Option<Job>,
@@ -33,6 +35,8 @@ impl World {
             } else {
                 format!("Mission: loot two nearby objects ({}/2)",j.count)
             })
+        } else if let Some([x,y,z])=self.checkpoint {
+            Some(format!("Crew rally: {x:.0}, {y:.0}, {z:.0} | Loot: {} | Jobs: {}",self.loot,self.completed))
         } else if self.loot>0 {
             Some(format!("Crew loot: {} | Jobs completed: {}",self.loot,self.completed))
         } else {None}
@@ -88,6 +92,9 @@ impl Server {
     }
 
     pub(super) fn mission_tick(&mut self,states:&[(u8,u64,PlayerState)],now:u64){
+        if let Some(text)=self.trio.as_mut().and_then(|w|w.rally(states,now)){
+            self.broadcast(super::Event::Chat{id:0,text},None);
+        }
         if let Some(text)=self.trio.as_mut().and_then(|w|w.advance(states,now)){
             self.broadcast(super::Event::Chat{id:0,text},None);
         }
@@ -203,4 +210,68 @@ fn escape_requires_five_uninterrupted_seconds_for_everyone() {
     for t in 36..41 { assert!(tick(t,100,None).is_none()); }
     assert!(tick(41,100,None).unwrap().contains("complete!"));
     assert!(tick(42,100,None).is_none());
+}
+
+
+// Only records a rendezvous. A disappearing marker cannot prove story success.
+impl World {
+    fn rally(&mut self, states: &[(u8,u64,PlayerState)], now: u64) -> Option<String> {
+        let pending = self.gathering.take();
+        if states.len() != 3 || states.iter().any(|(_,t,_)| now.saturating_sub(*t) >= 1_000_000) {
+            return None;
+        }
+        let mut source = None;
+        for (&id,(t,event)) in &self.signals {
+            if now.saturating_sub(*t) >= 6_000_000 { continue; }
+            if let super::Event::Mission {active,scene,points,..} = event {
+                if *scene { return None; }
+                if *active {
+                    // Simultaneous local missions may have unrelated destinations.
+                    if source.is_some() { return None; }
+                    source = Some((id,points));
+                }
+            }
+        }
+        let (id,points) = source?;
+        let &goal = points.iter().find(|&&p| {
+            p.iter().all(|v| v.is_finite() && v.abs() <= 50000.) &&
+            states.iter().all(|(_,_,s)| {
+                let [x,y,z] = p.map(f64::from);
+                (x-s.pos[0]).hypot(y-s.pos[1]) <= 15. && (z-s.pos[2]).abs() <= 5.
+            })
+        })?;
+        let close = |p:[f32;3]| distance(p.map(f64::from),goal.map(f64::from)) < 3.;
+        if self.checkpoint.is_some_and(close) { return None; }
+        let start = pending.filter(|(owner,p,_)| *owner == id && close(*p))
+            .unwrap_or((id,goal,now));
+        if now.saturating_sub(start.2) < 2_000_000 {
+            self.gathering = Some(start);
+            return None;
+        }
+        self.checkpoint = Some(goal);
+        Some(format!("Crew rally 3/3 at player #{id}'s objective"))
+    }
+}
+
+#[test]
+fn rally_requires_three_fresh_players_and_resets_on_scene() {
+    let mut w = World::default();
+    let signal = |scene| super::Event::Mission {
+        id:3, active:true, scene, points:vec![[10.,20.,30.]]
+    };
+    let team = |now| [1,2,3].map(|id| (id,now,PlayerState {
+        pos:[10.,20.,30.], ..Default::default()
+    }));
+    w.signals.insert(3,(0,signal(false)));
+    assert!(w.rally(&team(0)[..2],0).is_none());
+    assert!(w.rally(&team(0),0).is_none());
+    w.signals.insert(3,(1,signal(true)));
+    assert!(w.rally(&team(1),1).is_none());
+    w.signals.insert(3,(2,signal(false)));
+    assert!(w.rally(&team(2_000_000),2_000_000).is_none());
+    assert!(w.rally(&team(2_000_000),3_000_000).is_none());
+    assert!(w.rally(&team(3_000_001),3_000_001).is_none());
+    assert!(w.rally(&team(5_000_001),5_000_001).is_some());
+    assert!(w.rally(&team(5_000_002),5_000_002).is_none());
+    assert!(w.gathering.is_none());
 }
