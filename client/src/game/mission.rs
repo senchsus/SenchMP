@@ -24,7 +24,11 @@ pub fn take()->Option<Event>{
     Some(Event::Mission{id:0,active,scene,points})
 }
 
+static SIZE:std::sync::atomic::AtomicUsize=std::sync::atomic::AtomicUsize::new(3);
+pub fn crew_size()->usize { SIZE.load(std::sync::atomic::Ordering::Relaxed) }
+
 pub fn reset(){
+    SIZE.store(3,std::sync::atomic::Ordering::Relaxed);
     let _=take();
     if let Ok(mut log)=STORY.lock(){*log=None;}
     if let Ok(mut point)=RALLY.lock(){*point=None;}
@@ -45,10 +49,10 @@ pub fn receive(id:u8,view:View)->Option<String>{
     let slot=&mut peers[id as usize-1];
     let last=slot.replace((Instant::now(),view.clone()));
     let old=last.map(|(_,v)|v).unwrap_or_default();
-    if old.active!=view.active {
-        Some(format!("Story #{id}: {}",if view.active {"mission detected"} else {"mission signal ended"}))
-    } else if old.scene!=view.scene {
+    if old.scene!=view.scene {
         Some(format!("Story #{id}: {}",if view.scene {"cutscene"} else {"back in game"}))
+    } else if old.active!=view.active {
+        Some(format!("Story #{id}: {}",if view.active {"mission detected"} else {"mission signal ended"}))
     } else {None}
 }
 
@@ -120,7 +124,7 @@ fn different_floors_are_not_the_same_objective(){
 static RALLY: Mutex<Option<[f32;3]>> = Mutex::new(None);
 
 fn parse_rally(text:&str) -> Option<[f32;3]> {
-    let mut fields=text.strip_prefix("Crew rally 3/3: ")?.split_ascii_whitespace();
+    let mut fields=text.strip_prefix("Crew rally 3/3: ").or_else(||text.strip_prefix("Crew rally 2/2: "))?.split_ascii_whitespace();
     let mut point=[0f32;3];
     for v in &mut point {
         *v=fields.next()?.parse().ok()?;
@@ -151,17 +155,27 @@ fn rally_coordinates_are_bounded_and_complete() {
 static STORY:Mutex<Option<(Instant,[u32;3])>>=Mutex::new(None);
 
 pub fn receive_story(text:&str)->Option<String>{
-    let mut fields=text.strip_prefix("Story log: ")?.split_ascii_whitespace();
+    let (size,body)=if let Some(body)=text.strip_prefix("Duo log: ") {
+        (2,body)
+    } else {(3,text.strip_prefix("Story log: ")?)};
+    let mut fields=body.split_ascii_whitespace();
     let mut values=[0u32;3];
     for v in &mut values {*v=fields.next()?.parse().ok()?;}
     let [personal,next,votes]=values;
-    if fields.next().is_some() || votes>2 {return None;}
+    if fields.next().is_some() || votes>=size as u32 {return None;}
+    SIZE.store(size,std::sync::atomic::Ordering::Relaxed);
     *STORY.lock().ok()?=Some((Instant::now(),values));
-    Some(if next==0 {format!("Story log: {personal} saved. Waiting for three players.")}
-        else {format!("Story log: personal {personal} / next {next} / votes {votes}/3")})
+    Some(if next==0 {format!("Story log: {personal} saved. Waiting for {size} players.")}
+        else {format!("Story log: personal {personal} / next {next} / votes {votes}/{size}")})
 }
 
 pub fn story()->Option<[u32;3]> {
     let (at,v)=(*STORY.lock().ok()?)?;
     (at.elapsed()<Duration::from_secs(30)).then_some(v)
+}
+
+#[test]
+fn duo_rally_is_valid_but_partial_groups_are_not() {
+    assert_eq!(parse_rally("Crew rally 2/2: 5 6 7"),Some([5.,6.,7.]));
+    assert!(parse_rally("Crew rally 1/2: 5 6 7").is_none());
 }
