@@ -325,6 +325,13 @@ impl Session {
                 note
             }
             FromNet::Event(Event::Chat { id, text }) => {
+                if id==0 && crate::game::trio() {
+                    if let Some(summary)=crate::game::mission::receive_story(&text) {
+                        #[cfg(windows)]
+                        crate::game::dedicated::announce(std::iter::once(summary.clone()));
+                        return Some(summary);
+                    }
+                }
                 if id==0 && crate::game::trio() && crate::game::mission::receive_rally(&text) {
                     #[cfg(windows)]
                     crate::game::dedicated::announce(std::iter::once("Crew rally 3/3 - GPS in Crew Missions".to_owned()));
