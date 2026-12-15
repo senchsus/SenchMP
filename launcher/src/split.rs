@@ -220,7 +220,7 @@ impl Running {
                     Ok(c) => {
                         self.game2 = Some(c);
                         let why = if ready { "Game 1 is in the world: game 2 is starting." } else { "Game 2 is starting (game 1 took over 3 minutes)." };
-                        self.notes.push(format!("{why} With a controller it gets past its title screen by itself (ReVIved presses A on that controller until it's in the world); with mouse & keyboard, click into it and press Enter."));
+                        self.notes.push(format!("{why} With a controller it gets past its title screen by itself (Sench MP presses A on that controller until it's in the world); with mouse & keyboard, click into it and press Enter."));
                     }
                     Err(e) => {
                         self.notes.push(format!("Couldn't start game 2: {e}"));

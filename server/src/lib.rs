@@ -81,7 +81,7 @@ struct Player {
     wanted: combat::Bucket,
     /// A123: world object states (broken, looted) this player may report.
     objects: combat::Bucket,
-    /// A137: the ReVIved version this player's Hello gave (events newer than it are not sent to it).
+    /// A137: the Sench MP version this player's Hello gave (events newer than it are not sent to it).
     version: [u16; 3],
     /// A137: the PvP state of each player as last sent to this one (id -> (flags, team)).
     pvp_known: BTreeMap<u8, (u8, u8)>,
@@ -160,7 +160,7 @@ fn random_u64() -> u64 {
 }
 
 impl Server {
-    /// `version` is this server's ReVIved version; clients must match its first two numbers.
+    /// `version` is this server's Sench MP version; clients must match its first two numbers.
     pub fn new(cfg: Config, version: [u16; 3]) -> Self {
         let rule = cfg.pvp;
         Self {
@@ -457,7 +457,7 @@ impl Server {
         // 0.0.33 added the Outfit event: older clients can't read it, so they're told to update.
         if version[0] == 0 && version[1] == 0 && version[2] < MIN_PATCH_0_0 && self.version == [0, 0, self.version[2]] && self.version[2] >= MIN_PATCH_0_0 {
             let text = format!(
-                "this server needs ReVIved 0.0.{MIN_PATCH_0_0} or newer, you have {}.{}.{}: please update",
+                "this server needs Sench MP 0.0.{MIN_PATCH_0_0} or newer, you have {}.{}.{}: please update",
                 version[0], version[1], version[2]
             );
             out.push(self.refuse(from, RefuseReason::WrongVersion, text));
@@ -465,7 +465,7 @@ impl Server {
         }
         if version[0] != self.version[0] || version[1] != self.version[1] {
             let text = format!(
-                "server runs ReVIved {}.{}.x, you have {}.{}.{}",
+                "server runs Sench MP {}.{}.x, you have {}.{}.{}",
                 self.version[0], self.version[1], version[0], version[1], version[2]
             );
             out.push(self.refuse(from, RefuseReason::WrongVersion, text));
@@ -802,7 +802,7 @@ impl Server {
             pvp::Rule::Teams => 3,
         };
         revived_net::proto::info::ServerInfo {
-            name: if self.cfg.name.is_empty() { "ReVIvedMP server".into() } else { self.cfg.name.clone() },
+            name: if self.cfg.name.is_empty() { "Sench MP server".into() } else { self.cfg.name.clone() },
             description: self.cfg.description.clone(),
             tags: self.cfg.tags.clone(),
             players: self.players.len().min(255) as u8,

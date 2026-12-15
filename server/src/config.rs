@@ -1,11 +1,11 @@
-//! `revived-server.toml`: flat `key = value` lines (a small TOML subset, no tables or arrays).
+//! `senchmp-server.toml`: flat `key = value` lines (a small TOML subset, no tables or arrays).
 //!
 //! ```toml
 //! port = 7777                 # UDP port
 //! bind = "0.0.0.0"            # address to listen on; "127.0.0.1" for loopback tests
 //! password = ""               # empty = no password
 //! max_players = 16
-//! motd = "Welcome to ReVIved"
+//! motd = "Welcome to Sench MP"
 //! exe_sha256 = ""             # if set, only clients whose larp.exe has this SHA-256 may join
 //! clock_start = 720           # game clock at server start, minutes since midnight
 //! seconds_per_minute = 2.0    # real seconds per game minute
@@ -90,7 +90,7 @@ pub struct ConfigError {
 
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "revived-server.toml line {}: {}", self.line, self.msg)
+        write!(f, "senchmp-server.toml line {}: {}", self.line, self.msg)
     }
 }
 

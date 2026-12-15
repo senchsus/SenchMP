@@ -1,11 +1,11 @@
-//! A139 / P2.8: the updater (Launcher 3.0 "Update" page). Releases come from GitHub (`DerpyLeader/ReVIved-MP`) only.
+//! A139 / P2.8: the updater (Launcher 3.0 "Update" page). Releases come from GitHub (`senchsus/SenchMP`) only.
 //!
 //! - **Check:** the releases list from api.github.com, read with Windows' own `curl.exe` (in Windows 10 and 11), so the
 //!   launcher carries no TLS stack. Stable = releases, Test builds = pre-releases too.
-//! - **Download, verify:** the release's `ReVIved-*-Multiplayer-Windows.zip`; its SHA-256 must match GitHub's digest
+//! - **Download, verify:** the release's `Sench MP-*-Multiplayer-Windows.zip`; its SHA-256 must match GitHub's digest
 //!   for the asset when GitHub gives one, and every file installed must match the `SHA256SUMS.txt` inside the zip.
 //! - **Back up, install:** the mod (`mods\revived-*.dll`, `server\`, `presets\`) and the launcher are separate. Before
-//!   either is replaced, what is there now is copied to `%APPDATA%\ReVIved\versions\<mod|launcher>-<version>\`; the
+//!   either is replaced, what is there now is copied to `%APPDATA%\Sench MP\versions\<mod|launcher>-<version>\`; the
 //!   newest 3 of each are kept, and either one can be rolled back on its own.
 //! - **Restart (launcher only):** the new exe is put beside the running one and a small script swaps them once the
 //!   launcher has closed, then starts it again (a running exe can't be overwritten on Windows).
@@ -14,8 +14,8 @@ use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-pub const REPO: &str = "DerpyLeader/ReVIved-MP";
-pub const RELEASES_PAGE: &str = "https://github.com/DerpyLeader/ReVIved-MP/releases";
+pub const REPO: &str = "senchsus/SenchMP";
+pub const RELEASES_PAGE: &str = "https://github.com/senchsus/SenchMP/releases";
 /// How many earlier versions of the mod and of the launcher are kept.
 pub const KEEP: usize = 3;
 
@@ -45,7 +45,7 @@ impl Release {
         parse_version(&self.tag).or_else(|| parse_version(&self.name))
     }
     /// The launcher version, if the notes say it ("Launcher 2.9.0").
-    /// Only "Launcher " followed right away by a version counts, so "the Launcher (ReVIved-Launcher.exe) ... 0.0.75"
+    /// Only "Launcher " followed right away by a version counts, so "the Launcher (SenchMP-Launcher.exe) ... 0.0.75"
     /// never reads as launcher 0.0.75.
     pub fn launcher_version(&self) -> Option<[u16; 3]> {
         self.notes.match_indices("Launcher ").find_map(|(i, _)| {
@@ -138,7 +138,7 @@ fn curl() -> std::process::Command {
 /// The releases list, from GitHub.
 pub fn fetch_releases() -> Result<Vec<Release>, String> {
     let out = curl()
-        .args(["-sSL", "--max-time", "20", "-H", "Accept: application/vnd.github+json", "-H", "User-Agent: ReVIvedMP-Launcher"])
+        .args(["-sSL", "--max-time", "20", "-H", "Accept: application/vnd.github+json", "-H", "User-Agent: Sench MP-Launcher"])
         .arg(format!("https://api.github.com/repos/{REPO}/releases?per_page=20"))
         .output()
         .map_err(|e| format!("couldn't run curl.exe: {e}"))?;
@@ -186,7 +186,7 @@ pub fn unpack(zip: &Path) -> Result<Unpacked, String> {
             continue;
         }
         let name = e.name().map_err(|e| e.to_string())?.replace('\\', "/");
-        // Drop the top folder (ReVIved-0.0.81/...); refuse anything that climbs out.
+        // Drop the top folder (SenchMP-0.0.81/...); refuse anything that climbs out.
         let rel = name.split_once('/').map_or(name.as_str(), |(_, r)| r).to_string();
         if rel.is_empty() || rel.split('/').any(|p| p == ".." || p.is_empty()) || rel.contains(':') {
             continue;
@@ -238,7 +238,7 @@ pub fn is_launcher_file(rel: &str) -> bool {
     !rel.contains('/') && rel.ends_with(".exe")
 }
 
-/// `%APPDATA%\ReVIved\versions`.
+/// `%APPDATA%\Sench MP\versions`.
 pub fn versions_dir() -> PathBuf {
     crate::config::dir().join("versions")
 }
@@ -309,7 +309,7 @@ pub fn install_mod(home: &Path, files: &[(&str, &[u8])]) -> std::io::Result<usiz
     if let Ok(rd) = std::fs::read_dir(&mods) {
         for e in rd.flatten() {
             let n = e.file_name().to_string_lossy().to_string();
-            if n.starts_with("revived-") && n.ends_with(".dll") && !new_dlls.contains(&n.as_str()) {
+            if n.starts_with("senchmp-") && n.ends_with(".dll") && !new_dlls.contains(&n.as_str()) {
                 std::fs::remove_file(e.path())?;
             }
         }
@@ -353,7 +353,7 @@ pub fn roll_back_mod(home: &Path, versions: &Path, current: &str, keep: &Kept) -
 /// the new exe in place and starts it. The caller then closes the launcher.
 pub fn stage_launcher(exe: &Path, new: &[u8]) -> std::io::Result<PathBuf> {
     let dir = exe.parent().unwrap_or(Path::new("."));
-    let staged = dir.join("ReVIved-Launcher.new.exe");
+    let staged = dir.join("SenchMP-Launcher.new.exe");
     std::fs::write(&staged, new)?;
     let script = crate::config::dir().join("swap-launcher.cmd");
     let pid = std::process::id();
@@ -384,9 +384,9 @@ mod tests {
     use super::*;
 
     const JSON: &str = r#"[
-      {"tag_name":"v0.0.82","name":"ReVIved 0.0.82 (test)","body":"- test build","published_at":"2026-12-10T01:00:00Z","prerelease":true,"draft":false,"html_url":"u2","assets":[]},
-      {"tag_name":"v0.0.81","name":"ReVIved 0.0.81","body":"Launcher 2.9.0\n- trainer\n- PvP\n\n## Files\n| a | b |","published_at":"2026-12-10T00:30:00Z","prerelease":false,"draft":false,"html_url":"u1",
-       "assets":[{"name":"ReVIved-0.0.81-Multiplayer-Windows.zip","browser_download_url":"https://x/z.zip","size":6315824,"digest":"sha256:ABCDEF"}]},
+      {"tag_name":"v0.0.82","name":"Sench MP 0.0.82 (test)","body":"- test build","published_at":"2026-12-10T01:00:00Z","prerelease":true,"draft":false,"html_url":"u2","assets":[]},
+      {"tag_name":"v0.0.81","name":"Sench MP 0.0.81","body":"Launcher 2.9.0\n- trainer\n- PvP\n\n## Files\n| a | b |","published_at":"2026-12-10T00:30:00Z","prerelease":false,"draft":false,"html_url":"u1",
+       "assets":[{"name":"SenchMP-0.0.81-Multiplayer-Windows.zip","browser_download_url":"https://x/z.zip","size":6315824,"digest":"sha256:ABCDEF"}]},
       {"tag_name":"v0.0.90","name":"draft","body":"","prerelease":false,"draft":true,"assets":[]}
     ]"#;
 
@@ -397,9 +397,9 @@ mod tests {
         let stable = latest(&l, false).unwrap();
         assert_eq!(stable.mod_version(), Some([0, 0, 81]));
         assert_eq!(stable.launcher_version(), Some([2, 9, 0]));
-        let loose = Release { notes: "Start the Launcher (ReVIved-Launcher.exe). New in 0.0.75: **fixes**".into(), ..stable.clone() };
+        let loose = Release { notes: "Start the Launcher (SenchMP-Launcher.exe). New in 0.0.75: **fixes**".into(), ..stable.clone() };
         assert_eq!(loose.launcher_version(), None);
-        assert_eq!(loose.bullets(1), vec!["Start the Launcher (ReVIved-Launcher.exe). New in 0.0.75: fixes"]);
+        assert_eq!(loose.bullets(1), vec!["Start the Launcher (SenchMP-Launcher.exe). New in 0.0.75: fixes"]);
         assert_eq!(stable.zip().unwrap().sha256.as_deref(), Some("abcdef"));
         assert_eq!(stable.bullets(5), vec!["Launcher 2.9.0", "trainer", "PvP", "Files"]);
         assert_eq!(latest(&l, true).unwrap().tag, "v0.0.82");
@@ -412,7 +412,7 @@ mod tests {
             let mut z = zip::ZipWriter::new(&mut buf);
             let o: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default();
             for (n, b) in files {
-                z.start_file(format!("ReVIved-0.0.81/{n}"), o).unwrap();
+                z.start_file(format!("SenchMP-0.0.81/{n}"), o).unwrap();
                 std::io::Write::write_all(&mut z, b).unwrap();
             }
             z.finish().unwrap();
@@ -425,13 +425,13 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let (home, versions) = (t.path().join("home"), t.path().join("versions"));
         std::fs::create_dir_all(home.join("mods")).unwrap();
-        std::fs::write(home.join("mods/revived-0.0.80-lan.dll"), b"old").unwrap();
+        std::fs::write(home.join("mods/senchmp-0.0.80-lan.dll"), b"old").unwrap();
         let dll: &[u8] = b"new dll";
-        let sums = format!("{}  mods/revived-0.0.81-lan.dll\n{}  ReVIved-Launcher.exe\n", sha256_bytes(dll), sha256_bytes(b"exe"));
+        let sums = format!("{}  mods/senchmp-0.0.81-lan.dll\n{}  SenchMP-Launcher.exe\n", sha256_bytes(dll), sha256_bytes(b"exe"));
         let zip = t.path().join("r.zip");
         std::fs::write(
             &zip,
-            zip_of(&[("mods/revived-0.0.81-lan.dll", dll), ("ReVIved-Launcher.exe", b"exe"), ("SHA256SUMS.txt", sums.as_bytes()), ("TESTS.md", b"x")]),
+            zip_of(&[("mods/senchmp-0.0.81-lan.dll", dll), ("SenchMP-Launcher.exe", b"exe"), ("SHA256SUMS.txt", sums.as_bytes()), ("TESTS.md", b"x")]),
         )
         .unwrap();
         let u = unpack(&zip).unwrap();
@@ -443,22 +443,22 @@ mod tests {
         }
         assert_eq!(kept(&versions, "mod").iter().map(|k| k.version.as_str()).collect::<Vec<_>>(), vec!["0.0.80", "0.0.79", "0.0.78"], "newest 3 kept");
         install_mod(&home, &files).unwrap();
-        assert!(!home.join("mods/revived-0.0.80-lan.dll").exists() && home.join("mods/revived-0.0.81-lan.dll").exists());
+        assert!(!home.join("mods/senchmp-0.0.80-lan.dll").exists() && home.join("mods/senchmp-0.0.81-lan.dll").exists());
         let k = kept(&versions, "mod").into_iter().find(|k| k.version == "0.0.80").unwrap();
         roll_back_mod(&home, &versions, "0.0.81", &k).unwrap();
-        assert_eq!(std::fs::read(home.join("mods/revived-0.0.80-lan.dll")).unwrap(), b"old");
-        assert!(!home.join("mods/revived-0.0.81-lan.dll").exists());
+        assert_eq!(std::fs::read(home.join("mods/senchmp-0.0.80-lan.dll")).unwrap(), b"old");
+        assert!(!home.join("mods/senchmp-0.0.81-lan.dll").exists());
         assert!(kept(&versions, "mod").iter().any(|k| k.version == "0.0.81"), "the roll-back is undoable");
         // A tampered file is refused.
-        let bad = format!("{}  mods/revived-0.0.81-lan.dll\n", sha256_bytes(b"something else"));
-        std::fs::write(&zip, zip_of(&[("mods/revived-0.0.81-lan.dll", dll), ("SHA256SUMS.txt", bad.as_bytes())])).unwrap();
+        let bad = format!("{}  mods/senchmp-0.0.81-lan.dll\n", sha256_bytes(b"something else"));
+        std::fs::write(&zip, zip_of(&[("mods/senchmp-0.0.81-lan.dll", dll), ("SHA256SUMS.txt", bad.as_bytes())])).unwrap();
         assert!(unpack(&zip).unwrap().verified(is_mod_file).unwrap_err().contains("doesn't match"));
     }
 
     #[test]
     fn versions_from_text() {
         assert_eq!(parse_version("v0.0.81"), Some([0, 0, 81]));
-        assert_eq!(parse_version("ReVIved 0.1.2 (test)"), Some([0, 1, 2]));
+        assert_eq!(parse_version("Sench MP 0.1.2 (test)"), Some([0, 1, 2]));
         assert_eq!(parse_version("nothing"), None);
     }
 }

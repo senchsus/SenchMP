@@ -1,7 +1,7 @@
 //! The F8 menu: players, trainer (A137), teleports, PvP and diagnostics. Local only: it moves and changes the
 //! local player; what needs game commands it hands to the trainer as [`Action`]s (`dedicated::trainer`).
 //!
-//! A143 (0.0.91): the tester's redesign ("ReVIvedMP in-game menu", docs/F8-MENU.md) replaces the old text menu:
+//! A143 (0.0.91): the tester's redesign ("Sench MP in-game menu", docs/F8-MENU.md) replaces the old text menu:
 //! a page tree drawn by `MenuPanel` in the name-tag movie (`root.menu2`). Keys: F8 open/close, arrows move,
 //! Enter select, Backspace back, Left/Right change, F search, Shift+Enter favourite/save; the old F-keys still
 //! work (F9/F10 move, F11 select, F7 back, F6 change). `REVIVED_MENU=classic` brings back the old text menu
@@ -410,7 +410,7 @@ impl Menu {
                 }
                 if prev {
                     self.log = Some(format!("{stats} | local {:.2}, {:.2}, {:.2}", here.x, here.y, here.z));
-                    msg = Some("Diagnostics written to revived.log".into());
+                    msg = Some("Diagnostics written to senchmp.log".into());
                 }
                 if apply {
                     msg = Some(match self.saved {
@@ -434,7 +434,7 @@ impl Menu {
             self.message = view.result.to_string();
         }
         self.text = format!(
-            "ReVIved   F8 Close   F7 Page {}/{}: {}   F9/F10 Browse\n\n{page}\n{}",
+            "Sench MP   F8 Close   F7 Page {}/{}: {}   F9/F10 Browse\n\n{page}\n{}",
             self.tab + 1,
             TABS.len(),
             TABS[self.tab],
@@ -578,7 +578,7 @@ fn locked(label: &str, why: &str, desc: &str) -> Row {
     row(label, Kind::Locked, why, desc, Op::None)
 }
 
-/// What the menu keeps between sessions: `%APPDATA%\ReVIved\menu.txt`, `key=value` lines. Local only.
+/// What the menu keeps between sessions: `%APPDATA%\Sench MP\menu.txt`, `key=value` lines. Local only.
 #[derive(Clone, Debug, PartialEq)]
 struct Prefs {
     theme: usize,
@@ -600,7 +600,7 @@ impl Default for Prefs {
 }
 
 fn prefs_dir() -> Option<std::path::PathBuf> {
-    std::env::var_os("APPDATA").map(|a| Path::new(&a).join("ReVIved"))
+    std::env::var_os("APPDATA").map(|a| Path::new(&a).join("Sench MP"))
 }
 
 /// The launcher's theme (Settings › Themes), the menu's default.
@@ -1259,7 +1259,7 @@ impl Menu {
             }
             Op::Log => {
                 self.log = Some(format!("menu snapshot | local {:.2}, {:.2}, {:.2}", here.x, here.y, here.z));
-                Some("Written to revived.log".into())
+                Some("Written to senchmp.log".into())
             }
             Op::SavePos => {
                 self.saved = Some(here);
@@ -1497,7 +1497,7 @@ impl Menu {
                 "SETTINGS",
                 vec![
                     row("Theme", Kind::List, THEME_NAMES[prefs.theme], "Changes the menu at once. The default follows the launcher.", Op::Theme),
-                    row("Selected row", Kind::List, if prefs.classic_row { "Classic" } else { "ReVIvedMP" }, "Classic is Rockstar's white bar with dark text.", Op::Classic),
+                    row("Selected row", Kind::List, if prefs.classic_row { "Classic" } else { "Sench MP" }, "Classic is Rockstar's white bar with dark text.", Op::Classic),
                     row("Menu side", Kind::List, if prefs.right { "Right" } else { "Left" }, "Which side of the screen the menu sits on.", Op::Side),
                     row("Menu size", Kind::List, format!("{}%", SIZES[prefs.size]), "Bigger for TVs and 4K, smaller for laptops.", Op::Size),
                     locked("Sounds", "Coming (A147)", "The game's own menu sounds on move, select and back."),

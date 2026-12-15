@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "revived.dll: the ReVIved client mod, loaded by larp from mods\\"
+description = "senchmp.dll: the Sench MP client mod, loaded by larp from mods\\"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

@@ -1,4 +1,4 @@
-//! The ReVIved Launcher window (egui): its colours (the Impurem theme), the neon palm,
+//! The Sench MP Launcher window (egui): its colours (the Impurem theme), the neon palm,
 //! a left rail with the logo and pages, page titles, sections of cards and rows, and the LAUNCH bar.
 
 use eframe::egui::{
@@ -44,7 +44,7 @@ fn icons() -> FontFamily {
 
 pub fn run() {
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("ReVIved Launcher")
+        .with_title("Sench MP Launcher")
         .with_inner_size([1280.0, std::env::var("REVIVED_LAUNCHER_HEIGHT").ok().and_then(|h| h.parse().ok()).unwrap_or(860.0)])
         .with_min_inner_size([940.0, 640.0]);
     if let Some(icon) = icon() {
@@ -52,7 +52,7 @@ pub fn run() {
     }
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     let _ = eframe::run_native(
-        "ReVIved Launcher",
+        "Sench MP Launcher",
         options,
         Box::new(|cc| {
             let has_icons = setup(&cc.egui_ctx);
@@ -328,7 +328,7 @@ impl App {
             has_icons,
             dll: join::find_dll(&release.join("mods")),
             presets: Some(release.join("presets").join("locations.tsv")).filter(|p| p.is_file()),
-            server_exe: Some(release.join("server").join("revived-server.exe")).filter(|p| p.is_file()),
+            server_exe: Some(release.join("server").join("senchmp-server.exe")).filter(|p| p.is_file()),
             release,
             larp: larp::LarpCheck::default(),
             password: String::new(),
@@ -778,7 +778,7 @@ impl App {
         self.split_section(ui);
 
         section(ui, "Advanced", "");
-        egui::CollapsingHeader::new(text("Extra ReVIved settings", 15.0, SILVER())).show(ui, |ui| {
+        egui::CollapsingHeader::new(text("Extra Sench MP settings", 15.0, SILVER())).show(ui, |ui| {
             ui.label(text("One REVIVED_NAME=value per line, for tests the agents ask for. Leave empty to play.", 13.5, MUTED()));
             ui.add(
                 egui::TextEdit::multiline(&mut self.s.extra)
@@ -846,7 +846,7 @@ impl App {
             clicked = launch_button(ui, ready).clicked() && ready;
             ui.add_space(10.0);
             plain = sized_button(ui, "No mods", 120.0, can_plain, false)
-                .on_hover_text("Launch with no mods: plain larp, ReVIved not loaded, no server. Your normal save and settings.")
+                .on_hover_text("Launch with no mods: plain larp, Sench MP not loaded, no server. Your normal save and settings.")
                 .clicked()
                 && can_plain;
             ui.add_space(12.0);
@@ -987,7 +987,7 @@ impl App {
     fn launch_split(&mut self, req: &join::JoinRequest, plan: &join::Plan) {
         if self.s.split.local_server && self.server.is_none() {
             let Some(exe) = self.server_exe.clone() else {
-                return self.notes.push((BAD(), "No server\\revived-server.exe beside the launcher: can't start a local server.".into()));
+                return self.notes.push((BAD(), "No server\\senchmp-server.exe beside the launcher: can't start a local server.".into()));
             };
             let mut hs = self.s.hosting.clone();
             hs.bind = "127.0.0.1".into();
@@ -1115,7 +1115,7 @@ impl App {
     fn sessions_body(&mut self, ui: &mut Ui) {
         title(ui, "Sessions");
         ui.label(text(
-            "Every game you launch from here, newest first: how long it lasted, who was there, your ping, and what went out of sync. Read from the ReVIved logs, so a session still running shows what it has so far.",
+            "Every game you launch from here, newest first: how long it lasted, who was there, your ping, and what went out of sync. Read from the Sench MP logs, so a session still running shows what it has so far.",
             14.5,
             MUTED(),
         ));
@@ -1173,7 +1173,7 @@ impl App {
                             ui.add_space(6.0);
                         }
                         if sess.games.is_empty() {
-                            ui.label(text("No ReVIved log for this session (the game may not have loaded the mod).", 14.0, WARN()));
+                            ui.label(text("No Sench MP log for this session (the game may not have loaded the mod).", 14.0, WARN()));
                         }
                         if let Some(n) = &sess.note {
                             ui.label(text(n, 13.0, FAINT()));
@@ -1259,9 +1259,9 @@ impl App {
                 });
             }
             ui.add_space(10.0);
-            ui.label(strong("Keep a copy as a ReVIved slot", 15.0, INK()));
+            ui.label(strong("Keep a copy as a Sench MP slot", 15.0, INK()));
             ui.label(text(
-                "Copies all the in-game saves above under a name you choose (say, before a mission), so you can come back to exactly this point later. The copies are listed under ReVIved save slots.",
+                "Copies all the in-game saves above under a name you choose (say, before a mission), so you can come back to exactly this point later. The copies are listed under Sench MP save slots.",
                 13.5,
                 MUTED(),
             ));
@@ -1291,11 +1291,11 @@ impl App {
         });
 
         // slots
-        section(ui, "ReVIved save slots", "Copies you named, each holding every in-game save from that moment (kept in %APPDATA%\\ReVIved\\slots). Load now swaps it into the game; Next launch does that when you press LAUNCH.");
+        section(ui, "Sench MP save slots", "Copies you named, each holding every in-game save from that moment (kept in %APPDATA%\\Sench MP\\slots). Load now swaps it into the game; Next launch does that when you press LAUNCH.");
         let slots = self.slots.clone();
         card(ui, |ui| {
             if slots.is_empty() {
-                ui.label(text("None yet. Use \"Keep a copy as a ReVIved slot\" above.", 14.5, MUTED()));
+                ui.label(text("None yet. Use \"Keep a copy as a Sench MP slot\" above.", 14.5, MUTED()));
             }
             for x in &slots {
                 let next = self.s.save.as_ref() == Some(&x.dir);
@@ -1521,7 +1521,7 @@ impl App {
     fn export(&mut self, user: &Path, title: &str) {
         self.save_notes.clear();
         let base: String = saves::slot_folder_name(title).unwrap_or_else(|_| "save".into());
-        let name = format!("ReVIved save - {base} - {}.zip", join::stamp());
+        let name = format!("Sench MP save - {base} - {}.zip", join::stamp());
         #[cfg(windows)]
         let out = rfd::FileDialog::new().set_title("Export the save").set_file_name(&name).add_filter("ZIP", &["zip"]).save_file();
         #[cfg(not(windows))]
@@ -1547,7 +1547,7 @@ impl App {
     fn larp_body(&mut self, ui: &mut Ui) {
         title(ui, "Larp");
         ui.label(text(
-            "larp (the CNF build, github.com/larpcity/larp) runs the game; ReVIved is a mod it loads. Unzip larp's FULL release once and point the launcher at it.",
+            "larp (the CNF build, github.com/larpcity/larp) runs the game; Sench MP is a mod it loads. Unzip larp's FULL release once and point the launcher at it.",
             14.5,
             MUTED(),
         ));
@@ -1627,7 +1627,7 @@ impl App {
                 );
             }
         });
-        section(ui, "ReVIved files", "From the unzipped ReVIved release the launcher came in.");
+        section(ui, "Sench MP files", "From the unzipped Sench MP release the launcher came in.");
         card(ui, |ui| {
             let f = |p: &Option<PathBuf>| p.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
             match f(&self.dll) {
@@ -1636,7 +1636,7 @@ impl App {
             }
             match f(&self.server_exe) {
                 Some(n) => status_line(ui, GOOD(), &format!("Server: server\\{n}")),
-                None => status_line(ui, WARN(), "server\\revived-server.exe missing (only the host needs it)"),
+                None => status_line(ui, WARN(), "server\\senchmp-server.exe missing (only the host needs it)"),
             }
             status_line(
                 ui,
@@ -1774,7 +1774,7 @@ fn game_details(ui: &mut Ui, g: &sessions::Stats) {
         },
     );
     if let Some(v) = &g.version {
-        kv(ui, "ReVIved build", v.clone());
+        kv(ui, "Sench MP build", v.clone());
     }
     if let Some(r) = &g.refused {
         kv(ui, "Refused", r.clone());

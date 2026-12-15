@@ -1,4 +1,4 @@
-//! The launcher's saved choices: `%APPDATA%\ReVIved\launcher.toml`. Passwords are never saved.
+//! The launcher's saved choices: `%APPDATA%\Sench MP\launcher.toml`. Passwords are never saved.
 
 use crate::host::HostSettings;
 use crate::larp::Console;
@@ -74,19 +74,19 @@ impl Default for Settings {
     }
 }
 
-/// `%APPDATA%\ReVIved` (Windows) or `~/.config/revived-launcher`.
+/// `%APPDATA%\Sench MP` (Windows) or `~/.config/senchmp-launcher`.
 pub fn dir() -> PathBuf {
     if let Some(a) = std::env::var_os("APPDATA") {
-        return PathBuf::from(a).join("ReVIved");
+        return PathBuf::from(a).join("Sench MP");
     }
-    crate::home_dir().unwrap_or_else(|| PathBuf::from(".")).join(".config").join("revived-launcher")
+    crate::home_dir().unwrap_or_else(|| PathBuf::from(".")).join(".config").join("senchmp-launcher")
 }
 
 pub fn path() -> PathBuf {
     dir().join("launcher.toml")
 }
 
-/// Named save slots: `%APPDATA%\ReVIved\slots\<name>\0009000000000001`.
+/// Named save slots: `%APPDATA%\Sench MP\slots\<name>\0009000000000001`.
 pub fn slots_dir() -> PathBuf {
     dir().join("slots")
 }

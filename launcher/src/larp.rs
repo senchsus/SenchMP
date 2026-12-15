@@ -31,7 +31,7 @@ impl Console {
     /// larp's own advice (its README): Series S for 8-12 GB cards, Series X for 16 GB and up.
     pub fn hint(self) -> &'static str {
         match self {
-            Console::SeriesS => "Lighter. larp recommends it for 8 to 12 GB graphics cards. ReVIved is tested on it.",
+            Console::SeriesS => "Lighter. larp recommends it for 8 to 12 GB graphics cards. Sench MP is tested on it.",
             Console::SeriesX => "Sharper, heavier. larp recommends it for 16 GB cards and up.",
         }
     }
@@ -268,7 +268,7 @@ pub fn start_direct(root: &Path, d: &Direct) -> std::io::Result<std::process::Ch
     Err(std::io::Error::other("larp runs on Windows only"))
 }
 
-/// larp with no mods at all (`LARP_NO_MODS=1`): the plain game, ReVIved not loaded.
+/// larp with no mods at all (`LARP_NO_MODS=1`): the plain game, Sench MP not loaded.
 pub fn start_plain(root: &Path, console: Console) -> std::io::Result<std::process::Child> {
     let d = Direct {
         console,

@@ -1,4 +1,4 @@
-//! A139: Launcher 3.0, built from the tester's mockups ("ReVIved Launcher 3.0 mockups", 2026-12-09): the top bar,
+//! A139: Launcher 3.0, built from the tester's mockups ("Sench MP Launcher 3.0 mockups", 2026-12-09): the top bar,
 //! Servers with Quick stats and Quick Join, Host, Settings (Themes, Game, You, Updates), Update and Info. The look
 //! and the small building blocks (cards, rows, fields, buttons) are gui.rs's.
 
@@ -9,9 +9,9 @@ use revived_launcher::{host::Preset, theme};
 use std::net::SocketAddr;
 use std::sync::mpsc;
 
-const GITHUB_URL: &str = "https://github.com/DerpyLeader/ReVIved-MP";
-const DISCORD_URL: &str = "https://discord.gg/5DrQCRsrz9";
-const DISCORD: Color32 = Color32::from_rgb(0x58, 0x65, 0xF2);
+const GITHUB_URL: &str = "https://github.com/senchsus/SenchMP";
+const BUILDS_URL: &str = "https://github.com/senchsus/SenchMP/actions";
+const BUILDS: Color32 = Color32::from_rgb(0x58, 0x65, 0xF2);
 const PVP_RULES: [&str; 4] = ["off", "opt-in", "on", "teams"];
 const RIGHT_W: f32 = 340.0;
 
@@ -211,7 +211,7 @@ impl App {
         [v.first().copied().unwrap_or(0) as u16, v.get(1).copied().unwrap_or(0) as u16, v.get(2).copied().unwrap_or(0) as u16]
     }
 
-    /// The top bar: the palm and "ReVIvedMP", the pages beside it, and the status line under both (servers up, players
+    /// The top bar: the palm and "Sench MP", the pages beside it, and the status line under both (servers up, players
     /// online, the launcher's and the mod's versions).
     pub(super) fn top_nav(&mut self, ui: &mut Ui) {
         let (up, players) = self.servers.list.totals();
@@ -220,9 +220,9 @@ impl App {
             ui.add(egui::Image::new((self.logo.id(), egui::vec2(36.0, 36.0))));
             let mut job = LayoutJob::default();
             let f = |c| TextFormat { font_id: FontId::new(26.0, FontFamily::Proportional), color: c, ..Default::default() };
-            job.append("Re", 0.0, f(INK()));
-            job.append("VI", 0.0, f(NEON()));
-            job.append("vedMP", 0.0, f(INK()));
+            job.append("Sench ", 0.0, f(INK()));
+            job.append("MP", 0.0, f(NEON()));
+            
             let galley = ui.painter().layout_job(job);
             let (rect, _) = ui.allocate_exact_size(galley.size() + egui::vec2(0.0, 9.0), Sense::hover());
             let p = ui.painter();
@@ -448,8 +448,8 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(text("↓", 16.0, ACCENT_TEXT()));
                     let what = match (m, l) {
-                        (Some(m), Some(l)) => format!("ReVIved {m} and Launcher {l} are out"),
-                        (Some(m), None) => format!("ReVIved {m} is out"),
+                        (Some(m), Some(l)) => format!("Sench MP {m} and Launcher {l} are out"),
+                        (Some(m), None) => format!("Sench MP {m} is out"),
                         (None, Some(l)) => format!("Launcher {l} is out"),
                         (None, None) => String::new(),
                     };
@@ -713,7 +713,7 @@ impl App {
             panel(ui, |ui| {
                 kicker(ui, "Quick stats");
                 ui.label(strong(format!("{}:{}", l.host, l.port), 20.0, INK()));
-                ui.label(text("Not answering: the server is off, or it runs a ReVIved older than 0.0.79 (no status answers).", 14.0, MUTED()));
+                ui.label(text("Not answering: the server is off, or it runs a Sench MP older than 0.0.79 (no status answers).", 14.0, MUTED()));
                 ui.add_space(10.0);
                 if big_button(ui, "JOIN ANYWAY", true, false).clicked() {
                     *join = Some((l.host.clone(), l.port, l.host.clone()));
@@ -1040,7 +1040,7 @@ impl App {
                         ui.label(text(format!("{} / {MAX_SERVER_NAME}", self.s.hosting.name.chars().count()), 12.5, MUTED()))
                     });
                 });
-                if field(ui, &mut self.s.hosting.name, ui.available_width(), "My ReVIvedMP server", false).changed() {
+                if field(ui, &mut self.s.hosting.name, ui.available_width(), "My Sench MP server", false).changed() {
                     self.s.hosting.name = self.s.hosting.name.chars().take(MAX_SERVER_NAME).collect();
                 }
                 ui.add_space(6.0);
@@ -1128,7 +1128,7 @@ impl App {
                 ui.label(text("Up to 16 players for now; up to 64 once bigger sessions are measured (P2.12).", 12.5, MUTED()));
                 ui.add_space(8.0);
                 ui.label(strong("Welcome message", 14.5, INK()));
-                field(ui, &mut self.s.hosting.motd, ui.available_width(), "ReVIved session", false);
+                field(ui, &mut self.s.hosting.motd, ui.available_width(), "Sench MP session", false);
             });
         });
         ui.add_space(14.0);
@@ -1287,7 +1287,7 @@ impl App {
                 |ui| {
                     ui.set_width(ui.available_width());
                     let name = if h.name.trim().is_empty() {
-                        "ReVIvedMP server".to_string()
+                        "Sench MP server".to_string()
                     } else {
                         revived_proto::info::clean(&h.name, revived_proto::info::MAX_SERVER_NAME)
                     };
@@ -1363,7 +1363,7 @@ impl App {
                         self.server_note = Some((
                             GOOD(),
                             format!(
-                                "Running. Friends join with {}:{}{}. Windows may ask to let revived-server.exe through the firewall: allow it on Private networks.",
+                                "Running. Friends join with {}:{}{}. Windows may ask to let senchmp-server.exe through the firewall: allow it on Private networks.",
                                 self.s.hosting.bind,
                                 self.s.hosting.port,
                                 if self.s.hosting.password.is_empty() { "" } else { " and the password" }
@@ -1538,7 +1538,7 @@ impl App {
                 egui::Frame::NONE.fill(SELECTION()).stroke(Stroke::new(1.0, ACCENT())).corner_radius(CornerRadius::same(6)).inner_margin(Margin::symmetric(10, 6)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        ui.label(text("A new ReVIved is out on GitHub.", 13.0, INK()));
+                        ui.label(text("A new Sench MP is out on GitHub.", 13.0, INK()));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let (r, _) = ui.allocate_exact_size(egui::vec2(96.0, 24.0), Sense::hover());
                             ui.painter().rect_filled(r, CornerRadius::same(5), FILL());
@@ -1780,14 +1780,14 @@ impl App {
                 }
                 let _ = tx.send(Step::At(3));
                 update::install_mod(&home, &mod_files).map_err(|e| e.to_string())?;
-                let mut said = format!("Installed ReVIved {}.", update::version_text(r.mod_version().unwrap_or_default()));
+                let mut said = format!("Installed Sench MP {}.", update::version_text(r.mod_version().unwrap_or_default()));
                 if new_launcher {
                     if let (Some(exe), Ok(l)) = (&exe, u.verified(update::is_launcher_file)) {
                         let _ = tx.send(Step::At(4));
                         if let Ok(old) = std::fs::read(exe) {
                             let keep = versions.join(format!("launcher-{}", revived_launcher::VERSION));
                             let _ = std::fs::create_dir_all(&keep);
-                            let _ = std::fs::write(keep.join("ReVIved-Launcher.exe"), old);
+                            let _ = std::fs::write(keep.join("SenchMP-Launcher.exe"), old);
                         }
                         for old in update::kept(&versions, "launcher").into_iter().skip(update::KEEP) {
                             let _ = std::fs::remove_dir_all(&old.dir);
@@ -1818,7 +1818,7 @@ impl App {
                 }
                 Err(e) => self.servers.up.note = Some((BAD(), format!("Roll back failed: {e}"))),
             }
-        } else if let (Ok(exe), Ok(b)) = (std::env::current_exe(), std::fs::read(k.dir.join("ReVIved-Launcher.exe"))) {
+        } else if let (Ok(exe), Ok(b)) = (std::env::current_exe(), std::fs::read(k.dir.join("SenchMP-Launcher.exe"))) {
             match update::stage_launcher(&exe, &b) {
                 Ok(s) => {
                     self.servers.up.swap = Some(s);
@@ -2015,10 +2015,10 @@ impl App {
                 self.update_settings(ui);
                 ui.add_space(12.0);
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 44.0), Sense::click());
-                ui.painter().rect_filled(rect, CornerRadius::same(8), if resp.hovered() { DISCORD.gamma_multiply(0.85) } else { DISCORD });
-                ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Release chat on Discord", FontId::new(15.0, semibold()), Color32::WHITE);
+                ui.painter().rect_filled(rect, CornerRadius::same(8), if resp.hovered() { BUILDS.gamma_multiply(0.85) } else { BUILDS });
+                ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Sench MP builds", FontId::new(15.0, semibold()), Color32::WHITE);
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    open_url(DISCORD_URL);
+                    open_url(BUILDS_URL);
                 }
             },
         );
@@ -2064,7 +2064,7 @@ impl App {
 
     fn info_body(&mut self, ui: &mut Ui) {
         ui.label(strong("Info", 34.0, INK()));
-        ui.label(text("Where ReVIvedMP lives, who made it, what it's built on, and the fine print.", 14.5, MUTED()));
+        ui.label(text("Where Sench MP lives, who made it, what it's built on, and the fine print.", 14.5, MUTED()));
         ui.add_space(12.0);
         let w = (ui.available_width() - 40.0) / 3.0;
         let link_card = |ui: &mut Ui, title: &str, sub: &str, url: &str| {
@@ -2085,32 +2085,32 @@ impl App {
                 panel(ui, |ui| {
                     ui.label(strong("Links", 18.0, INK()));
                     ui.add_space(4.0);
-                    link_card(ui, "GitHub", "github.com/DerpyLeader/ReVIved-MP", GITHUB_URL);
+                    link_card(ui, "GitHub", "github.com/senchsus/SenchMP", GITHUB_URL);
                     ui.add_space(6.0);
                     link_card(ui, "Releases", "Every version, with notes and checksums", update::RELEASES_PAGE);
                     ui.add_space(6.0);
                     let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 62.0), Sense::click());
-                    ui.painter().rect_filled(rect, CornerRadius::same(6), if resp.hovered() { DISCORD.gamma_multiply(0.85) } else { DISCORD });
+                    ui.painter().rect_filled(rect, CornerRadius::same(6), if resp.hovered() { BUILDS.gamma_multiply(0.85) } else { BUILDS });
                     ui.painter().text(
                         rect.left_top() + egui::vec2(16.0, 21.0),
                         Align2::LEFT_CENTER,
-                        "Join our Discord",
+                        "Sench MP builds",
                         FontId::new(15.5, semibold()),
                         Color32::WHITE,
                     );
                     ui.painter().text(
                         rect.left_top() + egui::vec2(16.0, 42.0),
                         Align2::LEFT_CENTER,
-                        "ReVIvedMP: news, help, bug reports",
+                        "Windows builds and checks",
                         FontId::proportional(12.5),
                         Color32::from_white_alpha(220),
                     );
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                        open_url(DISCORD_URL);
+                        open_url(BUILDS_URL);
                     }
                     ui.add_space(6.0);
                     ui.horizontal_wrapped(|ui| {
-                        let m = if self.mod_version() == [0, 0, 0] { "mod not found".to_string() } else { format!("ReVIved {}", update::version_text(self.mod_version())) };
+                        let m = if self.mod_version() == [0, 0, 0] { "mod not found".to_string() } else { format!("Sench MP {}", update::version_text(self.mod_version())) };
                         ui.label(text(format!("Launcher {} · {m}", revived_launcher::VERSION), 12.5, MUTED()));
                         if ui.link(text("Check for updates", 12.5, ACCENT_TEXT())).clicked() {
                             check = true;
@@ -2122,11 +2122,11 @@ impl App {
             ui.vertical(|ui| {
                 ui.set_width(w);
                 panel(ui, |ui| {
-                    ui.label(strong("The team", 18.0, INK()));
+                    ui.label(strong("Original contributors", 18.0, INK()));
                     ui.label(text("Co-developers and early testers. Thank you.", 13.5, MUTED()));
                     ui.add_space(4.0);
                     for (name, role, lead) in [
-                        ("ChoccyMilk", "Lead Dev", true),
+                        ("ChoccyMilk", "Original developer", true),
                         ("Snotyep", "Dev", false),
                         ("InkyScud", "Tester", false),
                         ("Micro.wav", "Tester", false),
@@ -2162,7 +2162,7 @@ impl App {
                     ui.label(strong("Built on, with thanks", 18.0, INK()));
                     ui.add_space(4.0);
                     for (name, lic, what) in [
-                        ("larp", "(GPL-3.0-or-later)", "Runs the game on PC and loads ReVIvedMP as a mod."),
+                        ("larp", "(GPL-3.0-or-later)", "Runs the game on PC and loads Sench MP as a mod."),
                         ("VIctory by Marvisak", "(GPL-3.0-or-later)", "The project larp is a fork of."),
                         ("Kelvaroq launcher by Stellarr Studio", "(GPL-3.0-or-later)", "Inspired this launcher's layout. No code taken."),
                         ("ScriptHookVI SDK", "", "Script function names used in the docs."),
@@ -2186,7 +2186,7 @@ impl App {
                 ui.set_width(w);
                 panel(ui, |ui| {
                     ui.label(strong("Licence", 18.0, INK()));
-                    ui.label(text("ReVIvedMP and this launcher are free software under the GNU General Public License, version 3 or any later version. You can share and change them under its terms.", 13.5, SILVER()));
+                    ui.label(text("Sench MP and this launcher are free software under the GNU General Public License, version 3 or any later version. You can share and change them under its terms.", 13.5, SILVER()));
                     ui.add_space(4.0);
                     ui.label(text("Provided as is, without any warranty. Use at your own risk, and back up your saves first.", 13.5, SILVER()));
                     ui.add_space(6.0);
@@ -2208,8 +2208,8 @@ impl App {
                     ui.add_space(4.0);
                     for (head, body) in [
                         ("Unofficial fan project.", "Not affiliated with, endorsed, sponsored or approved by Rockstar Games, Take-Two Interactive, Microsoft or Xbox."),
-                        ("Trademarks.", "Grand Theft Auto, GTA, Grand Theft Auto VI and Rockstar Games are trademarks of Take-Two Interactive Software, Inc.; Xbox is a trademark of Microsoft. They're named only to say what ReVIvedMP works with."),
-                        ("No game content.", "No game files, game code, keys or download links are included or given, and ReVIvedMP doesn't help anyone get a copy of any game. Use it only with a copy you have the right to use."),
+                        ("Trademarks.", "Grand Theft Auto, GTA, Grand Theft Auto VI and Rockstar Games are trademarks of Take-Two Interactive Software, Inc.; Xbox is a trademark of Microsoft. They're named only to say what Sench MP works with."),
+                        ("No game content.", "No game files, game code, keys or download links are included or given, and Sench MP doesn't help anyone get a copy of any game. Use it only with a copy you have the right to use."),
                         ("Private sessions only.", "It never connects the game to Rockstar Games, GTA Online or Xbox network services, and it isn't a cheat for any official online mode."),
                         ("Free and non-commercial.", "No payments, ads or paid features of any kind."),
                         ("Rights holders.", "Open an issue titled \"Rights holder request\" on GitHub and the material is taken down promptly."),

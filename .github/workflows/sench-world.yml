@@ -1,21 +1,51 @@
-name: Sench MP inventory
-on: push
+name: Sench MP shared world
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  inventory:
-    runs-on: ubuntu-latest
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - shell: python
+      - run: cargo test --locked --workspace --no-fail-fast
+      - run: cargo build --locked --release -p revived -p revived-server -p revived-bot
+      - run: ./tools/trio-smoke.ps1
+        shell: pwsh
+      - name: Package Sench MP
+        shell: pwsh
         run: |
-          import subprocess,collections,re
-          files=subprocess.check_output(['git','ls-files']).decode().splitlines()
-          print('ROOTS',collections.Counter(f.split('/')[0] for f in files))
-          print('MATCHES',collections.Counter(f.split('/')[0] for f in subprocess.check_output(['git','grep','-IilE','revived|revive[dD]mp|senchmp']).decode().splitlines()))
-          for f in files:
-              if re.search('readme|revived|branding|license|notice|copyright|logo|banner',f,re.I) or f.startswith(('.github/','SenchMP/')): print('ITEM',f)
-          for f in files:
-              if f.endswith('.rs') and 'revived' in open(f,encoding='utf8').read().lower(): print('RUST',f)
+          New-Item -ItemType Directory -Path package/mods,package/server,package/SenchMP
+          Copy-Item target/release/revived.dll package/mods/senchmp.dll
+          Copy-Item target/release/revived-server.exe package/server/senchmp-server.exe
+          Copy-Item SenchMP/revived-server.toml.example package/SenchMP/senchmp-server.toml.example
+          Copy-Item SenchMP/sench-trio.toml.example,SenchMP/README.md,SenchMP/PROGRESS.md package/SenchMP/
+          Copy-Item LICENSE,LEGAL.md package/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SenchMP-test-windows-x64
+          retention-days: 7
+          if-no-files-found: error
+          path: package/
+  launcher:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --manifest-path launcher/Cargo.toml
+      - run: cargo build --locked --release --manifest-path launcher/Cargo.toml
+      - shell: pwsh
+        run: Copy-Item launcher/target/release/revived-launcher.exe SenchMP-Launcher.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SenchMP-Launcher-windows-x64
+          retention-days: 7
+          if-no-files-found: error
+          path: SenchMP-Launcher.exe

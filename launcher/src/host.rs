@@ -1,5 +1,5 @@
-//! Hosting a session: `tools/tester-release/Host-Server.ps1` in a window. Writes `server\revived-server.toml`
-//! (the same keys) and runs `revived-server.exe --config <it>`, its output kept in `server\server-<time>.log`.
+//! Hosting a session: `tools/tester-release/Host-Server.ps1` in a window. Writes `server\senchmp-server.toml`
+//! (the same keys) and runs `senchmp-server.exe --config <it>`, its output kept in `server\server-<time>.log`.
 
 use std::io;
 use std::net::Ipv4Addr;
@@ -39,7 +39,7 @@ impl Default for HostSettings {
             bind: String::new(),
             port: crate::join::DEFAULT_PORT,
             max_players: 16,
-            motd: "ReVIved session".into(),
+            motd: "Sench MP session".into(),
             world_sync: true,
             name: String::new(),
             description: String::new(),
@@ -71,7 +71,7 @@ fn quoted(s: &str) -> String {
 /// What the server reads (`server/revived-server.example.toml` documents every key).
 pub fn server_toml(s: &HostSettings) -> String {
     format!(
-        "# Written by the ReVIved Launcher {}\nport = {}\nbind = {}\npassword = {}\nmax_players = {}\nmotd = {}\nambient = {}\nname = {}\ndescription = {}\ntags = {}\nlobby = {}\npvp = {}\n",
+        "# Written by the Sench MP Launcher {}\nport = {}\nbind = {}\npassword = {}\nmax_players = {}\nmotd = {}\nambient = {}\nname = {}\ndescription = {}\ntags = {}\nlobby = {}\npvp = {}\n",
         crate::VERSION,
         s.port,
         quoted(s.bind.trim()),
@@ -125,13 +125,13 @@ pub fn check(s: &HostSettings, server_exe: Option<&Path>) -> Vec<String> {
     let mut v = Vec::new();
     match server_exe {
         Some(p) if p.is_file() => {}
-        _ => v.push("revived-server.exe not found: keep the launcher in the unzipped ReVIved folder (beside server\\).".into()),
+        _ => v.push("senchmp-server.exe not found: keep the launcher in the unzipped Sench MP folder (beside server\\).".into()),
     }
     if s.bind.trim().parse::<Ipv4Addr>().is_err() {
         v.push("Choose the address to host on (your Radmin VPN 26.x.x.x or Hamachi 25.x.x.x address).".into());
     }
     if s.port == 0 {
-        v.push("The port is 1 to 65535 (ReVIved's is 7777).".into());
+        v.push("The port is 1 to 65535 (Sench MP's is 7777).".into());
     }
     v
 }
@@ -177,7 +177,7 @@ impl Server {
     /// Writes the config beside the exe and starts it, its output going to a new log there.
     pub fn start(exe: &Path, s: &HostSettings) -> io::Result<Server> {
         let dir = exe.parent().ok_or_else(|| io::Error::other("no folder"))?;
-        let config = dir.join("revived-server.toml");
+        let config = dir.join("senchmp-server.toml");
         std::fs::write(&config, server_toml(s))?;
         let log = dir.join(format!("server-{}.log", crate::join::stamp()));
         let out = std::fs::File::create(&log)?;
@@ -232,7 +232,7 @@ mod tests {
         assert_eq!(v["password"].as_str(), Some("a\"b\\c"));
         assert_eq!(v["max_players"].as_integer(), Some(16));
         assert_eq!(v["ambient"].as_bool(), Some(false));
-        assert_eq!(v["motd"].as_str(), Some("ReVIved session"));
+        assert_eq!(v["motd"].as_str(), Some("Sench MP session"));
         assert_eq!(v["lobby"].as_str(), Some("local"));
         assert_eq!(v["pvp"].as_str(), Some("on"));
         let s = HostSettings { tags: "a, ,b,c,d,e,f".into(), lobby: "weird".into(), ..Default::default() };
@@ -267,7 +267,7 @@ mod tests {
     fn checks() {
         assert_eq!(check(&HostSettings::default(), None).len(), 2);
         let t = tempfile::tempdir().unwrap();
-        let exe = t.path().join("revived-server.exe");
+        let exe = t.path().join("senchmp-server.exe");
         std::fs::write(&exe, b"MZ").unwrap();
         let s = HostSettings { bind: "26.1.1.1".into(), ..Default::default() };
         assert!(check(&s, Some(&exe)).is_empty());

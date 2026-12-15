@@ -4,7 +4,7 @@ version = "3.0.1"        # the launcher's own version (separate from the mod's 0
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false
-description = "ReVIved Launcher: set up larp (the CNF build), join or host a ReVIved session"
+description = "Sench MP Launcher: set up larp (the CNF build), join or host a Sench MP session"
 
 # Its own workspace, so the mod's builds (root Cargo.toml) and its CI are untouched.
 [workspace]

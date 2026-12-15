@@ -1,9 +1,9 @@
 //! revived-server: UDP relay and session owner. Owner: Agent B (B91).
 //!
 //! ```text
-//! revived-server [--config revived-server.toml] [--port N] [--bind ADDR] [--password PW] [--ambient] [--record DIR] [--pvp off|opt-in|on|teams]
+//! senchmp-server [--config senchmp-server.toml] [--port N] [--bind ADDR] [--password PW] [--ambient] [--record DIR] [--pvp off|opt-in|on|teams]
 //! ```
-//! With no `--config`, `revived-server.toml` next to the working directory is read if it exists.
+//! With no `--config`, `senchmp-server.toml` next to the working directory is read if it exists.
 //! Logs go to stdout, one line each, prefixed with seconds since start.
 
 use std::net::SocketAddr;
@@ -15,7 +15,7 @@ use revived_net::Socket;
 use revived_server::record::{Rec, Recorder};
 use revived_server::{Config, LogLine, Server, TICK_US};
 
-const USAGE: &str = "usage: revived-server [--trio] [--config FILE] [--port N] [--bind ADDR] [--password PW] [--ambient] [--record DIR] [--pvp off|opt-in|on|teams]";
+const USAGE: &str = "usage: senchmp-server [--trio] [--config FILE] [--port N] [--bind ADDR] [--password PW] [--ambient] [--record DIR] [--pvp off|opt-in|on|teams]";
 
 static STOP: AtomicBool = AtomicBool::new(false);
 
@@ -50,7 +50,7 @@ fn load_config(args: &[String]) -> Result<Config, String> {
             let text = std::fs::read_to_string(p).map_err(|e| format!("can't read {p}: {e}"))?;
             Config::parse(&text).map_err(|e| e.to_string())?
         }
-        None => match std::fs::read_to_string("revived-server.toml") {
+        None => match std::fs::read_to_string("senchmp-server.toml") {
             Ok(text) => Config::parse(&text).map_err(|e| e.to_string())?,
             Err(_) => Config::default(),
         },
@@ -101,7 +101,7 @@ fn main() -> ExitCode {
     let now_us = || start.elapsed().as_micros() as u64;
     let log = |msg: String| println!("[{:9.3}] {msg}", start.elapsed().as_secs_f64());
     log(format!(
-        "revived-server {} listening on udp {} (proto {}, max {} players, password {}, build check {})",
+        "senchmp-server {} listening on udp {} (proto {}, max {} players, password {}, build check {})",
         env!("CARGO_PKG_VERSION"),
         sock.local_addr().map(|a| a.to_string()).unwrap_or(addr),
         revived_net::proto::PROTO,

@@ -30,7 +30,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use super::{layout, Edge, Frame, Item};
 
-const CLASS: &str = "ReVIvedOverlay";
+const CLASS: &str = "SenchMPOverlay";
 const FRAME_MS: u64 = 33;
 
 fn wide(s: &str) -> Vec<u16> {
@@ -200,7 +200,7 @@ impl Painter {
 pub fn start(frame: Arc<Mutex<Frame>>, log: impl Fn(String) + Send + 'static) {
     let spawned = std::thread::Builder::new().name("revived-overlay".into()).spawn(move || run(frame, log));
     if spawned.is_err() {
-        // Nothing to draw with; the rest of ReVIved carries on.
+        // Nothing to draw with; the rest of Sench MP carries on.
     }
 }
 
@@ -226,7 +226,7 @@ fn run(frame: Arc<Mutex<Frame>>, log: impl Fn(String)) {
         }
         std::thread::sleep(Duration::from_millis(500));
     };
-    let title = wide("ReVIved overlay");
+    let title = wide("Sench MP overlay");
     // SAFETY: our class; owned by larp's window.
     let hwnd = unsafe {
         CreateWindowExW(

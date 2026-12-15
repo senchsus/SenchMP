@@ -688,7 +688,7 @@ impl Session {
 
     /// The overlay's one-line HUD.
     pub fn hud(&self, version: &str) -> String {
-        let mut s = format!("ReVIved {version} | {}", self.phase.name());
+        let mut s = format!("Sench MP {version} | {}", self.phase.name());
         if let Some(p) = self.player_id {
             let others = self.names.keys().filter(|&&id| id != p).count();
             let _ = write!(s, " as #{p} | {others} other{}", if others == 1 { "" } else { "s" });
@@ -933,7 +933,7 @@ mod tests {
         let tag = v.tag.unwrap();
         assert!(tag[1] < v.screen.unwrap()[1], "tag above the feet");
         assert!(v.side > 0.5, "a bit right of centre: {}", v.side);
-        assert_eq!(s.hud("0.0.4"), "ReVIved 0.0.4 | joined as #1 | 1 other | 2 ms");
+        assert_eq!(s.hud("0.0.4"), "Sench MP 0.0.4 | joined as #1 | 1 other | 2 ms");
         let line = s.summary();
         assert!(line.contains("joined as #1") && line.contains("bot at"), "{line}");
         let json = s.status_json("0.0.2", None);

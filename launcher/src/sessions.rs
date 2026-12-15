@@ -1,7 +1,7 @@
-//! Previous sessions: each LAUNCH gets a folder in `%APPDATA%\ReVIved\sessions\<yyyyMMdd-HHmmss>\` with
+//! Previous sessions: each LAUNCH gets a folder in `%APPDATA%\Sench MP\sessions\<yyyyMMdd-HHmmss>\` with
 //! `session.toml` (what was launched) and the client log(s) the DLL writes there (`REVIVED_LOG`):
 //! `client.log`, and `client-2.log` for split screen's second game. The stats come from those logs, so they
-//! work with any ReVIved build: every 5 s the client logs a summary line (`..., rtt 2.1 ms`), a `dedicated:`
+//! work with any Sench MP build: every 5 s the client logs a summary line (`..., rtt 2.1 ms`), a `dedicated:`
 //! line with its sync counters, and a `budget:` line; joins and leaves are logged as they happen.
 
 use std::collections::BTreeSet;
@@ -143,7 +143,7 @@ pub fn parse_log(text: &str) -> Stats {
     for line in text.lines() {
         let Some((t, msg)) = split_line(line) else { continue };
         st.seconds = st.seconds.max(t);
-        if let Some(v) = msg.strip_prefix("ReVIved ") {
+        if let Some(v) = msg.strip_prefix("Sench MP ") {
             st.version = v.split_whitespace().next().map(str::to_string);
         } else if let Some(v) = msg.strip_prefix("net: connecting to ") {
             // `25.1.2.3:7777 as "Choccy"`
@@ -229,7 +229,7 @@ pub fn parse_log(text: &str) -> Stats {
         Count { what: "Unknown weapons", means: "a weapon another player held isn't known to this build", n: weapons_unknown, of: None },
         Count { what: "Shots dropped", means: "your shots that weren't sent (too many at once)", n: shots_dropped, of: None },
         Count { what: "Hits dropped or ignored", means: "hits that didn't count on one side", n: hits_dropped + hits_ignored, of: None },
-        Count { what: "Slow ticks", means: "ReVIved's 60 Hz update took longer than 0.3 ms (a hitch, not always visible)", n: over_budget, of: Some(ticks) },
+        Count { what: "Slow ticks", means: "Sench MP's 60 Hz update took longer than 0.3 ms (a hitch, not always visible)", n: over_budget, of: Some(ticks) },
         Count { what: "Game stalls", means: "5-second spans where the game's main thread didn't run", n: stalls, of: None },
     ];
     st
@@ -241,7 +241,7 @@ pub struct Session {
     pub dir: Option<PathBuf>,
     pub meta: Meta,
     pub games: Vec<Stats>,
-    /// Shown instead of a folder name: "Older log" for Larp\mods\revived-lan-client.log.
+    /// Shown instead of a folder name: "Older log" for Larp\mods\senchmp-lan-client.log.
     pub note: Option<String>,
 }
 
@@ -283,9 +283,9 @@ pub fn load(dir: &Path) -> Option<Session> {
     Some(Session { dir: Some(dir.to_path_buf()), meta, games, note: None })
 }
 
-/// The log the old Join-Larp.ps1 kit wrote (`Larp\mods\revived-lan-client.log`), if there is one.
+/// The log the old Join-Larp.ps1 kit wrote (`Larp\mods\senchmp-lan-client.log`), if there is one.
 pub fn older(larp_root: &Path) -> Option<Session> {
-    let p = larp_root.join("mods").join("revived-lan-client.log");
+    let p = larp_root.join("mods").join("senchmp-lan-client.log");
     let bytes = std::fs::read(&p).ok()?;
     let stats = parse_log(&String::from_utf8_lossy(&bytes));
     let modified = std::fs::metadata(&p).ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
@@ -313,10 +313,10 @@ pub fn delete(dir: &Path) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
-    const LOG: &str = r#"[    0.014] ReVIved 0.0.46 loaded from C:\Larp\mods\revived-0.0.46-lan.dll
+    const LOG: &str = r#"[    0.014] Sench MP 0.0.46 loaded from C:\Larp\mods\senchmp-0.0.46-lan.dll
 [    1.528] net: connecting to 25.1.2.3:7777 as "Choccy"
 [    1.544] joined as #2; already in: [(1, "snotyep")]
-[    1.544] chat #0: ReVIved two-PC test
+[    1.544] chat #0: Sench MP two-PC test
 [    6.527] joined as #2, in world false, sent 0, snapshots 100, rtt 2.1 ms
 [    6.527] dedicated: home=0 calls=0 car_err_max=0.00m heading_snaps=2 car_warps=0 weapons_unknown=0 blips: on=true lost=0
 [    6.527] budget: 301 ticks, avg 3.9 us, max 10.2 us, 0 over 300 us (held)

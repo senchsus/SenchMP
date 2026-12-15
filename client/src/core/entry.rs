@@ -2,7 +2,7 @@
 //!
 //! `DllMain` only starts the `revived-main` thread (nothing else may run under the loader lock).
 //! That thread:
-//! 1. reads `revived.toml` next to the DLL plus `REVIVED_*` env (core `config`); opens `revived.log`
+//! 1. reads `revived.toml` next to the DLL plus `REVIVED_*` env (core `config`); opens `senchmp.log`
 //!    next to the DLL (or `REVIVED_LOG`) and logs the version and larp.exe's SHA-256;
 //! 2. **stays off** unless a server is set: one log line, and the thread ends;
 //! 3. waits for larp to map the title (`larp-image-*.dll`, A65) and hands its base to `game::mem`;
@@ -125,7 +125,7 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
                     Some(c)
                 }
                 Err(e) => {
-                    config_note = format!("{e}: ReVIved stays off");
+                    config_note = format!("{e}: Sench MP stays off");
                     None
                 }
             },
@@ -136,17 +136,17 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
         };
         if let Some(cc) = c.as_mut() {
             if let Err(e) = cc.apply_env(|k| if crate::game::trio() {None} else {std::env::var(k).ok()}) {
-                config_note = format!("{e}: ReVIved stays off");
+                config_note = format!("{e}: Sench MP stays off");
                 c = None;
             }
         }
         c
     };
-    let log_path = cfg.as_ref().and_then(|c| c.log.clone()).unwrap_or_else(|| dir.join("revived.log").display().to_string());
+    let log_path = cfg.as_ref().and_then(|c| c.log.clone()).unwrap_or_else(|| dir.join("senchmp.log").display().to_string());
     let log = Arc::new(Log { start: epoch, file: Mutex::new(File::create(&log_path).ok()) });
     let exe = module_path(std::ptr::null_mut());
     let exe_hash = sha256_file(&exe);
-    log.line(&format!("ReVIved {VERSION} loaded from {dll}"));
+    log.line(&format!("Sench MP {VERSION} loaded from {dll}"));
     log.line(&format!("larp exe {exe} SHA-256 {}", exe_hash.map(|h| hex(&h)).unwrap_or("unreadable".into())));
     log.line(&config_note);
     let Some(cfg) = cfg else { return 0 };
@@ -319,7 +319,7 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
     let mut record_t0: Option<Instant> = None;
     let mut next_record = Instant::now();
     if let Some(f) = record.as_mut() {
-        let _ = writeln!(f, "# revived-bot path recorded by ReVIved {VERSION}: t x y z heading move");
+        let _ = writeln!(f, "# revived-bot path recorded by Sench MP {VERSION}: t x y z heading move");
     }
     loop {
         let now_us = epoch.elapsed().as_micros() as u64;

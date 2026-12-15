@@ -1,6 +1,6 @@
 //! Joining a session: what LAUNCH does, step by step, as `tools/tester-release/Join-Larp.ps1` does it.
 //!
-//! 1. The ReVIved client DLL goes into `Larp\mods` (larp loads every DLL there itself). Other ReVIved client DLLs
+//! 1. The Sench MP client DLL goes into `Larp\mods` (larp loads every DLL there itself). Other Sench MP client DLLs
 //!    there are moved to `Larp\mods-off` (never deleted), so only this build loads.
 //! 2. Optionally a chosen save replaces `Larp\data\7952987A\saves\0009000000000001`; the current one is moved to
 //!    `Larp\save-backups\<time>\` first.
@@ -61,7 +61,7 @@ pub fn parse_host(text: &str, port: u16) -> Result<(String, u16), String> {
         _ => (t, port),
     };
     if p == 0 {
-        return Err("The port is 1 to 65535 (ReVIved's is 7777).".into());
+        return Err("The port is 1 to 65535 (Sench MP's is 7777).".into());
     }
     if h.chars().any(|c| c.is_whitespace() || c == '/' || c == '\\') {
         return Err(format!("\"{h}\" is not an address."));
@@ -101,7 +101,7 @@ pub fn environment(req: &JoinRequest, host: &str, port: u16) -> Result<Vec<(Stri
         // World sync: always on for a player; it only does anything when the host's server has it on.
         ("REVIVED_AMBIENT".into(), "1".into()),
         ("REVIVED_AMBIENT_PEDS".into(), "1".into()),
-        ("REVIVED_LOG".into(), mods.join("revived-lan-client.log").to_string_lossy().into_owned()),
+        ("REVIVED_LOG".into(), mods.join("senchmp-lan-client.log").to_string_lossy().into_owned()),
         ("REVIVED_CLIENT_STATUS".into(), mods.join("revived-lan-status.json").to_string_lossy().into_owned()),
     ];
     if let Some(p) = req.presets.as_ref().filter(|p| p.is_file()) {
@@ -117,12 +117,12 @@ pub fn environment(req: &JoinRequest, host: &str, port: u16) -> Result<Vec<(Stri
 /// A client DLL file name: `revived-<version>[-lan].dll` (not the probe).
 pub fn is_client_dll(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    (n.starts_with("revived-") || n.starts_with("revived.")) && n.ends_with(".dll") && !n.starts_with("revived-probe-")
+    (n.starts_with("senchmp-") || n.starts_with("senchmp.") || n.starts_with("revived-") || n.starts_with("revived.")) && n.ends_with(".dll") && !n.starts_with("senchmp-probe-") && !n.starts_with("revived-probe-")
 }
 
-/// The version in a client DLL's name (`revived-0.0.65-lan.dll` -> [0, 0, 65]), for picking the newest.
+/// The version in a client DLL's name (`senchmp-0.0.65-lan.dll` -> [0, 0, 65]), for picking the newest.
 pub fn dll_version(name: &str) -> Vec<u32> {
-    name.trim_start_matches("revived-")
+    name.trim_start_matches("senchmp-")
         .split(['-', '.'])
         .map_while(|p| p.parse::<u32>().ok())
         .collect()
@@ -182,11 +182,11 @@ pub fn plan(req: &JoinRequest) -> Result<(Plan, Vec<Problem>), Vec<Problem>> {
     let dll = match &req.dll {
         Some(d) if d.is_file() => Some(d.clone()),
         Some(d) => {
-            block(format!("The ReVIved client DLL is missing: {}", d.display()));
+            block(format!("The Sench MP client DLL is missing: {}", d.display()));
             None
         }
         None => {
-            block("No ReVIved client DLL found: keep the launcher in the unzipped ReVIved folder (beside mods\\).".into());
+            block("No Sench MP client DLL found: keep the launcher in the unzipped Sench MP folder (beside mods\\).".into());
             None
         }
     };
@@ -207,7 +207,7 @@ pub fn plan(req: &JoinRequest) -> Result<(Plan, Vec<Problem>), Vec<Problem>> {
         _ => None,
     };
     if req.console == Console::SeriesX {
-        warnings.push(Problem { text: "ReVIved is tested on Series S; Series X should work but is heavier.".into(), blocks: false });
+        warnings.push(Problem { text: "Sench MP is tested on Series S; Series X should work but is heavier.".into(), blocks: false });
     }
     if problems.iter().any(|p| p.blocks) {
         return Err(problems);
@@ -215,7 +215,7 @@ pub fn plan(req: &JoinRequest) -> Result<(Plan, Vec<Problem>), Vec<Problem>> {
     let (host, port) = addr.unwrap();
     let dll = dll.unwrap();
     let dll_name = dll.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let mut steps = vec![format!("Put {dll_name} in Larp\\mods (older ReVIved DLLs go to mods-off)")];
+    let mut steps = vec![format!("Put {dll_name} in Larp\\mods (older Sench MP DLLs go to mods-off)")];
     match &req.save {
         Some(s) => steps.push(format!(
             "Start from the save \"{}\" (larp's current save is backed up first)",
@@ -242,7 +242,7 @@ pub fn plan(req: &JoinRequest) -> Result<(Plan, Vec<Problem>), Vec<Problem>> {
     ))
 }
 
-/// Installs the DLL: copies it into `mods\` unless the same bytes are there, and moves every other ReVIved client
+/// Installs the DLL: copies it into `mods\` unless the same bytes are there, and moves every other Sench MP client
 /// DLL (including an older file with the same name) to `mods-off`. Returns what was moved.
 pub fn install_dll(larp_root: &Path, dll: &Path) -> io::Result<Vec<String>> {
     let mods = larp_root.join("mods");
@@ -382,14 +382,14 @@ mod tests {
 
     #[test]
     fn dlls() {
-        assert!(is_client_dll("revived-0.0.65-lan.dll") && is_client_dll("revived.dll"));
-        assert!(!is_client_dll("revived-probe-0.0.3.dll") && !is_client_dll("ViceHook.dll"));
-        assert!(dll_version("revived-0.0.65-lan.dll") > dll_version("revived-0.0.9-lan.dll"));
+        assert!(is_client_dll("senchmp-0.0.65-lan.dll") && is_client_dll("senchmp.dll"));
+        assert!(!is_client_dll("senchmp-probe-0.0.3.dll") && !is_client_dll("ViceHook.dll"));
+        assert!(dll_version("senchmp-0.0.65-lan.dll") > dll_version("senchmp-0.0.9-lan.dll"));
         let t = tempfile::tempdir().unwrap();
-        for n in ["revived-0.0.9-lan.dll", "revived-0.0.65-lan.dll", "revived-probe-0.0.3.dll"] {
+        for n in ["senchmp-0.0.9-lan.dll", "senchmp-0.0.65-lan.dll", "senchmp-probe-0.0.3.dll"] {
             std::fs::write(t.path().join(n), n).unwrap();
         }
-        assert_eq!(find_dll(t.path()).unwrap().file_name().unwrap(), "revived-0.0.65-lan.dll");
+        assert_eq!(find_dll(t.path()).unwrap().file_name().unwrap(), "senchmp-0.0.65-lan.dll");
     }
 
     fn larp_folder(t: &Path) -> PathBuf {
@@ -408,7 +408,7 @@ mod tests {
     fn plan_and_environment_match_join_larp() {
         let t = tempfile::tempdir().unwrap();
         let root = larp_folder(t.path());
-        let dll = t.path().join("revived-0.0.65-lan.dll");
+        let dll = t.path().join("senchmp-0.0.65-lan.dll");
         std::fs::write(&dll, b"dll").unwrap();
         let mut req = JoinRequest {
             larp_root: root.clone(),
@@ -445,20 +445,20 @@ mod tests {
         let root = larp_folder(t.path());
         let mods = root.join("mods");
         std::fs::create_dir_all(&mods).unwrap();
-        std::fs::write(mods.join("revived-0.0.37-lan.dll"), b"old").unwrap();
-        std::fs::write(mods.join("revived-probe-0.0.3.dll"), b"probe").unwrap();
+        std::fs::write(mods.join("senchmp-0.0.37-lan.dll"), b"old").unwrap();
+        std::fs::write(mods.join("senchmp-probe-0.0.3.dll"), b"probe").unwrap();
         std::fs::write(mods.join("other-mod.asi"), b"x").unwrap();
-        let dll = t.path().join("revived-0.0.65-lan.dll");
+        let dll = t.path().join("senchmp-0.0.65-lan.dll");
         std::fs::write(&dll, b"new").unwrap();
-        assert_eq!(install_dll(&root, &dll).unwrap(), vec!["revived-0.0.37-lan.dll".to_string()]);
-        assert_eq!(std::fs::read(mods.join("revived-0.0.65-lan.dll")).unwrap(), b"new");
-        assert!(root.join("mods-off/revived-0.0.37-lan.dll").is_file());
-        assert!(mods.join("revived-probe-0.0.3.dll").is_file() && mods.join("other-mod.asi").is_file());
+        assert_eq!(install_dll(&root, &dll).unwrap(), vec!["senchmp-0.0.37-lan.dll".to_string()]);
+        assert_eq!(std::fs::read(mods.join("senchmp-0.0.65-lan.dll")).unwrap(), b"new");
+        assert!(root.join("mods-off/senchmp-0.0.37-lan.dll").is_file());
+        assert!(mods.join("senchmp-probe-0.0.3.dll").is_file() && mods.join("other-mod.asi").is_file());
         // Again: nothing to do. A different file under the same name: moved aside, then replaced.
         assert!(install_dll(&root, &dll).unwrap().is_empty());
-        std::fs::write(mods.join("revived-0.0.65-lan.dll"), b"tampered").unwrap();
+        std::fs::write(mods.join("senchmp-0.0.65-lan.dll"), b"tampered").unwrap();
         assert_eq!(install_dll(&root, &dll).unwrap().len(), 1);
-        assert_eq!(std::fs::read(mods.join("revived-0.0.65-lan.dll")).unwrap(), b"new");
+        assert_eq!(std::fs::read(mods.join("senchmp-0.0.65-lan.dll")).unwrap(), b"new");
     }
 
     #[test]
