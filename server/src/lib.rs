@@ -262,6 +262,10 @@ impl Server {
                     self.broadcast(event,Some(id));
                 }
                 Event::Chat { text, .. } => {
+                    if self.trio.is_some() && (text=="/story" || text.starts_with("/story ")) {
+                        self.story_command(id,&text,now_us);
+                        continue;
+                    }
                     // B129: /passive, /pvp, /team are for the server, not the chat.
                     if text.starts_with('/') {
                         let name = self.players.get(&id).map(|p| p.name.clone()).unwrap_or_default();
@@ -533,7 +537,7 @@ impl Server {
                     pl.pvp_known.clear();
                     if let Some(world)=self.trio.as_mut() {
                         pl.state=None;
-                        world.signals.remove(&id);
+                        world.clear_votes(); world.signals.remove(&id);
                         for (t,ev) in world.signals.values() {
                             if now_us.saturating_sub(*t)<4_000_000 {pl.conn.send_event(ev.clone());}
                         }
@@ -601,6 +605,7 @@ impl Server {
         self.prepend_objects(&mut backlog);
         self.broadcast(Event::Join { id, name: name.clone() }, None);
         let roster = self.roster_for(id);
+        if let Some(w)=&mut self.trio {w.clear_votes();}
         self.players.insert(id, Player { id, name: name.clone(), addr: from, conn, salt: joined_salt, last_heard_us: now_us, state: None, shots: combat::Bucket::new(combat::SHOT_BURST), hits: combat::Bucket::new(combat::HIT_BURST), outfit: None, roster, backlog, ambient_combat: combat::Bucket::new(combat::AMBIENT_COMBAT_BURST), wanted: combat::Bucket::new(combat::WANTED_BURST), objects: combat::Bucket::new(combat::OBJECT_BURST), version, pvp_known: BTreeMap::new() });
         self.by_addr.insert(from, id);
         if let Some(world)=&self.trio {
@@ -775,7 +780,7 @@ impl Server {
     fn remove(&mut self, id: u8, why: &'static str, now_us: u64) {
         if let Some(p) = self.players.remove(&id) {
             if let Some(world)=&mut self.trio {
-                world.signals.remove(&id);
+                world.clear_votes(); world.signals.remove(&id);
                 world.wanted.remove(&id);
                 world.clear_since=None;
             }
