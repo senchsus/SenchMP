@@ -178,8 +178,8 @@ fn kicker(ui: &mut Ui, s: &str) {
 
 fn ago(t: Option<Instant>) -> String {
     match t {
-        Some(t) => format!("{} s ago", t.elapsed().as_secs()),
-        None => "not yet".into(),
+        Some(t) => format!("{} с назад", t.elapsed().as_secs()),
+        None => "ещё нет".into(),
     }
 }
 
@@ -270,13 +270,13 @@ impl App {
             let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), Sense::hover());
             ui.painter().circle_filled(dot.center(), 3.5, if up > 0 { GOOD() } else { FAINT() });
             ui.label(strong(format!("{up}"), 13.0, INK()));
-            ui.label(text(if up == 1 { "server up" } else { "servers up" }, 13.0, SILVER()));
+            ui.label(text(if up == 1 { "сервер в сети" } else { "серверов в сети" }, 13.0, SILVER()));
             ui.label(text("|", 13.0, LINE()));
             ui.label(strong(format!("{players}"), 13.0, INK()));
-            ui.label(text(if players == 1 { "player online" } else { "players online" }, 13.0, SILVER()));
+            ui.label(text(if players == 1 { "игрок в сети" } else { "игроков в сети" }, 13.0, SILVER()));
             ui.label(text("|", 13.0, LINE()));
-            let m = if a == 0 && b == 0 && c == 0 { "not found".to_string() } else { format!("{a}.{b}.{c}") };
-            ui.label(text(format!("Launcher {}  ·  Mod {m}", senchmp_launcher::VERSION), 11.5, MUTED()));
+            let m = if a == 0 && b == 0 && c == 0 { "нет".to_string() } else { format!("{a}.{b}.{c}") };
+            ui.label(text(format!("Лаунчер {}  ·  Мод {m}", senchmp_launcher::VERSION), 11.5, MUTED()));
         });
     }
 
@@ -351,10 +351,10 @@ impl App {
         let req = self.request();
         match join::plan(&req) {
             Ok((plan, _)) if !self.s.split.on && self.live.is_none() => {
-                self.notes = vec![(GOOD(), format!("Joining {name}..."))];
+                self.notes = vec![(GOOD(), format!("Подключение к {name}…"))];
                 self.launch_join(&req, &plan);
             }
-            _ => self.notes = vec![(MUTED(), format!("To join {name}, finish the steps below, then press LAUNCH."))],
+            _ => self.notes = vec![(MUTED(), format!("Для входа на {name} выполни шаги ниже и нажми «ЗАПУСК»."))],
         }
     }
 
@@ -362,7 +362,7 @@ impl App {
     /// Straight in when everything is set; otherwise the Join page says what's missing.
     fn play_split_here(&mut self, host: &str, port: u16, name: &str) {
         self.s.split.on = true;
-        self.s.split.local_server = true; // "On this PC": the server already running on Host
+        self.s.split.local_server = true; // "На этом ПК": the server already running on Host
         self.s.split.layout = self.s.hosting.split_layout;
         self.s.host = host.to_string();
         self.s.port = port;
@@ -371,10 +371,10 @@ impl App {
         let problem = self.s.split.problem(&self.s.name);
         match join::plan(&req) {
             Ok((plan, _)) if problem.is_none() && self.live.is_none() => {
-                self.notes = vec![(GOOD(), format!("Starting two games on this PC for {name} ({})...", self.s.split.layout.label().to_lowercase()))];
+                self.notes = vec![(GOOD(), format!("Запуск двух окон для {name} ({})…", self.s.split.layout.label().to_lowercase()))];
                 self.launch_split(&req, &plan);
             }
-            _ => self.notes = vec![(MUTED(), format!("To play {name} with two players on this PC, finish the steps below, then press LAUNCH."))],
+            _ => self.notes = vec![(MUTED(), format!("Для игры вдвоём на {name} выполни шаги ниже и нажми «ЗАПУСК»."))],
         }
     }
 
@@ -383,7 +383,7 @@ impl App {
         let a = input.trim();
         let address = a.contains('.') || a.contains(':');
         if a.is_empty() {
-            self.servers.note = Some((WARN(), "Type an invite code or the host's address.".into()));
+            self.servers.note = Some((WARN(), "Введи адрес ведущего.".into()));
         } else if address {
             let (h, p) = match a.rsplit_once(':') {
                 Some((h, p)) if p.parse::<u16>().is_ok() => (h.to_string(), p.parse().unwrap_or(join::DEFAULT_PORT)),
@@ -393,7 +393,7 @@ impl App {
             self.join_server(&h, p, &h);
         } else {
             self.servers.note =
-                Some((WARN(), "Invite codes start working with the code service (Phase 2, P2.4). For now, paste the host's address (26.x.x.x).".into()));
+                Some((WARN(), "Коды пока недоступны. Вставь адрес ведущего (26.x.x.x).".into()));
         }
     }
 
@@ -448,19 +448,19 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(text("↓", 16.0, ACCENT_TEXT()));
                     let what = match (m, l) {
-                        (Some(m), Some(l)) => format!("Sench MP {m} and Launcher {l} are out"),
-                        (Some(m), None) => format!("Sench MP {m} is out"),
-                        (None, Some(l)) => format!("Launcher {l} is out"),
+                        (Some(m), Some(l)) => format!("Вышли Sench MP {m} и лаунчер {l}"),
+                        (Some(m), None) => format!("Вышел Sench MP {m}"),
+                        (None, Some(l)) => format!("Вышел лаунчер {l}"),
                         (None, None) => String::new(),
                     };
                     ui.label(strong(what, 15.0, INK()));
-                    ui.label(text("on GitHub.", 15.0, SILVER()));
+                    ui.label(text("на GitHub.", 15.0, SILVER()));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if pill_button(ui, "Update now", true).clicked() {
+                        if pill_button(ui, "Обновить", true).clicked() {
                             self.page = Page::Update;
                             self.start_install();
                         }
-                        if ui.link(text("What's new", 14.5, ACCENT_TEXT())).clicked() {
+                        if ui.link(text("Что нового", 14.5, ACCENT_TEXT())).clicked() {
                             self.page = Page::Update;
                         }
                     });
@@ -474,24 +474,24 @@ impl App {
         let (up, players) = self.servers.list.totals();
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.label(strong("Servers", 34.0, INK()));
+                ui.label(strong("Серверы", 34.0, INK()));
                 let refreshed =
-                    if self.servers.list.busy() { "asking the servers...".to_string() } else { format!("list refreshed {}", ago(self.servers.list.updated)) };
+                    if self.servers.list.busy() { "опрос серверов…".to_string() } else { format!("обновлено {}", ago(self.servers.list.updated)) };
                 ui.label(text(
-                    format!("{up} session{} open · {players} player{} · {refreshed}", if up == 1 { "" } else { "s" }, if players == 1 { "" } else { "s" }),
+                    format!("Сеансов — {up}{} · игроков — {players}{} · {refreshed}", if up == 1 { "" } else { "" }, if players == 1 { "" } else { "" }),
                     14.5,
                     MUTED(),
                 ));
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if button(ui, "Join").clicked() {
+                if button(ui, "Войти").clicked() {
                     let c = self.servers.code.clone();
                     self.join_code_or_address(&c);
                 }
-                field(ui, &mut self.servers.code, 170.0, "PALM-7Q4K or 26.x.x.x", false);
-                ui.label(text("Invite code", 14.0, SILVER()));
+                field(ui, &mut self.servers.code, 170.0, "Адрес 26.x.x.x", false);
+                ui.label(text("Приглашение", 14.0, SILVER()));
                 ui.label(text("|", 18.0, LINE()));
-                if pill_button(ui, "Quick Join", true).clicked() {
+                if pill_button(ui, "Быстрый вход", true).clicked() {
                     self.servers.quick = true;
                 }
             });
@@ -510,18 +510,18 @@ impl App {
             ]
         };
         ui.horizontal(|ui| {
-            for (i, name) in ["All", "Favourites", "Recent", "On my network"].iter().enumerate() {
+            for (i, name) in ["Все", "Избранное", "Недавние", "Моя сеть"].iter().enumerate() {
                 if chip(ui, self.servers.tab == i as u8, &format!("{name}  {}", counts[i])).clicked() {
                     self.servers.tab = i as u8;
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                for (k, name) in [(3, "Ping under 80"), (2, "No password"), (1, "My version"), (0, "Has space")] {
+                for (k, name) in [(3, "До 80 мс"), (2, "Без пароля"), (1, "Моя версия"), (0, "Есть места")] {
                     if chip(ui, self.servers.chips[k], name).clicked() {
                         self.servers.chips[k] = !self.servers.chips[k];
                     }
                 }
-                field(ui, &mut self.servers.search, 220.0, "Search servers, players, tags", false);
+                field(ui, &mut self.servers.search, 220.0, "Поиск по серверу, игроку или тегу", false);
             });
         });
         ui.add_space(10.0);
@@ -539,10 +539,10 @@ impl App {
             Some(l) => self.quick_stats(ui, l, &mut join, &mut star, &mut copy),
             None => {
                 panel(ui, |ui| {
-                    kicker(ui, "Quick stats");
-                    ui.label(text("Pick a server to see who's on it.", 14.5, MUTED()));
+                    kicker(ui, "Сводка");
+                    ui.label(text("Выбери сервер для просмотра игроков.", 14.5, MUTED()));
                     ui.add_space(8.0);
-                    ui.label(text("No servers yet? Host one, or paste the host's address in the invite box above.", 13.5, FAINT()));
+                    ui.label(text("Создай сервер или введи адрес ведущего выше.", 13.5, FAINT()));
                 });
             }
         },);
@@ -557,7 +557,7 @@ impl App {
         }
         if let Some(a) = copy {
             ui.ctx().copy_text(a);
-            self.servers.note = Some((GOOD(), "Address copied: send it to a friend.".into()));
+            self.servers.note = Some((GOOD(), "Адрес скопирован. Отправь его другу.".into()));
         }
         if let Some((h, p, n)) = join {
             self.join_server(&h, p, &n);
@@ -581,7 +581,7 @@ impl App {
             let cols = [42.0, w - 42.0 - 130.0 - 80.0 - 100.0 - 86.0, 130.0, 80.0, 100.0, 86.0];
             let (hrect, _) = ui.allocate_exact_size(egui::vec2(w, 38.0), Sense::hover());
             let mut x = hrect.left() + 14.0;
-            for (i, h) in ["", "SERVER", "PLAYERS", "PING", "UP FOR", "VERSION"].iter().enumerate() {
+            for (i, h) in ["", "СЕРВЕР", "ИГРОКИ", "ПИНГ", "В СЕТИ", "ВЕРСИЯ"].iter().enumerate() {
                 ui.painter().text(
                     egui::pos2(x + if i == 1 { 4.0 } else { 0.0 }, hrect.center().y),
                     Align2::LEFT_CENTER,
@@ -596,9 +596,9 @@ impl App {
                 egui::Frame::NONE.inner_margin(Margin::symmetric(20, 22)).show(ui, |ui| {
                     ui.label(text(
                         if self.servers.list.updated.is_none() {
-                            "Looking for servers on your network and your recent ones..."
+                            "Поиск в локальной сети и среди недавних серверов…"
                         } else {
-                            "No servers here. Host one, or paste the host's address in the invite box."
+                            "Серверов нет. Создай свой или введи адрес ведущего."
                         },
                         14.5,
                         MUTED(),
@@ -644,7 +644,7 @@ impl App {
                         p.text(
                             egui::pos2(x, cy),
                             Align2::LEFT_CENTER,
-                            l.ping_ms.map_or("?".into(), |m| format!("{m} ms")),
+                            l.ping_ms.map_or("?".into(), |m| format!("{m} мс")),
                             FontId::proportional(14.0),
                             ping_color(l.ping_ms),
                         );
@@ -665,7 +665,7 @@ impl App {
                         p.text(
                             egui::pos2(x + 4.0, cy + 11.0),
                             Align2::LEFT_CENTER,
-                            "not answering (offline, or older than 0.0.79)",
+                            "нет ответа или версия ниже 0.0.79",
                             FontId::proportional(12.5),
                             FAINT(),
                         );
@@ -685,16 +685,16 @@ impl App {
             }
             egui::Frame::NONE.inner_margin(Margin::symmetric(16, 12)).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    if button(ui, "⟳  Refresh").clicked() {
+                    if button(ui, "⟳  Обновить").clicked() {
                         *refresh = true;
                     }
                     ui.label(text(
-                        if self.servers.list.busy() { "asking the servers...".into() } else { format!("Updated {}", ago(self.servers.list.updated)) },
+                        if self.servers.list.busy() { "опрос серверов…".into() } else { format!("Обновлено {}", ago(self.servers.list.updated)) },
                         14.0,
                         MUTED(),
                     ));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.checkbox(&mut self.servers.auto_refresh, text("Auto-refresh every 30 s", 14.0, SILVER()));
+                        ui.checkbox(&mut self.servers.auto_refresh, text("Обновлять каждые 30 с", 14.0, SILVER()));
                     });
                 });
             });
@@ -711,11 +711,11 @@ impl App {
     ) {
         let Some(i) = l.info.clone() else {
             panel(ui, |ui| {
-                kicker(ui, "Quick stats");
+                kicker(ui, "Сводка");
                 ui.label(strong(format!("{}:{}", l.host, l.port), 20.0, INK()));
-                ui.label(text("Not answering: the server is off, or it runs a Sench MP older than 0.0.79 (no status answers).", 14.0, MUTED()));
+                ui.label(text("Нет ответа. Сервер выключен или версия ниже 0.0.79.", 14.0, MUTED()));
                 ui.add_space(10.0);
-                if big_button(ui, "JOIN ANYWAY", true, false).clicked() {
+                if big_button(ui, "ВСЁ РАВНО ВОЙТИ", true, false).clicked() {
                     *join = Some((l.host.clone(), l.port, l.host.clone()));
                 }
             });
@@ -726,9 +726,9 @@ impl App {
         let peak = self.servers.peak.get(&l.addr).copied().unwrap_or(i.players);
         let fav = self.is_favourite(&l.host, l.port);
         panel(ui, |ui| {
-            kicker(ui, "Quick stats");
+            kicker(ui, "Сводка");
             ui.label(strong(&i.name, 22.0, INK()));
-            ui.label(text(format!("Hosted at {}:{} · {}", l.host, l.port, lobby::name(i.lobby)), 13.5, MUTED()));
+            ui.label(text(format!("Адрес {}:{} · {}", l.host, l.port, lobby::name(i.lobby)), 13.5, MUTED()));
             if !i.description.is_empty() {
                 ui.add_space(6.0);
                 egui::Frame::NONE
@@ -745,25 +745,25 @@ impl App {
             let half = (ui.available_width() - 8.0) / 2.0;
             ui.horizontal(|ui| {
                 let range = match (l.ping_low, l.ping_high) {
-                    (Some(a), Some(b)) if a != b => format!("{a} to {b} ms"),
+                    (Some(a), Some(b)) if a != b => format!("от {a} до {b} мс"),
                     _ => String::new(),
                 };
-                tile(ui, "Ping", &l.ping_ms.map_or("?".into(), |p| format!("{p} ms")), &range, half);
-                tile(ui, "Players connected", &format!("{} / {}", i.players, i.max_players), &format!("peak {peak} today"), half);
+                tile(ui, "Задержка", &l.ping_ms.map_or("?".into(), |p| format!("{p} мс")), &range, half);
+                tile(ui, "Игроков в сети", &format!("{} / {}", i.players, i.max_players), &format!("пик за день — {peak}"), half);
             });
             ui.horizontal(|ui| {
-                tile(ui, "Server up for", &servers::uptime(i.uptime_s), "", half);
+                tile(ui, "Время работы", &servers::uptime(i.uptime_s), "", half);
                 tile(
                     ui,
-                    "World sync",
-                    if i.ambient { "On" } else { "Off" },
-                    if i.ambient { "traffic, parked cars, people" } else { "each game has its own" },
+                    "Общий мир",
+                    if i.ambient { "Вкл." } else { "Выкл." },
+                    if i.ambient { "трафик, машины и прохожие" } else { "отдельно у каждого" },
                     half,
                 );
             });
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.label(text("In the session", 13.5, MUTED()));
+                ui.label(text("В игре", 13.5, MUTED()));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.label(text(format!("PvP {}", PVP_RULES.get(i.pvp as usize).copied().unwrap_or("?")), 13.5, MUTED()));
                 });
@@ -773,7 +773,7 @@ impl App {
                 |ui| {
                     ui.set_width(ui.available_width());
                     if i.player_names.is_empty() {
-                        ui.label(text("Nobody yet: be the first.", 13.5, FAINT()));
+                        ui.label(text("Здесь пока никого нет.", 13.5, FAINT()));
                     }
                     for n in &i.player_names {
                         ui.horizontal(|ui| {
@@ -793,24 +793,24 @@ impl App {
             );
             ui.add_space(6.0);
             if fits {
-                status_line(ui, GOOD(), &format!("Version {}: your mod can join.", update::version_text(i.version)));
+                status_line(ui, GOOD(), &format!("Версия {} подходит.", update::version_text(i.version)));
             } else {
-                status_line(ui, WARN(), &format!("Server runs {}, you have {}: update first.", update::version_text(i.version), update::version_text(ours)));
+                status_line(ui, WARN(), &format!("На сервере {}, у тебя {}. Сначала обновись.", update::version_text(i.version), update::version_text(ours)));
             }
             if i.password {
-                ui.label(text("It has a password: type it on the Join page.", 13.0, MUTED()));
+                ui.label(text("Введи пароль на странице подключения.", 13.0, MUTED()));
             }
             ui.add_space(6.0);
             let room = i.players < i.max_players;
-            if big_button(ui, "JOIN", fits && room, true).clicked() && fits && room {
+            if big_button(ui, "ВОЙТИ", fits && room, true).clicked() && fits && room {
                 *join = Some((l.host.clone(), l.port, i.name.clone()));
             }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if sized_button(ui, if fav { "★ Favourite" } else { "☆ Favourite" }, 130.0, true, false).clicked() {
+                if sized_button(ui, if fav { "★ В избранном" } else { "☆ В избранное" }, 130.0, true, false).clicked() {
                     *star = Some((l.host.clone(), l.port, i.name.clone()));
                 }
-                if sized_button(ui, "Copy address", 150.0, true, false).clicked() {
+                if sized_button(ui, "Копировать адрес", 150.0, true, false).clicked() {
                     *copy = Some(format!("{}:{}", l.host, l.port));
                 }
             });
@@ -819,13 +819,13 @@ impl App {
 
     fn quick_body(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            if ui.link(text("Servers", 14.5, ACCENT_TEXT())).clicked() {
+            if ui.link(text("Серверы", 14.5, ACCENT_TEXT())).clicked() {
                 self.servers.quick = false;
             }
-            ui.label(text("/  Quick Join", 14.5, MUTED()));
+            ui.label(text("/  Быстрый вход", 14.5, MUTED()));
         });
-        ui.label(strong("Quick Join", 34.0, INK()));
-        ui.label(text("Pick how close and how busy you want it. The launcher checks every server it knows and picks the best one for you.", 14.5, MUTED()));
+        ui.label(strong("Быстрый вход", 34.0, INK()));
+        ui.label(text("Выбери задержку и число игроков. Лаунчер подберёт сервер.", 14.5, MUTED()));
         ui.add_space(12.0);
         let picks: Vec<(Listed, String)> =
             servers::quick_join(&self.servers.list.entries, &self.s.quick, self.mod_version()).into_iter().take(5).map(|(l, why)| (l.clone(), why)).collect();
@@ -843,16 +843,16 @@ impl App {
             |ui| {
                 panel(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.add_sized([110.0, 34.0], egui::Label::new(strong("Ping up to", 15.0, INK())));
-                        for (ms, label) in [(50, "50 ms"), (80, "80 ms"), (150, "150 ms"), (9999, "Any")] {
+                        ui.add_sized([110.0, 34.0], egui::Label::new(strong("Задержка до", 15.0, INK())));
+                        for (ms, label) in [(50, "50 мс"), (80, "80 мс"), (150, "150 мс"), (9999, "Любая")] {
                             if chip(ui, self.s.quick.max_ping_ms == ms, label).clicked() {
                                 self.s.quick.max_ping_ms = ms;
                             }
                         }
                     });
                     ui.horizontal(|ui| {
-                        ui.add_sized([110.0, 34.0], egui::Label::new(strong("Player count", 15.0, INK())));
-                        for (n, label) in [(0u8, "Any"), (1, "Someone on"), (3, "3 or more"), (6, "Busy (6+)")] {
+                        ui.add_sized([110.0, 34.0], egui::Label::new(strong("Игроков", 15.0, INK())));
+                        for (n, label) in [(0u8, "Любая"), (1, "Есть игроки"), (3, "От трёх"), (6, "От шести")] {
                             if chip(ui, self.s.quick.min_players == n, label).clicked() {
                                 self.s.quick.min_players = n;
                             }
@@ -860,29 +860,29 @@ impl App {
                     });
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        let mine = if self.mod_version() == [0, 0, 0] { "mod not found".to_string() } else { update::version_text(self.mod_version()) };
-                        ui.checkbox(&mut self.s.quick.same_version_only, text(format!("Only my version ({})", mine), 14.5, INK()));
-                        ui.checkbox(&mut self.s.quick.no_password, text("Skip servers with a password", 14.5, INK()));
+                        let mine = if self.mod_version() == [0, 0, 0] { "мод не найден".to_string() } else { update::version_text(self.mod_version()) };
+                        ui.checkbox(&mut self.s.quick.same_version_only, text(format!("Моя версия ({})", mine), 14.5, INK()));
+                        ui.checkbox(&mut self.s.quick.no_password, text("Только без пароля", 14.5, INK()));
                         ui.add_enabled_ui(false, |ui| {
                             let mut f = false;
-                            ui.checkbox(&mut f, text("Friends first", 14.5, MUTED()))
-                                .on_disabled_hover_text("Comes with friends and presence (Phase 2, P2.9).");
+                            ui.checkbox(&mut f, text("Сначала друзья", 14.5, MUTED()))
+                                .on_disabled_hover_text("Список друзей пока недоступен.");
                         });
                     });
                     ui.add_space(8.0);
-                    if big_button(ui, "FIND A SESSION", true, true).clicked() {
+                    if big_button(ui, "НАЙТИ СЕАНС", true, true).clicked() {
                         find = true;
                     }
                 });
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
-                    ui.label(strong("Best matches", 20.0, INK()));
+                    ui.label(strong("Лучшие варианты", 20.0, INK()));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(text(format!("{} of {total} sessions fit · checked {}", picks.len(), ago(self.servers.list.updated)), 13.5, MUTED()));
+                        ui.label(text(format!("Подходит {} из {total} · проверено {}", picks.len(), ago(self.servers.list.updated)), 13.5, MUTED()));
                     });
                 });
                 if picks.is_empty() {
-                    ui.label(text("Nothing fits these limits. Raise the ping, lower the players, or host your own.", 14.5, MUTED()));
+                    ui.label(text("Измени фильтры или создай свой сервер.", 14.5, MUTED()));
                 }
                 for (k, (l, why)) in picks.iter().enumerate() {
                     let Some(i) = &l.info else { continue };
@@ -891,11 +891,11 @@ impl App {
                             ui.label(strong(&i.name, 17.0, INK()));
                             if k == 0 {
                                 egui::Frame::NONE.fill(NEON()).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(8, 2)).show(ui, |ui| {
-                                    ui.label(RichText::new("BEST MATCH").size(11.5).family(semibold()).color(PAGE()));
+                                    ui.label(RichText::new("ЛУЧШИЙ ВАРИАНТ").size(11.5).family(semibold()).color(PAGE()));
                                 });
                             }
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if sized_button_h(ui, "Join", 100.0, 40.0, true, k == 0).clicked() {
+                                if sized_button_h(ui, "Войти", 100.0, 40.0, true, k == 0).clicked() {
                                     join = Some((l.host.clone(), l.port, i.name.clone()));
                                 }
                             });
@@ -903,9 +903,9 @@ impl App {
                         ui.label(text(why, 13.5, MUTED()));
                         ui.horizontal(|ui| {
                             for (lab, v) in [
-                                ("Ping", l.ping_ms.map_or("?".into(), |p| format!("{p} ms"))),
-                                ("Players", format!("{} / {}", i.players, i.max_players)),
-                                ("Up for", servers::uptime(i.uptime_s)),
+                                ("Задержка", l.ping_ms.map_or("?".into(), |p| format!("{p} мс"))),
+                                ("Игроки", format!("{} / {}", i.players, i.max_players)),
+                                ("В сети", servers::uptime(i.uptime_s)),
                             ] {
                                 ui.vertical(|ui| {
                                     ui.label(text(lab, 12.5, MUTED()));
@@ -920,12 +920,12 @@ impl App {
             },
             |ui| {
                 panel(ui, |ui| {
-                    ui.label(strong("Join a friend", 18.0, INK()));
-                    ui.label(text("Paste the invite code or the address your friend sent you.", 14.0, MUTED()));
+                    ui.label(strong("Войти к другу", 18.0, INK()));
+                    ui.label(text("Вставь адрес, который прислал друг.", 14.0, MUTED()));
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        field(ui, &mut self.servers.code, ui.available_width() - 74.0, "PALM-7Q4K or 26.x.x.x", false);
-                        if sized_button_h(ui, "Join", 64.0, 40.0, true, true).clicked() {
+                        field(ui, &mut self.servers.code, ui.available_width() - 74.0, "Адрес 26.x.x.x", false);
+                        if sized_button_h(ui, "Войти", 64.0, 40.0, true, true).clicked() {
                             join = Some((String::new(), 0, self.servers.code.clone()));
                         }
                     });
@@ -935,24 +935,24 @@ impl App {
                 });
                 ui.add_space(12.0);
                 panel(ui, |ui| {
-                    ui.label(strong("Nothing that fits?", 18.0, INK()));
+                    ui.label(strong("Ничего не подходит?", 18.0, INK()));
                     ui.label(text(
-                        "Host your own in one click. Friends join with your address now, and with an invite code once the code service runs.",
+                        "Создай сервер и отправь друзьям свой адрес.",
                         14.0,
                         MUTED(),
                     ));
                     ui.add_space(6.0);
-                    if sized_button_h(ui, "Host a session", ui.available_width(), 40.0, true, false).clicked() {
+                    if sized_button_h(ui, "Создать сеанс", ui.available_width(), 40.0, true, false).clicked() {
                         host = true;
                     }
                 });
                 ui.add_space(12.0);
                 if let Some((h, p, when, line)) = &last {
                     panel(ui, |ui| {
-                        ui.label(strong("Your last session", 18.0, INK()));
+                        ui.label(strong("Последний сеанс", 18.0, INK()));
                         ui.label(text(format!("{h}:{p} · {when}"), 14.0, SILVER()));
                         ui.label(text(line, 13.0, MUTED()));
-                        if !h.is_empty() && *p != 0 && ui.link(text("Back to that server", 14.0, ACCENT_TEXT())).clicked() {
+                        if !h.is_empty() && *p != 0 && ui.link(text("Вернуться на сервер", 14.0, ACCENT_TEXT())).clicked() {
                             join = Some((h.clone(), *p, h.clone()));
                         }
                     });
@@ -982,8 +982,8 @@ impl App {
         let running = self.server.is_some();
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.label(strong("Host a server", 34.0, INK()));
-                ui.label(text("Set how your server shows up, who can join, and the world you play in.", 14.5, MUTED()));
+                ui.label(strong("Создать сервер", 34.0, INK()));
+                ui.label(text("Настрой видимость, доступ и игровой мир.", 14.5, MUTED()));
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 egui::Frame::NONE.stroke(Stroke::new(1.0, EDGE())).corner_radius(CornerRadius::same(16)).inner_margin(Margin::symmetric(12, 6)).show(
@@ -992,7 +992,7 @@ impl App {
                         ui.horizontal(|ui| {
                             let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), Sense::hover());
                             ui.painter().circle_filled(dot.center(), 4.0, if running { GOOD() } else { FAINT() });
-                            ui.label(text(if running { "Running" } else { "Not running" }, 14.0, SILVER()));
+                            ui.label(text(if running { "Запущен" } else { "Остановлен" }, 14.0, SILVER()));
                         });
                     },
                 );
@@ -1012,7 +1012,7 @@ impl App {
             return;
         }
         if running || !self.server_lines.is_empty() {
-            section(ui, "Server output", "");
+            section(ui, "Журнал сервера", "");
             egui::Frame::NONE.fill(FIELD()).stroke(Stroke::new(1.0, EDGE())).corner_radius(CornerRadius::same(4)).inner_margin(Margin::symmetric(14, 10)).show(
                 ui,
                 |ui| {
@@ -1030,22 +1030,22 @@ impl App {
     fn host_left(&mut self, ui: &mut Ui, running: bool) {
         use senchmp_proto::info::{MAX_DESCRIPTION, MAX_SERVER_NAME, MAX_TAGS};
         panel(ui, |ui| {
-            ui.label(strong("Server listing", 20.0, INK()));
-            ui.label(text("What players see in the Servers list and in Quick stats. Changes apply when the server starts.", 13.5, MUTED()));
+            ui.label(strong("Карточка сервера", 20.0, INK()));
+            ui.label(text("Изменения появятся в списке после запуска.", 13.5, MUTED()));
             ui.add_space(8.0);
             ui.add_enabled_ui(!running, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(strong("Server name", 14.5, INK()));
+                    ui.label(strong("Название", 14.5, INK()));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(text(format!("{} / {MAX_SERVER_NAME}", self.s.hosting.name.chars().count()), 12.5, MUTED()))
                     });
                 });
-                if field(ui, &mut self.s.hosting.name, ui.available_width(), "My Sench MP server", false).changed() {
+                if field(ui, &mut self.s.hosting.name, ui.available_width(), "Мой сервер Sench MP", false).changed() {
                     self.s.hosting.name = self.s.hosting.name.chars().take(MAX_SERVER_NAME).collect();
                 }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    ui.label(strong("Server description", 14.5, INK()));
+                    ui.label(strong("Описание", 14.5, INK()));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(text(format!("{} / {MAX_DESCRIPTION}", self.s.hosting.description.chars().count()), 12.5, MUTED()))
                     });
@@ -1055,7 +1055,7 @@ impl App {
                         egui::TextEdit::multiline(&mut self.s.hosting.description)
                             .desired_rows(3)
                             .desired_width(f32::INFINITY)
-                            .hint_text("What players can expect"),
+                            .hint_text("Что ждёт игроков"),
                     )
                     .changed()
                 {
@@ -1064,7 +1064,7 @@ impl App {
                 ui.add_space(6.0);
                 let tags = host::tags(&self.s.hosting.tags);
                 ui.horizontal(|ui| {
-                    ui.label(strong("Tags", 14.5, INK()));
+                    ui.label(strong("Теги", 14.5, INK()));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text(format!("{} / {MAX_TAGS}", tags.len()), 12.5, MUTED())));
                 });
                 egui::Frame::NONE
@@ -1077,7 +1077,7 @@ impl App {
                         ui.horizontal_wrapped(|ui| {
                             let mut remove = None;
                             for (k, t) in tags.iter().enumerate() {
-                                if chip(ui, true, &format!("{t}  ×")).on_hover_text("Remove").clicked() {
+                                if chip(ui, true, &format!("{t}  ×")).on_hover_text("Убрать").clicked() {
                                     remove = Some(k);
                                 }
                             }
@@ -1090,11 +1090,11 @@ impl App {
                                 let r = ui.add(
                                     egui::TextEdit::singleline(&mut self.servers.tag_input)
                                         .desired_width(180.0)
-                                        .hint_text("Type a tag, press Enter")
+                                        .hint_text("Введи тег и нажми Enter")
                                         .frame(egui::Frame::NONE),
                                 );
                                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                                let add = chip(ui, false, "+ Add").clicked() || enter;
+                                let add = chip(ui, false, "+ Добавить").clicked() || enter;
                                 if add && !self.servers.tag_input.trim().is_empty() {
                                     let mut t = tags.clone();
                                     t.push(self.servers.tag_input.trim().to_string());
@@ -1105,22 +1105,22 @@ impl App {
                         });
                     });
                 ui.label(text(
-                    "Make up your own; there's no fixed list. Up to 5 tags, 20 characters each. Players can search and filter by them.",
+                    "До пяти тегов по 20 символов для поиска.",
                     12.5,
                     MUTED(),
                 ));
                 ui.add_space(8.0);
-                ui.checkbox(&mut self.s.hosting.trio, text("Private co-op", 14.5, INK()));
+                ui.checkbox(&mut self.s.hosting.trio, text("Закрытый кооператив", 14.5, INK()));
                 if self.s.hosting.trio {
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.s.hosting.duo,true,"Duo (2)");
-                        ui.selectable_value(&mut self.s.hosting.duo,false,"Trio (3)");
+                        ui.selectable_value(&mut self.s.hosting.duo,true,"Дуо (2)");
+                        ui.selectable_value(&mut self.s.hosting.duo,false,"Трио (3)");
                     });
-                    ui.label(text("Separate world per mode · password required · saved world · PvP off", 13.0, SILVER()));
+                    ui.label(text("Отдельный мир для каждого режима · нужен пароль · PvP выключен", 13.0, SILVER()));
                 } else {
                 ui.horizontal(|ui| {
-                    ui.label(strong("Max players", 14.5, INK()));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text("2 to 16", 12.5, MUTED())));
+                    ui.label(strong("Лимит игроков", 14.5, INK()));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text("От 2 до 16", 12.5, MUTED())));
                 });
                 ui.horizontal(|ui| {
                     if sized_button_h(ui, "−", 40.0, 40.0, self.s.hosting.max_players > 2, false).clicked() {
@@ -1133,24 +1133,24 @@ impl App {
                     ui.spacing_mut().slider_width = ui.available_width() - 8.0;
                     ui.add(egui::Slider::new(&mut self.s.hosting.max_players, 2..=16).show_value(false));
                 });
-                ui.label(text("Up to 16 players for now; up to 64 once bigger sessions are measured (P2.12).", 12.5, MUTED()));
+                ui.label(text("Сейчас доступно до 16 мест.", 12.5, MUTED()));
                 }
                 ui.add_space(8.0);
-                ui.label(strong("Welcome message", 14.5, INK()));
-                field(ui, &mut self.s.hosting.motd, ui.available_width(), "Sench MP session", false);
+                ui.label(strong("Приветствие", 14.5, INK()));
+                field(ui, &mut self.s.hosting.motd, ui.available_width(), "Сеанс Sench MP", false);
             });
         });
         ui.add_space(14.0);
         panel(ui, |ui| {
-            ui.label(strong("Lobby type", 20.0, INK()));
-            ui.label(text("Who can see your server, and how they get in.", 13.5, MUTED()));
+            ui.label(strong("Тип сервера", 20.0, INK()));
+            ui.label(text("Кто видит сервер и как входит.", 13.5, MUTED()));
             ui.add_space(8.0);
             let w = (ui.available_width() - 16.0) / 3.0;
             ui.horizontal(|ui| {
                 for (key, label, note, ready) in [
-                    ("public", "Public", "Listed for everyone", false),
-                    ("private", "Private", "Join code only", false),
-                    ("local", "Local / VPN", "Your network or a VPN", true),
+                    ("public", "Открытый", "Виден всем", false),
+                    ("private", "Закрытый", "Только по коду", false),
+                    ("local", "Локальный / VPN", "Твоя сеть или VPN", true),
                 ] {
                     let on = self.s.hosting.lobby == key;
                     let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 66.0), if ready && !running { Sense::click() } else { Sense::hover() });
@@ -1167,12 +1167,12 @@ impl App {
                     p.text(
                         rect.left_top() + egui::vec2(14.0, 44.0),
                         Align2::LEFT_CENTER,
-                        if ready { note } else { "coming with Phase 2" },
+                        if ready { note } else { "в разработке" },
                         FontId::proportional(12.5),
                         MUTED(),
                     );
                     let resp =
-                        if ready { resp } else { resp.on_hover_text("Needs the list and code services (Phase 2, P2.4 to P2.6), which aren't running yet.") };
+                        if ready { resp } else { resp.on_hover_text("Служба приглашений пока недоступна.") };
                     if resp.clicked() {
                         self.s.hosting.lobby = key.into();
                     }
@@ -1182,28 +1182,28 @@ impl App {
             ui.add_enabled_ui(!running, |ui| {
                 egui::Frame::NONE.stroke(Stroke::new(1.0, LINE())).corner_radius(CornerRadius::same(6)).inner_margin(Margin::symmetric(14, 12)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(strong("Require a password", 14.5, INK()));
-                    ui.label(text("Players type it on the Join page. Never saved.", 12.5, MUTED()));
-                    let hint = if self.s.hosting.trio { "password required" } else { "no password" };
+                    ui.label(strong("Требовать пароль", 14.5, INK()));
+                    ui.label(text("Игроки вводят пароль при подключении.", 12.5, MUTED()));
+                    let hint = if self.s.hosting.trio { "нужен пароль" } else { "без пароля" };
                     field(ui, &mut self.s.hosting.password, 260.0, hint, true);
                 });
                 ui.add_space(8.0);
                 egui::Frame::NONE.stroke(Stroke::new(1.0, LINE())).corner_radius(CornerRadius::same(6)).inner_margin(Margin::symmetric(14, 12)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        ui.add_sized([80.0, 30.0], egui::Label::new(strong("Network", 14.5, INK())));
+                        ui.add_sized([80.0, 30.0], egui::Label::new(strong("Сеть", 14.5, INK())));
                         let label = self
                             .addresses
                             .iter()
                             .find(|(ip, _, _)| ip.to_string() == self.s.hosting.bind)
                             .map(|(ip, name, vpn)| format!("{ip}  ·  {}", vpn.map(str::to_string).unwrap_or_else(|| name.clone())))
-                            .unwrap_or_else(|| if self.s.hosting.bind.is_empty() { "Choose a network".into() } else { self.s.hosting.bind.clone() });
+                            .unwrap_or_else(|| if self.s.hosting.bind.is_empty() { "Выбери сеть".into() } else { self.s.hosting.bind.clone() });
                         egui::ComboBox::from_id_salt("bind3").width(ui.available_width() - 110.0).selected_text(text(label, 14.5, INK())).show_ui(ui, |ui| {
                             for (ip, name, vpn) in &self.addresses {
                                 let l = format!("{ip}  ·  {}", vpn.map(str::to_string).unwrap_or_else(|| name.clone()));
                                 ui.selectable_value(&mut self.s.hosting.bind, ip.to_string(), l);
                             }
-                            ui.selectable_value(&mut self.s.hosting.bind, "0.0.0.0".to_string(), "0.0.0.0  ·  every network on this PC");
+                            ui.selectable_value(&mut self.s.hosting.bind, "0.0.0.0".to_string(), "0.0.0.0  ·  все сети этого ПК");
                         });
                         let mut port = self.s.hosting.port.to_string();
                         if field(ui, &mut port, 90.0, "7777", false).changed() {
@@ -1211,7 +1211,7 @@ impl App {
                         }
                     });
                     ui.label(text(
-                        "Not in the server list. Players on the same network as you (your home LAN, or a VPN you share such as Radmin VPN, Hamachi, Tailscale or ZeroTier) join with your address.",
+                        "Вход по адресу в общей сети LAN или VPN. В общем списке сервер не отображается.",
                         12.5,
                         MUTED(),
                     ));
@@ -1224,39 +1224,39 @@ impl App {
         });
         ui.add_space(14.0);
         panel(ui, |ui| {
-            ui.label(strong("World", 20.0, INK()));
+            ui.label(strong("Мир", 20.0, INK()));
             ui.add_space(6.0);
             ui.add_enabled_ui(!running, |ui| {
                 if self.s.hosting.trio {
-                    ui.label(text("Private co-op keeps world sync on and PvP off.", 14.5, INK()));
+                    ui.label(text("В кооперативе общий мир включён, PvP отключён.", 14.5, INK()));
                     return;
                 }
-                ui.checkbox(&mut self.s.hosting.world_sync, text("Sync traffic, parked cars and people on foot", 14.5, INK()));
-                ui.label(text("One player's game (the first to join) supplies the traffic and pedestrians everyone sees; a wanted player supplies their area while it lasts.", 12.5, MUTED()));
+                ui.checkbox(&mut self.s.hosting.world_sync, text("Общий трафик, припаркованные машины и прохожие", 14.5, INK()));
+                ui.label(text("Трафик передаёт первый игрок. При розыске игрок передаёт свою область.", 12.5, MUTED()));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     ui.add_sized([50.0, 30.0], egui::Label::new(strong("PvP", 14.5, INK())));
-                    for (rule, label) in [("off", "Off"), ("opt-in", "Opt-in"), ("on", "On"), ("teams", "Teams")] {
+                    for (rule, label) in [("off", "Выкл."), ("opt-in", "По желанию"), ("on", "Вкл."), ("teams", "Команды")] {
                         if chip(ui, self.s.hosting.pvp == rule, label).clicked() {
                             self.s.hosting.pvp = rule.into();
                         }
                     }
                 });
-                ui.label(text("Off: nobody can hurt another player. Opt-in: everyone starts passive. On: PvP for everyone (/passive to opt out). Teams: no hurting your own team.", 12.5, MUTED()));
+                ui.label(text("Можно отключить PvP, включить по желанию, для всех или между командами. Команда /passive включает пассивный режим.", 12.5, MUTED()));
             });
             ui.add_space(6.0);
-            ui.label(text("Everyone plays from their own save (chosen on the Join page); world sync shares the people and cars.", 12.5, FAINT()));
+            ui.label(text("Каждый играет со своим сохранением. Мир синхронизирует машины и прохожих.", 12.5, FAINT()));
         });
         ui.add_space(14.0);
         panel(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(strong("Splitscreen", 20.0, INK()));
-                    ui.label(text("Play with a second person on this PC. Player 2 uses a controller.", 13.0, MUTED()));
+                    ui.label(strong("Два окна", 20.0, INK()));
+                    ui.label(text("Второму игроку нужен геймпад.", 13.0, MUTED()));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.add_enabled_ui(!running, |ui| {
-                        switch(ui, &mut self.s.hosting.splitscreen).on_hover_text("Splitscreen");
+                        switch(ui, &mut self.s.hosting.splitscreen).on_hover_text("Два окна");
                     });
                 });
             });
@@ -1264,7 +1264,7 @@ impl App {
                 ui.add_space(10.0);
                 ui.add_enabled_ui(!running, |ui| {
                     ui.horizontal(|ui| {
-                        ui.add_sized([120.0, 30.0], egui::Label::new(strong("Layout", 14.5, INK())));
+                        ui.add_sized([120.0, 30.0], egui::Label::new(strong("Расположение", 14.5, INK())));
                         for l in split::Layout::ALL {
                             if chip(ui, self.s.hosting.split_layout == l, l.label()).clicked() {
                                 self.s.hosting.split_layout = l;
@@ -1274,13 +1274,13 @@ impl App {
                 });
                 ui.add_space(6.0);
                 ui.label(text(
-                    format!("Both players count toward max players: 2 of {} places go to this PC.", if self.s.hosting.trio && self.s.hosting.duo { 2 } else if self.s.hosting.trio { 3 } else { self.s.hosting.max_players }),
+                    format!("Этот ПК занимает 2 места из {}.", if self.s.hosting.trio && self.s.hosting.duo { 2 } else if self.s.hosting.trio { 3 } else { self.s.hosting.max_players }),
                     13.0,
                     MUTED(),
                 ));
                 ui.label(text(
                     format!(
-                        "Player 2 plays as {} on {}. Change the name or controllers on the Join page.",
+                        "Второй игрок — {}, управление — {}. Изменить можно при подключении.",
                         self.s.split.name2_or(&self.s.name),
                         self.s.split.control2.label()
                     ),
@@ -1294,14 +1294,14 @@ impl App {
     fn host_right(&mut self, ui: &mut Ui, running: bool, join: &mut Option<(String, u16, String)>) {
         let h = self.s.hosting.clone();
         panel(ui, |ui| {
-            kicker(ui, "How it looks in the server list");
+            kicker(ui, "Вид в списке");
             ui.add_space(6.0);
             egui::Frame::NONE.fill(PAGE()).stroke(Stroke::new(1.0, LINE())).corner_radius(CornerRadius::same(6)).inner_margin(Margin::symmetric(12, 10)).show(
                 ui,
                 |ui| {
                     ui.set_width(ui.available_width());
                     let name = if h.name.trim().is_empty() {
-                        "Sench MP server".to_string()
+                        "Сервер Sench MP".to_string()
                     } else {
                         senchmp_proto::info::clean(&h.name, senchmp_proto::info::MAX_SERVER_NAME)
                     };
@@ -1314,25 +1314,25 @@ impl App {
                         ui.label(text(format!("\u{201C}{}\u{201D}", senchmp_proto::info::clean(&h.description, 120)), 13.0, SILVER()));
                     }
                     let lobby = match h.lobby.as_str() {
-                        "public" => "Public",
-                        "private" => "Private",
-                        _ => "Local / VPN",
+                        "public" => "Открытый",
+                        "private" => "Закрытый",
+                        _ => "Локальный / VPN",
                     };
-                    ui.label(text(format!("Hosted by you · {lobby} · PvP {}", if h.trio { "off" } else { h.pvp.as_str() }), 12.5, MUTED()));
+                    ui.label(text(format!("Твой сервер · {lobby} · PvP {}", if h.trio { "off" } else { h.pvp.as_str() }), 12.5, MUTED()));
                 },
             );
         });
         ui.add_space(12.0);
         panel(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(strong("Join code", 16.0, INK()));
+                ui.label(strong("Код входа", 16.0, INK()));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.add_enabled_ui(false, |ui| {
-                        let _ = ui.link(text("New code", 13.5, FAINT()));
+                        let _ = ui.link(text("Новый код", 13.5, FAINT()));
                     });
                 });
             });
-            let addr = if h.bind.is_empty() || h.bind == "0.0.0.0" { format!("(choose a network):{}", h.port) } else { format!("{}:{}", h.bind, h.port) };
+            let addr = if h.bind.is_empty() || h.bind == "0.0.0.0" { format!("(выбери сеть):{}", h.port) } else { format!("{}:{}", h.bind, h.port) };
             ui.horizontal(|ui| {
                 egui::Frame::NONE
                     .fill(FIELD())
@@ -1343,32 +1343,32 @@ impl App {
                         ui.set_width(ui.available_width() - 104.0);
                         ui.add(egui::Label::new(RichText::new(&addr).family(FontFamily::Monospace).size(15.0).color(INK())).truncate());
                     });
-                if sized_button_h(ui, "Copy", 70.0, 40.0, !h.bind.is_empty() && h.bind != "0.0.0.0", false).clicked() {
+                if sized_button_h(ui, "Копировать", 70.0, 40.0, !h.bind.is_empty() && h.bind != "0.0.0.0", false).clicked() {
                     ui.ctx().copy_text(addr.clone());
-                    self.server_note = Some((GOOD(), "Address copied: send it to your friends.".into()));
+                    self.server_note = Some((GOOD(), "Адрес скопирован. Отправь его друзьям.".into()));
                 }
             });
-            ui.label(text("Local / VPN servers are joined by this address. Short invite codes come with the code service (P2.4).", 12.5, MUTED()));
+            ui.label(text("В локальной сети и VPN используй этот адрес.", 12.5, MUTED()));
         });
         ui.add_space(12.0);
         let problems = host::check(&self.s.hosting, self.server_exe.as_deref());
         if running {
-            if sized_button(ui, "STOP SERVER", ui.available_width(), true, false).clicked() {
+            if sized_button(ui, "ОСТАНОВИТЬ", ui.available_width(), true, false).clicked() {
                 if let Some(mut s) = self.server.take() {
                     s.stop();
                 }
                 self.split_server = false;
-                self.server_note = Some((MUTED(), "Server stopped.".into()));
+                self.server_note = Some((MUTED(), "Сервер остановлен.".into()));
             }
             ui.add_space(6.0);
-            let label = if h.splitscreen { "Play on this PC (2 players)" } else { "Join my server" };
+            let label = if h.splitscreen { "Вдвоём на этом ПК" } else { "Войти на свой сервер" };
             if sized_button(ui, label, ui.available_width(), true, true).clicked() {
                 let host = if self.server_bind.is_empty() || self.server_bind == "0.0.0.0" { "127.0.0.1".to_string() } else { self.server_bind.clone() };
                 self.password = self.s.hosting.password.clone();
-                let name = if h.name.is_empty() { "your server".to_string() } else { h.name.clone() };
+                let name = if h.name.is_empty() { "твой сервер".to_string() } else { h.name.clone() };
                 *join = Some((host, self.s.hosting.port, name));
             }
-        } else if sized_button(ui, "START SERVER", ui.available_width(), problems.is_empty(), true).clicked() && problems.is_empty() {
+        } else if sized_button(ui, "ЗАПУСТИТЬ", ui.available_width(), problems.is_empty(), true).clicked() && problems.is_empty() {
             if let Some(exe) = self.server_exe.clone() {
                 match host::Server::start(&exe, &self.s.hosting) {
                     Ok(s) => {
@@ -1377,17 +1377,17 @@ impl App {
                         self.server_note = Some((
                             GOOD(),
                             format!(
-                                "Running. Friends join with {}:{}{}. Windows may ask to let senchmp-server.exe through the firewall: allow it on Private networks.",
+                                "Сервер запущен. Для входа нужен адрес {}:{}{}. Проверь доступ в частной сети.",
                                 self.s.hosting.bind,
                                 self.s.hosting.port,
-                                if self.s.hosting.password.is_empty() { "" } else { " and the password" }
+                                if self.s.hosting.password.is_empty() { "" } else { " и пароль" }
                             ),
                         ));
                         self.server_lines.clear();
                         self.server = Some(s);
                         self.servers.list.updated = None; // list it at once
                     }
-                    Err(e) => self.server_note = Some((BAD(), format!("Couldn't start the server: {e}"))),
+                    Err(e) => self.server_note = Some((BAD(), format!("Ошибка запуска сервера. {e}"))),
                 }
             }
         }
@@ -1404,35 +1404,35 @@ impl App {
             ui.horizontal(|ui| {
                 let mut all: Vec<Preset> = host::builtin_presets(&self.s.hosting);
                 all.extend(self.s.host_presets.iter().cloned());
-                egui::ComboBox::from_id_salt("presets3").width(150.0).selected_text(text("Load preset", 14.0, INK())).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("presets3").width(150.0).selected_text(text("Загрузить набор", 14.0, INK())).show_ui(ui, |ui| {
                     for p in &all {
                         let summary = format!(
-                            "{} · PvP {} · {} tags{}",
+                            "{} · PvP {} · тегов {}{}",
                             p.name,
                             p.settings.pvp,
                             host::tags(&p.settings.tags).len(),
-                            if p.settings.splitscreen { format!(" · splitscreen {}", p.settings.split_layout.label().to_lowercase()) } else { String::new() }
+                            if p.settings.splitscreen { format!(" · два окна {}", p.settings.split_layout.label().to_lowercase()) } else { String::new() }
                         );
                         if ui.selectable_label(false, summary).clicked() {
                             let keep = (self.s.hosting.bind.clone(), self.s.hosting.port, self.s.hosting.password.clone());
                             self.s.hosting = p.settings.clone();
                             (self.s.hosting.bind, self.s.hosting.port, self.s.hosting.password) = keep;
-                            self.server_note = Some((GOOD(), format!("Loaded preset {}.", p.name)));
+                            self.server_note = Some((GOOD(), format!("Загружен набор {}.", p.name)));
                         }
                     }
                 });
-                field(ui, &mut self.servers.preset_name, 86.0, "Name", false);
-                if button(ui, "Save").clicked() {
+                field(ui, &mut self.servers.preset_name, 86.0, "Название", false);
+                if button(ui, "Сохранить").clicked() {
                     let name = self.servers.preset_name.trim().to_string();
                     if name.is_empty() {
-                        self.server_note = Some((WARN(), "Give the preset a name first.".into()));
+                        self.server_note = Some((WARN(), "Сначала введи название.".into()));
                     } else {
                         let mut settings = self.s.hosting.clone();
                         settings.password.clear();
                         self.s.host_presets.retain(|p| p.name != name);
                         self.s.host_presets.push(Preset { name: name.clone(), settings });
                         self.servers.preset_name.clear();
-                        self.server_note = Some((GOOD(), format!("Preset {name} saved; find it under Load preset. The password isn't saved.")));
+                        self.server_note = Some((GOOD(), format!("Набор «{name}» сохранён без пароля.")));
                     }
                 }
             });
@@ -1446,15 +1446,15 @@ impl App {
     }
 
     fn settings_body(&mut self, ui: &mut Ui) {
-        ui.label(strong("Settings", 34.0, INK()));
-        ui.label(text("Saved on this PC. Nothing here is sent anywhere.", 14.5, MUTED()));
+        ui.label(strong("Настройки", 34.0, INK()));
+        ui.label(text("Хранятся на этом ПК.", 14.5, MUTED()));
         ui.add_space(12.0);
         let w = ui.available_width();
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(210.0);
                 panel(ui, |ui| {
-                    for (k, label) in ["Themes", "Game (larp)", "You", "Updates"].iter().enumerate() {
+                    for (k, label) in ["Темы", "Игра (Larp)", "Профиль", "Обновления"].iter().enumerate() {
                         let on = self.servers.settings_tab == k as u8;
                         let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 38.0), Sense::click());
                         if on {
@@ -1490,13 +1490,13 @@ impl App {
 
     fn you_body(&mut self, ui: &mut Ui) {
         panel(ui, |ui| {
-            ui.label(strong("You", 20.0, INK()));
-            ui.label(text("How the other players see you, and which console larp plays as.", 13.5, MUTED()));
+            ui.label(strong("Профиль", 20.0, INK()));
+            ui.label(text("Ник и профиль консоли.", 13.5, MUTED()));
             ui.add_space(6.0);
-            row(ui, "Player name", "1 to 24 letters. Shown on your name tag, the player list and the kill feed.", |ui| {
+            row(ui, "Ник", "До 24 байт. Виден над персонажем и в списке игроков.", |ui| {
                 field(ui, &mut self.s.name, ui.available_width(), "Jason", false);
             });
-            row(ui, "Console profile", self.s.console.hint(), |ui| {
+            row(ui, "Профиль консоли", self.s.console.hint(), |ui| {
                 egui::ComboBox::from_id_salt("console3").width(ui.available_width() - 8.0).selected_text(text(self.s.console.label(), 15.0, INK())).show_ui(
                     ui,
                     |ui| {
@@ -1509,7 +1509,7 @@ impl App {
         });
     }
 
-    /// Settings > Themes "Preview": a small launcher in the theme in use, with the servers you can see right now (or two
+    /// Settings > Themes "Просмотр": a small launcher in the theme in use, with the servers you can see right now (or two
     /// made-up ones when there are none yet).
     fn theme_preview(&mut self, ui: &mut Ui) {
         let (_, players) = self.servers.list.totals();
@@ -1518,16 +1518,16 @@ impl App {
             .list
             .entries
             .iter()
-            .filter_map(|l| l.info.as_ref().map(|i| (i.name.clone(), format!("{} / {}", i.players, i.max_players), l.ping_ms.map_or("?".into(), |p| format!("{p} ms")))))
+            .filter_map(|l| l.info.as_ref().map(|i| (i.name.clone(), format!("{} / {}", i.players, i.max_players), l.ping_ms.map_or("?".into(), |p| format!("{p} мс")))))
             .take(3)
             .collect();
         if rows.is_empty() {
-            rows = vec![("Vice City nights".into(), "6 / 16".into(), "18 ms".into()), ("Heist crew".into(), "4 / 16".into(), "81 ms".into())];
+            rows = vec![("Ночной город".into(), "6 / 16".into(), "18 мс".into()), ("Команда".into(), "4 / 16".into(), "81 мс".into())];
         }
-        let label = theme::THEMES.iter().find(|t| t.0 == theme::current_name()).map_or("Original", |t| t.1);
+        let label = theme::THEMES.iter().find(|t| t.0 == theme::current_name()).map_or("Основная", |t| t.1);
         panel(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(strong("Preview", 20.0, INK()));
+                ui.label(strong("Просмотр", 20.0, INK()));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text(label, 13.5, MUTED())));
             });
             ui.add_space(8.0);
@@ -1535,29 +1535,29 @@ impl App {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
-                    ui.label(strong("Re", 17.0, INK()));
-                    ui.label(strong("VI", 17.0, NEON()));
-                    ui.label(strong("vedMP", 17.0, INK()));
+                    ui.label(strong("Sen", 17.0, INK()));
+                    ui.label(strong("ch", 17.0, NEON()));
+                    ui.label(strong(" MP", 17.0, INK()));
                     ui.add_space(18.0);
-                    for (i, page) in ["Servers", "Host", "Settings"].into_iter().enumerate() {
+                    for (i, page) in ["Серверы", "Сервер", "Настройки"].into_iter().enumerate() {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(page.len() as f32 * 7.5 + 22.0, 26.0), Sense::hover());
                         if i == 0 {
                             ui.painter().rect_filled(r, CornerRadius::same(5), SELECTION());
                         }
                         ui.painter().text(r.center(), Align2::CENTER_CENTER, page, FontId::proportional(13.0), if i == 0 { INK() } else { SILVER() });
                     }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text(format!("{players} players online"), 12.5, MUTED())));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text(format!("Игроков в сети — {players}"), 12.5, MUTED())));
                 });
                 ui.add_space(8.0);
                 egui::Frame::NONE.fill(SELECTION()).stroke(Stroke::new(1.0, ACCENT())).corner_radius(CornerRadius::same(6)).inner_margin(Margin::symmetric(10, 6)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        ui.label(text("A new Sench MP is out on GitHub.", 13.0, INK()));
+                        ui.label(text("На GitHub вышла новая версия Sench MP.", 13.0, INK()));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let (r, _) = ui.allocate_exact_size(egui::vec2(96.0, 24.0), Sense::hover());
                             ui.painter().rect_filled(r, CornerRadius::same(5), FILL());
-                            ui.painter().text(r.center(), Align2::CENTER_CENTER, "Update now", FontId::new(12.5, semibold()), Color32::WHITE);
-                            ui.label(RichText::new("What's new").size(12.5).color(ACCENT_TEXT()).underline());
+                            ui.painter().text(r.center(), Align2::CENTER_CENTER, "Обновить", FontId::new(12.5, semibold()), Color32::WHITE);
+                            ui.label(RichText::new("Что нового").size(12.5).color(ACCENT_TEXT()).underline());
                         });
                     });
                 });
@@ -1584,13 +1584,13 @@ impl App {
         panel(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(strong("Themes", 20.0, INK()));
-                    ui.label(text("Pick the colours you like. It applies right away and stays picked next time.", 13.5, MUTED()));
+                    ui.label(strong("Темы", 20.0, INK()));
+                    ui.label(text("Цвета применятся сразу и сохранятся.", 13.5, MUTED()));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let label = theme::THEMES.iter().find(|t| t.0 == theme::current_name()).map_or("Original", |t| t.1);
+                    let label = theme::THEMES.iter().find(|t| t.0 == theme::current_name()).map_or("Основная", |t| t.1);
                     ui.label(strong(label, 14.0, INK()));
-                    ui.label(text("Using:", 14.0, MUTED()));
+                    ui.label(text("Выбрано", 14.0, MUTED()));
                 });
             });
             ui.add_space(10.0);
@@ -1623,21 +1623,21 @@ impl App {
                     let t = |x: f32, y: f32, s: &str, size: f32, col: [u8; 3]| {
                         painter.text(win.min + egui::vec2(x, y), Align2::LEFT_CENTER, s, FontId::proportional(size), c(col));
                     };
-                    t(8.0, 12.0, "Re", 11.0, p.ink);
-                    t(22.0, 12.0, "VI", 11.0, p.neon);
-                    t(34.0, 12.0, "vedMP", 11.0, p.ink);
-                    t(112.0, 12.0, "3 servers up", 8.5, p.muted);
+                    t(8.0, 12.0, "Sen", 11.0, p.ink);
+                    t(28.0, 12.0, "ch", 11.0, p.neon);
+                    t(42.0, 12.0, " MP", 11.0, p.ink);
+                    t(112.0, 12.0, "Серверов в сети — 3", 8.5, p.muted);
                     let row = egui::Rect::from_min_size(win.min + egui::vec2(6.0, 26.0), egui::vec2(164.0, 22.0));
                     painter.rect_filled(row, CornerRadius::same(3), c(p.selection));
                     painter.rect_filled(egui::Rect::from_min_size(row.min, egui::vec2(2.0, row.height())), CornerRadius::ZERO, c(p.neon));
-                    t(12.0, 37.0, "★ Vice City nights", 9.5, p.ink);
+                    t(12.0, 37.0, "★ Ночной город", 9.5, p.ink);
                     t(132.0, 37.0, "6 / 16", 9.0, p.silver);
-                    t(12.0, 60.0, "☆ Heist crew", 9.5, p.silver);
+                    t(12.0, 60.0, "☆ Команда", 9.5, p.silver);
                     t(132.0, 60.0, "4 / 16", 9.0, p.muted);
                     let join = egui::Rect::from_min_size(win.min + egui::vec2(8.0, 74.0), egui::vec2(56.0, 18.0));
                     painter.rect_filled(join, CornerRadius::same(3), c(p.fill));
-                    painter.text(join.center(), Align2::CENTER_CENTER, "JOIN", FontId::new(9.0, semibold()), Color32::WHITE);
-                    t(74.0, 83.0, "What's new", 9.0, p.accent_text);
+                    painter.text(join.center(), Align2::CENTER_CENTER, "ВОЙТИ", FontId::new(9.0, semibold()), Color32::WHITE);
+                    t(74.0, 83.0, "Что нового", 9.0, p.accent_text);
                     painter.text(
                         rect.left_top() + egui::vec2(14.0, 128.0),
                         Align2::LEFT_CENTER,
@@ -1646,19 +1646,19 @@ impl App {
                         if on { INK() } else { SILVER() },
                     );
                     let badge = if on {
-                        "Using"
+                        "Активна"
                     } else if name == "original" {
-                        "Default"
+                        "Основная"
                     } else {
                         ""
                     };
                     painter.text(rect.right_top() + egui::vec2(-14.0, 128.0), Align2::RIGHT_CENTER, badge, FontId::proportional(12.0), ACCENT_TEXT());
                     let note = match name {
-                        "original" => "Purple on black",
-                        "slate" => "Lighter grey-blue",
-                        "daylight" => "Light",
-                        "leonida-dusk" => "Warm purple, pink buttons",
-                        _ => "Dark grey, red for actions",
+                        "original" => "Фиолетовый на чёрном",
+                        "slate" => "Серо-голубая",
+                        "daylight" => "Светлая",
+                        "leonida-dusk" => "Тёплый фиолетовый с розовым",
+                        _ => "Тёмно-серая с красным",
                     };
                     painter.text(rect.left_top() + egui::vec2(14.0, 150.0), Align2::LEFT_CENTER, note, FontId::proportional(12.0), MUTED());
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -1667,7 +1667,7 @@ impl App {
                 }
             });
             ui.add_space(8.0);
-            ui.checkbox(&mut self.s.follow_windows, text("Follow Windows: use Daylight when Windows is in light mode, my pick when it's dark", 14.0, SILVER()));
+            ui.checkbox(&mut self.s.follow_windows, text("Следовать теме Windows. Днём светлая, в тёмном режиме выбранная.", 14.0, SILVER()));
         });
         ui.add_space(14.0);
         self.theme_preview(ui);
@@ -1751,18 +1751,18 @@ impl App {
             return;
         }
         let Some(Ok(list)) = &self.servers.up.releases else {
-            self.servers.up.note = Some((WARN(), "Check for updates first.".into()));
+            self.servers.up.note = Some((WARN(), "Сначала проверь обновления.".into()));
             return;
         };
         let Some(r) = update::latest(list, self.s.update_test).cloned() else {
             return;
         };
         if self.live.is_some() || self.server.is_some() {
-            self.servers.up.note = Some((WARN(), "Close the game and stop your server first.".into()));
+            self.servers.up.note = Some((WARN(), "Сначала закрой игру и останови сервер.".into()));
             return;
         }
         let Some(asset) = r.zip().cloned() else {
-            self.servers.up.note = Some((BAD(), "That release has no Windows zip.".into()));
+            self.servers.up.note = Some((BAD(), "В релизе нет ZIP для Windows.".into()));
             return;
         };
         let home = self.release.clone();
@@ -1782,7 +1782,7 @@ impl App {
                 let sum = update::sha256_file(&dl).map_err(|e| e.to_string())?;
                 if let Some(want) = &asset.sha256 {
                     if *want != sum {
-                        return Err(format!("the download's SHA-256 ({}) doesn't match GitHub's ({}): not installed", &sum[..12], &want[..want.len().min(12)]));
+                        return Err(format!("SHA-256 файла ({}) отличается от GitHub ({}). Установка отменена.", &sum[..12], &want[..want.len().min(12)]));
                     }
                 }
                 let u = update::unpack(&dl)?;
@@ -1794,7 +1794,7 @@ impl App {
                 }
                 let _ = tx.send(Step::At(3));
                 update::install_mod(&home, &mod_files).map_err(|e| e.to_string())?;
-                let mut said = format!("Installed Sench MP {}.", update::version_text(r.mod_version().unwrap_or_default()));
+                let mut said = format!("Установлен Sench MP {}.", update::version_text(r.mod_version().unwrap_or_default()));
                 if new_launcher {
                     if let (Some(exe), Ok(l)) = (&exe, u.verified(update::is_launcher_file)) {
                         let _ = tx.send(Step::At(4));
@@ -1808,7 +1808,7 @@ impl App {
                         }
                         let script = update::stage_launcher(exe, l[0].1).map_err(|e| e.to_string())?;
                         let _ = tx.send(Step::Swap(script));
-                        said.push_str(" The new launcher takes over when you press Restart.");
+                        said.push_str(" Нажми «Перезапуск» для смены лаунчера.");
                     }
                 }
                 Ok(said)
@@ -1819,7 +1819,7 @@ impl App {
 
     fn roll_back(&mut self, k: &Kept) {
         if self.live.is_some() || self.server.is_some() {
-            self.servers.up.note = Some((WARN(), "Close the game and stop your server first.".into()));
+            self.servers.up.note = Some((WARN(), "Сначала закрой игру и останови сервер.".into()));
             return;
         }
         let versions = update::versions_dir();
@@ -1828,18 +1828,18 @@ impl App {
             match update::roll_back_mod(&self.release, &versions, &current, k) {
                 Ok(()) => {
                     self.dll = join::find_dll(&self.release.join("mods"));
-                    self.servers.up.note = Some((GOOD(), format!("Mod rolled back to {}. {current} is kept, so you can undo this.", k.version)));
+                    self.servers.up.note = Some((GOOD(), format!("Восстановлен мод {}. Версия {current} сохранена.", k.version)));
                 }
-                Err(e) => self.servers.up.note = Some((BAD(), format!("Roll back failed: {e}"))),
+                Err(e) => self.servers.up.note = Some((BAD(), format!("Ошибка отката. {e}"))),
             }
         } else if let (Ok(exe), Ok(b)) = (std::env::current_exe(), std::fs::read(k.dir.join("SenchMP-Launcher.exe"))) {
             match update::stage_launcher(&exe, &b) {
                 Ok(s) => {
                     self.servers.up.swap = Some(s);
                     self.servers.up.step = 4;
-                    self.servers.up.note = Some((GOOD(), format!("Launcher {} is ready: press Restart to switch.", k.version)));
+                    self.servers.up.note = Some((GOOD(), format!("Лаунчер {} готов. Нажми «Перезапуск».", k.version)));
                 }
-                Err(e) => self.servers.up.note = Some((BAD(), format!("Roll back failed: {e}"))),
+                Err(e) => self.servers.up.note = Some((BAD(), format!("Ошибка отката. {e}"))),
             }
         }
     }
@@ -1849,12 +1849,12 @@ impl App {
     }
 
     fn update_body(&mut self, ui: &mut Ui) {
-        ui.label(strong("Update", 34.0, INK()));
+        ui.label(strong("Обновление", 34.0, INK()));
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            ui.label(text("Releases come from ", 14.5, MUTED()));
+            ui.label(text("Источник релизов — ", 14.5, MUTED()));
             link(ui, "GitHub", update::RELEASES_PAGE);
-            ui.label(text(format!(". Your last {} versions of each are kept.", update::KEEP), 14.5, MUTED()));
+            ui.label(text(format!(". Хранятся последние {} версий.", update::KEEP), 14.5, MUTED()));
         });
         ui.add_space(12.0);
         let latest = self.servers.up.releases.as_ref().and_then(|r| r.as_ref().ok()).and_then(|l| update::latest(l, self.s.update_test)).cloned();
@@ -1869,27 +1869,27 @@ impl App {
                     let ours = self.mod_version();
                     egui::Grid::new("versions").num_columns(3).min_col_width(140.0).spacing([30.0, 12.0]).show(ui, |ui| {
                         ui.label("");
-                        ui.label(RichText::new("INSTALLED").size(12.0).color(MUTED()).family(semibold()));
-                        ui.label(RichText::new("LATEST").size(12.0).color(MUTED()).family(semibold()));
+                        ui.label(RichText::new("УСТАНОВЛЕНО").size(12.0).color(MUTED()).family(semibold()));
+                        ui.label(RichText::new("ПОСЛЕДНЯЯ").size(12.0).color(MUTED()).family(semibold()));
                         ui.end_row();
                         let new = |ui: &mut Ui, have: Option<[u16; 3]>, got: Option<[u16; 3]>| {
                             ui.horizontal(|ui| match got {
                                 Some(g) => {
                                     ui.label(strong(update::version_text(g), 15.0, INK()));
                                     if have.is_some_and(|h| g > h) {
-                                        ui.label(RichText::new("NEW").size(11.5).family(semibold()).color(ACCENT_TEXT()));
+                                        ui.label(RichText::new("НОВАЯ").size(11.5).family(semibold()).color(ACCENT_TEXT()));
                                     }
                                 }
                                 None => {
-                                    ui.label(text(if latest.is_some() { "not in the notes" } else { "?" }, 14.0, MUTED()));
+                                    ui.label(text(if latest.is_some() { "нет в описании" } else { "?" }, 14.0, MUTED()));
                                 }
                             });
                         };
-                        ui.label(strong("Mod", 15.0, INK()));
-                        ui.label(text(if ours == [0, 0, 0] { "not found".into() } else { update::version_text(ours) }, 15.0, SILVER()));
+                        ui.label(strong("Мод", 15.0, INK()));
+                        ui.label(text(if ours == [0, 0, 0] { "нет".into() } else { update::version_text(ours) }, 15.0, SILVER()));
                         new(ui, Some(ours), latest.as_ref().and_then(|r| r.mod_version()));
                         ui.end_row();
-                        ui.label(strong("Launcher", 15.0, INK()));
+                        ui.label(strong("Лаунчер", 15.0, INK()));
                         ui.label(text(senchmp_launcher::VERSION, 15.0, SILVER()));
                         new(ui, update::parse_version(senchmp_launcher::VERSION), latest.as_ref().and_then(|r| r.launcher_version()));
                         ui.end_row();
@@ -1897,19 +1897,19 @@ impl App {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         let checking = self.servers.up.check_rx.is_some();
-                        if button(ui, if checking { "Checking..." } else { "Check now" }).clicked() && !checking {
+                        if button(ui, if checking { "Проверка…" } else { "Проверить" }).clicked() && !checking {
                             check = true;
                         }
                         let when = match (&self.servers.up.releases, self.servers.up.checked) {
                             (Some(Err(e)), _) => e.clone(),
-                            (_, Some(t)) if !checking => format!("checked {}", ago(Some(t))),
-                            _ if checking => "asking GitHub...".into(),
-                            _ => "not checked yet".into(),
+                            (_, Some(t)) if !checking => format!("проверено {}", ago(Some(t))),
+                            _ if checking => "запрос GitHub…".into(),
+                            _ => "ещё не проверено".into(),
                         };
                         ui.label(text(when, 13.5, MUTED()));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let can = self.newer().is_some() && self.servers.up.job.is_none();
-                            if sized_button(ui, "Install", 120.0, can, true).clicked() && can {
+                            if sized_button(ui, "Установить", 120.0, can, true).clicked() && can {
                                 install = true;
                             }
                         });
@@ -1921,11 +1921,11 @@ impl App {
                         let step = self.servers.up.step;
                         ui.horizontal(|ui| {
                             let title = if step == 5 {
-                                format!("Installed {}", self.servers.up.what)
+                                format!("Установлено {}", self.servers.up.what)
                             } else if self.servers.up.job.is_some() {
-                                format!("Installing {}", self.servers.up.what)
+                                format!("Установка {}", self.servers.up.what)
                             } else {
-                                "Update".to_string()
+                                "Обновление".to_string()
                             };
                             ui.label(strong(title, 17.0, INK()));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text(format!("{}%", step.min(5) * 20), 14.0, SILVER())));
@@ -1936,7 +1936,7 @@ impl App {
                         f.set_width(rect.width() * (step.min(5) as f32 / 5.0));
                         ui.painter().rect_filled(f, CornerRadius::same(3), NEON());
                         ui.horizontal(|ui| {
-                            for (k, s) in ["Download", "Verify", "Back up", "Install", "Restart"].iter().enumerate() {
+                            for (k, s) in ["Скачать", "Проверить", "Копия", "Установить", "Перезапуск"].iter().enumerate() {
                                 let (mark, c) = if k < step {
                                     ("✓ ", GOOD())
                                 } else if k == step && self.servers.up.job.is_some() {
@@ -1948,7 +1948,7 @@ impl App {
                             }
                             if let Some(script) = self.servers.up.swap.clone() {
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if sized_button(ui, "Restart", 110.0, true, true).clicked() {
+                                    if sized_button(ui, "Перезапуск", 110.0, true, true).clicked() {
                                         restart = Some(script);
                                     }
                                 });
@@ -1962,7 +1962,7 @@ impl App {
                 }
                 panel(ui, |ui| match &latest {
                     Some(r) => {
-                        ui.label(strong(format!("What's new in {}", r.mod_version().map(update::version_text).unwrap_or_else(|| r.tag.clone())), 18.0, INK()));
+                        ui.label(strong(format!("Что нового в {}", r.mod_version().map(update::version_text).unwrap_or_else(|| r.tag.clone())), 18.0, INK()));
                         ui.add_space(4.0);
                         for b in r.bullets(8) {
                             ui.horizontal_wrapped(|ui| {
@@ -1971,30 +1971,30 @@ impl App {
                             });
                         }
                         if !r.page.is_empty() {
-                            link(ui, "Full notes on GitHub", &r.page.clone());
+                            link(ui, "Описание на GitHub", &r.page.clone());
                         }
                     }
                     None => {
-                        ui.label(strong("What's new", 18.0, INK()));
-                        ui.label(text("Press Check now to read the newest release from GitHub.", 14.0, MUTED()));
+                        ui.label(strong("Что нового", 18.0, INK()));
+                        ui.label(text("Нажми «Проверить», чтобы получить последний релиз.", 14.0, MUTED()));
                     }
                 });
             },
             |ui| {
                 panel(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(strong("Roll back", 18.0, INK()));
+                        ui.label(strong("Откатить", 18.0, INK()));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if chip(ui, self.servers.up.rollback_launcher, "Launcher").clicked() {
+                            if chip(ui, self.servers.up.rollback_launcher, "Лаунчер").clicked() {
                                 self.servers.up.rollback_launcher = true;
                             }
-                            if chip(ui, !self.servers.up.rollback_launcher, "Mod").clicked() {
+                            if chip(ui, !self.servers.up.rollback_launcher, "Мод").clicked() {
                                 self.servers.up.rollback_launcher = false;
                             }
                         });
                     });
                     let kind = if self.servers.up.rollback_launcher { "launcher" } else { "mod" };
-                    let current = if kind == "mod" { if self.mod_version() == [0, 0, 0] { "Mod not found".to_string() } else { update::version_text(self.mod_version()) } } else { senchmp_launcher::VERSION.to_string() };
+                    let current = if kind == "mod" { if self.mod_version() == [0, 0, 0] { "Мод не найден".to_string() } else { update::version_text(self.mod_version()) } } else { senchmp_launcher::VERSION.to_string() };
                     egui::Frame::NONE
                         .fill(PAGE())
                         .stroke(Stroke::new(1.0, LINE()))
@@ -2004,11 +2004,11 @@ impl App {
                             ui.set_width(ui.available_width());
                             ui.horizontal(|ui| {
                                 ui.label(strong(&current, 14.5, INK()));
-                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text("Installed", 12.5, GOOD())));
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text("Установлено", 12.5, GOOD())));
                             });
                             let kept = update::kept(&update::versions_dir(), kind);
                             if kept.iter().all(|k| k.version == current) {
-                                ui.label(text("Nothing kept yet: each update keeps the version it replaces.", 12.5, MUTED()));
+                                ui.label(text("При обновлении здесь появится предыдущая версия.", 12.5, MUTED()));
                             }
                             for k in kept.iter().filter(|k| k.version != current) {
                                 ui.horizontal(|ui| {
@@ -2016,21 +2016,21 @@ impl App {
                                     let secs = k.when.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                                     ui.label(text(super::when(secs), 12.0, MUTED()));
                                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        if sized_button(ui, "Roll back", 96.0, self.servers.up.job.is_none(), false).clicked() {
+                                        if sized_button(ui, "Откатить", 96.0, self.servers.up.job.is_none(), false).clicked() {
                                             pick = Some(k.clone());
                                         }
                                     });
                                 });
                             }
                         });
-                    ui.label(text("The mod and the launcher roll back separately.", 12.5, MUTED()));
+                    ui.label(text("Мод и лаунчер откатываются отдельно.", 12.5, MUTED()));
                 });
                 ui.add_space(12.0);
                 self.update_settings(ui);
                 ui.add_space(12.0);
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 44.0), Sense::click());
                 ui.painter().rect_filled(rect, CornerRadius::same(8), if resp.hovered() { BUILDS.gamma_multiply(0.85) } else { BUILDS });
-                ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Sench MP builds", FontId::new(15.0, semibold()), Color32::WHITE);
+                ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Сборки Sench MP", FontId::new(15.0, semibold()), Color32::WHITE);
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     open_url(BUILDS_URL);
                 }
@@ -2053,20 +2053,20 @@ impl App {
 
     fn update_settings(&mut self, ui: &mut Ui) {
         panel(ui, |ui| {
-            ui.label(strong("Update settings", 18.0, INK()));
+            ui.label(strong("Настройки обновлений", 18.0, INK()));
             ui.add_space(4.0);
-            ui.checkbox(&mut self.s.update_check, text("Check GitHub on start", 14.5, SILVER()));
-            ui.checkbox(&mut self.s.update_auto, text("Install without asking", 14.5, SILVER()));
+            ui.checkbox(&mut self.s.update_check, text("Проверять GitHub при запуске", 14.5, SILVER()));
+            ui.checkbox(&mut self.s.update_auto, text("Устанавливать автоматически", 14.5, SILVER()));
             ui.horizontal(|ui| {
-                ui.label(text("Channel", 14.5, SILVER()));
-                if chip(ui, !self.s.update_test, "Stable").clicked() {
+                ui.label(text("Канал", 14.5, SILVER()));
+                if chip(ui, !self.s.update_test, "Стабильный").clicked() {
                     self.s.update_test = false;
                 }
-                if chip(ui, self.s.update_test, "Test builds").clicked() {
+                if chip(ui, self.s.update_test, "Тестовый").clicked() {
                     self.s.update_test = true;
                 }
             });
-            ui.label(text("Checking asks api.github.com for the release list; nothing about you is sent.", 12.0, MUTED()));
+            ui.label(text("Проверка запрашивает список релизов у api.github.com.", 12.0, MUTED()));
         });
     }
 
@@ -2077,8 +2077,8 @@ impl App {
     }
 
     fn info_body(&mut self, ui: &mut Ui) {
-        ui.label(strong("Info", 34.0, INK()));
-        ui.label(text("Where Sench MP lives, who made it, what it's built on, and the fine print.", 14.5, MUTED()));
+        ui.label(strong("Справка", 34.0, INK()));
+        ui.label(text("Проект, участники и правовая информация.", 14.5, MUTED()));
         ui.add_space(12.0);
         let w = (ui.available_width() - 40.0) / 3.0;
         let link_card = |ui: &mut Ui, title: &str, sub: &str, url: &str| {
@@ -2097,25 +2097,25 @@ impl App {
             ui.vertical(|ui| {
                 ui.set_width(w);
                 panel(ui, |ui| {
-                    ui.label(strong("Links", 18.0, INK()));
+                    ui.label(strong("Ссылки", 18.0, INK()));
                     ui.add_space(4.0);
                     link_card(ui, "GitHub", "github.com/senchsus/SenchMP", GITHUB_URL);
                     ui.add_space(6.0);
-                    link_card(ui, "Releases", "Every version, with notes and checksums", update::RELEASES_PAGE);
+                    link_card(ui, "Релизы", "Версии, описание и контрольные суммы", update::RELEASES_PAGE);
                     ui.add_space(6.0);
                     let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 62.0), Sense::click());
                     ui.painter().rect_filled(rect, CornerRadius::same(6), if resp.hovered() { BUILDS.gamma_multiply(0.85) } else { BUILDS });
                     ui.painter().text(
                         rect.left_top() + egui::vec2(16.0, 21.0),
                         Align2::LEFT_CENTER,
-                        "Sench MP builds",
+                        "Сборки Sench MP",
                         FontId::new(15.5, semibold()),
                         Color32::WHITE,
                     );
                     ui.painter().text(
                         rect.left_top() + egui::vec2(16.0, 42.0),
                         Align2::LEFT_CENTER,
-                        "Windows builds and checks",
+                        "Сборки Windows и проверки",
                         FontId::proportional(12.5),
                         Color32::from_white_alpha(220),
                     );
@@ -2124,9 +2124,9 @@ impl App {
                     }
                     ui.add_space(6.0);
                     ui.horizontal_wrapped(|ui| {
-                        let m = if self.mod_version() == [0, 0, 0] { "mod not found".to_string() } else { format!("Sench MP {}", update::version_text(self.mod_version())) };
-                        ui.label(text(format!("Launcher {} · {m}", senchmp_launcher::VERSION), 12.5, MUTED()));
-                        if ui.link(text("Check for updates", 12.5, ACCENT_TEXT())).clicked() {
+                        let m = if self.mod_version() == [0, 0, 0] { "мод не найден".to_string() } else { format!("Sench MP {}", update::version_text(self.mod_version())) };
+                        ui.label(text(format!("Лаунчер {} · {m}", senchmp_launcher::VERSION), 12.5, MUTED()));
+                        if ui.link(text("Проверить обновления", 12.5, ACCENT_TEXT())).clicked() {
                             check = true;
                         }
                     });
@@ -2137,14 +2137,14 @@ impl App {
                 ui.set_width(w);
                 panel(ui, |ui| {
                     ui.label(strong("Sench MP", 18.0, INK()));
-                    ui.label(text("Project and source credits.", 13.5, MUTED()));
+                    ui.label(text("Участники проекта и авторы исходного кода.", 13.5, MUTED()));
                     ui.add_space(4.0);
                     for (name, role, lead) in [
                         ("senchsus", "Sench MP", true),
-                        ("ChoccyMilk", "Original developer", false),
-                        ("Snotyep", "Dev", false),
-                        ("InkyScud", "Tester", false),
-                        ("Micro.wav", "Tester", false),
+                        ("ChoccyMilk", "Автор исходной версии", false),
+                        ("Snotyep", "Разработчик", false),
+                        ("InkyScud", "Тестировщик", false),
+                        ("Micro.wav", "Тестировщик", false),
                     ] {
                         ui.horizontal(|ui| {
                             let (r, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), Sense::hover());
@@ -2173,14 +2173,14 @@ impl App {
             ui.vertical(|ui| {
                 ui.set_width(w);
                 panel(ui, |ui| {
-                    ui.label(strong("Built on, with thanks", 18.0, INK()));
+                    ui.label(strong("Использованные проекты", 18.0, INK()));
                     ui.add_space(4.0);
                     for (name, lic, what) in [
-                        ("larp", "(GPL-3.0-or-later)", "Runs the game on PC and loads Sench MP as a mod."),
-                        ("VIctory by Marvisak", "(GPL-3.0-or-later)", "The project larp is a fork of."),
-                        ("Kelvaroq launcher by Stellarr Studio", "(GPL-3.0-or-later)", "Inspired this launcher's layout. No code taken."),
-                        ("ScriptHookVI SDK", "", "Script function names used in the docs."),
-                        ("egui / eframe and the Rust crates listed in the source", "(MIT / Apache-2.0)", ""),
+                        ("larp", "(GPL-3.0-or-later)", "Запускает игру на ПК и загружает Sench MP."),
+                        ("VIctory by Marvisak", "(GPL-3.0-or-later)", "Проект, на котором основан Larp."),
+                        ("Kelvaroq launcher by Stellarr Studio", "(GPL-3.0-or-later)", "Источник идеи для оформления. Код не заимствован."),
+                        ("ScriptHookVI SDK", "", "Названия функций в документации."),
+                        ("egui / eframe и библиотеки Rust из исходного кода", "(MIT / Apache-2.0)", ""),
                     ] {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(strong(name, 14.0, INK()));
@@ -2199,16 +2199,16 @@ impl App {
             ui.vertical(|ui| {
                 ui.set_width(w);
                 panel(ui, |ui| {
-                    ui.label(strong("Licence", 18.0, INK()));
-                    ui.label(text("Sench MP and this launcher are free software under the GNU General Public License, version 3 or any later version. You can share and change them under its terms.", 13.5, SILVER()));
+                    ui.label(strong("Лицензия", 18.0, INK()));
+                    ui.label(text("Sench MP и лаунчер распространяются по GNU GPL версии 3 или новее. Можно изменять и распространять их на условиях лицензии.", 13.5, SILVER()));
                     ui.add_space(4.0);
-                    ui.label(text("Provided as is, without any warranty. Use at your own risk, and back up your saves first.", 13.5, SILVER()));
+                    ui.label(text("Без гарантий. Перед использованием создай копию сохранений.", 13.5, SILVER()));
                     ui.add_space(6.0);
                     ui.horizontal_wrapped(|ui| {
-                        if button(ui, "Full licence (GPL-3.0)").clicked() {
+                        if button(ui, "Полный текст GPL-3.0").clicked() {
                             open_url("https://www.gnu.org/licenses/gpl-3.0.html");
                         }
-                        if button(ui, "Third-party notices").clicked() {
+                        if button(ui, "Сторонние лицензии").clicked() {
                             open_url(&format!("{GITHUB_URL}/blob/main/LEGAL.md"));
                         }
                     });
@@ -2218,15 +2218,15 @@ impl App {
             ui.vertical(|ui| {
                 ui.set_width(2.0 * w + 20.0);
                 panel(ui, |ui| {
-                    ui.label(strong("Disclaimers", 18.0, INK()));
+                    ui.label(strong("Условия использования", 18.0, INK()));
                     ui.add_space(4.0);
                     for (head, body) in [
-                        ("Unofficial fan project.", "Not affiliated with, endorsed, sponsored or approved by Rockstar Games, Take-Two Interactive, Microsoft or Xbox."),
-                        ("Trademarks.", "Grand Theft Auto, GTA, Grand Theft Auto VI and Rockstar Games are trademarks of Take-Two Interactive Software, Inc.; Xbox is a trademark of Microsoft. They're named only to say what Sench MP works with."),
-                        ("No game content.", "No game files, game code, keys or download links are included or given, and Sench MP doesn't help anyone get a copy of any game. Use it only with a copy you have the right to use."),
-                        ("Private sessions only.", "It never connects the game to Rockstar Games, GTA Online or Xbox network services, and it isn't a cheat for any official online mode."),
-                        ("Free and non-commercial.", "No payments, ads or paid features of any kind."),
-                        ("Rights holders.", "Open an issue titled \"Rights holder request\" on GitHub and the material is taken down promptly."),
+                        ("Неофициальный фанатский проект.", "Не связан с Rockstar Games, Take-Two Interactive, Microsoft или Xbox и не одобрен ими."),
+                        ("Товарные знаки", "Grand Theft Auto, GTA, Grand Theft Auto VI и Rockstar Games принадлежат Take-Two Interactive Software, Inc., Xbox — Microsoft. Названия указаны для совместимости."),
+                        ("Без материалов игры", "В комплекте нет файлов игры, её кода, ключей и ссылок для скачивания. Используй законную копию."),
+                        ("Только частные сеансы", "Нет подключения к сервисам Rockstar Games, GTA Online или Xbox. Мод не предназначен для официальной сетевой игры."),
+                        ("Бесплатно", "Без платежей, рекламы и платных функций."),
+                        ("Правообладателям", "Создайте обращение «Rights holder request» на GitHub для удаления материала."),
                     ] {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(strong(head, 13.5, INK()));
@@ -2234,7 +2234,7 @@ impl App {
                         });
                         ui.add_space(3.0);
                     }
-                    link(ui, "All legal notices (LEGAL.md)", &format!("{GITHUB_URL}/blob/main/LEGAL.md"));
+                    link(ui, "Правовая информация (LEGAL.md)", &format!("{GITHUB_URL}/blob/main/LEGAL.md"));
                 });
             });
         });
