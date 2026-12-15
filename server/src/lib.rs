@@ -539,7 +539,7 @@ impl Server {
                         }
                         world.wanted.remove(&id);
                         world.clear_since=None;
-                        if let Some(text)=world.status() {
+                        for text in world.status().into_iter().chain(world.rally_status()) {
                             pl.conn.send_event(Event::Chat{id:0,text});
                         }
                     }
@@ -609,7 +609,7 @@ impl Server {
                     self.players.get_mut(&id).unwrap().conn.send_event(ev.clone());
                 }
             }
-            if let Some(text)=world.status() {
+            for text in world.status().into_iter().chain(world.rally_status()) {
                 self.players.get_mut(&id).unwrap().conn.send_event(Event::Chat{id:0,text});
             }
         }
