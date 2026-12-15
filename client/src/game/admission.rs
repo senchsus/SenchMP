@@ -1,4 +1,4 @@
-//! A fresh, explicit post-prologue confirmation per process. Never stored in a save.
+//! Join a configured crew after stable free roam. Never persist admission.
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -24,7 +24,8 @@ impl Gate {
             return false;
         }
         let ready = now.duration_since(*self.since.get_or_insert(now)) >= Duration::from_secs(5);
-        let join = ready && pressed && self.armed;
+        let automatic = now.duration_since(self.since.unwrap()) >= Duration::from_secs(10) && !pressed && self.armed;
+        let join = (ready && pressed && self.armed) || automatic;
         self.armed = !pressed;
         join
     }
@@ -49,9 +50,10 @@ fn holding_join_through_loading_or_mission_cannot_enter() {
 }
 
 #[test]
-fn solo_never_joins_and_stale_observations_do_not_unlock() {
+fn auto_join_requires_continuous_free_roam() {
     let mut gate = Gate::default();
     let t = Instant::now();
-    for i in 0..60 { assert!(!gate.sample(t+Duration::from_secs(i),true,false)); }
+    for i in 0..10 { assert!(!gate.sample(t+Duration::from_secs(i),true,false)); }
+    assert!(gate.sample(t+Duration::from_secs(10),true,false));
     assert!(!gate.sample(t+Duration::from_secs(90),true,true));
 }
