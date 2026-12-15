@@ -325,6 +325,10 @@ impl Session {
                 note
             }
             FromNet::Event(Event::Chat { id, text }) => {
+                if id==0 && crate::game::trio() && crate::game::mission::receive_rally(&text) {
+                    #[cfg(windows)]
+                    crate::game::dedicated::announce(std::iter::once("Crew rally 3/3 - GPS in Crew Missions".to_owned()));
+                }
                 if id==0 && (text.starts_with("Crew loot:") || text.starts_with("Mission:")) {
                     crate::game::mission::set_job(&text);
                     #[cfg(windows)]
