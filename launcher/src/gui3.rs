@@ -1110,6 +1110,10 @@ impl App {
                     MUTED(),
                 ));
                 ui.add_space(8.0);
+                ui.checkbox(&mut self.s.hosting.trio, text("Private trio", 14.5, INK()));
+                if self.s.hosting.trio {
+                    ui.label(text("3 players · password required · saved world · PvP off", 13.0, SILVER()));
+                } else {
                 ui.horizontal(|ui| {
                     ui.label(strong("Max players", 14.5, INK()));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text("2 to 16", 12.5, MUTED())));
@@ -1126,6 +1130,7 @@ impl App {
                     ui.add(egui::Slider::new(&mut self.s.hosting.max_players, 2..=16).show_value(false));
                 });
                 ui.label(text("Up to 16 players for now; up to 64 once bigger sessions are measured (P2.12).", 12.5, MUTED()));
+                }
                 ui.add_space(8.0);
                 ui.label(strong("Welcome message", 14.5, INK()));
                 field(ui, &mut self.s.hosting.motd, ui.available_width(), "Sench MP session", false);
@@ -1175,7 +1180,8 @@ impl App {
                     ui.set_width(ui.available_width());
                     ui.label(strong("Require a password", 14.5, INK()));
                     ui.label(text("Players type it on the Join page. Never saved.", 12.5, MUTED()));
-                    field(ui, &mut self.s.hosting.password, 260.0, "no password", true);
+                    let hint = if self.s.hosting.trio { "password required" } else { "no password" };
+                    field(ui, &mut self.s.hosting.password, 260.0, hint, true);
                 });
                 ui.add_space(8.0);
                 egui::Frame::NONE.stroke(Stroke::new(1.0, LINE())).corner_radius(CornerRadius::same(6)).inner_margin(Margin::symmetric(14, 12)).show(ui, |ui| {
@@ -1217,6 +1223,10 @@ impl App {
             ui.label(strong("World", 20.0, INK()));
             ui.add_space(6.0);
             ui.add_enabled_ui(!running, |ui| {
+                if self.s.hosting.trio {
+                    ui.label(text("Private trio keeps world sync on and PvP off.", 14.5, INK()));
+                    return;
+                }
                 ui.checkbox(&mut self.s.hosting.world_sync, text("Sync traffic, parked cars and people on foot", 14.5, INK()));
                 ui.label(text("One player's game (the first to join) supplies the traffic and pedestrians everyone sees; a wanted player supplies their area while it lasts.", 12.5, MUTED()));
                 ui.add_space(8.0);
@@ -1260,7 +1270,7 @@ impl App {
                 });
                 ui.add_space(6.0);
                 ui.label(text(
-                    format!("Both players count toward max players: 2 of {} places go to this PC.", self.s.hosting.max_players),
+                    format!("Both players count toward max players: 2 of {} places go to this PC.", if self.s.hosting.trio { 3 } else { self.s.hosting.max_players }),
                     13.0,
                     MUTED(),
                 ));
@@ -1293,7 +1303,7 @@ impl App {
                     };
                     ui.horizontal(|ui| {
                         ui.label(strong(format!("{}{name}", if h.password.is_empty() { "" } else { "🔒 " }), 15.5, INK()));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text(format!("0 / {}", h.max_players), 13.5, SILVER())));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text(format!("0 / {}", if h.trio { 3 } else { h.max_players }), 13.5, SILVER())));
                     });
                     ui.label(text(host::tags(&h.tags).join(" · "), 13.0, MUTED()));
                     if !h.description.trim().is_empty() {
@@ -1304,7 +1314,7 @@ impl App {
                         "private" => "Private",
                         _ => "Local / VPN",
                     };
-                    ui.label(text(format!("Hosted by you · {lobby} · PvP {}", h.pvp), 12.5, MUTED()));
+                    ui.label(text(format!("Hosted by you · {lobby} · PvP {}", if h.trio { "off" } else { h.pvp.as_str() }), 12.5, MUTED()));
                 },
             );
         });
