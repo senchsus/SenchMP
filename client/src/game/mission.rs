@@ -9,10 +9,13 @@ pub struct View {
     pub points:Vec<[f32;3]>,
 }
 
+static CURRENT: Mutex<Option<(Instant,View)>>=Mutex::new(None);
+static JOB:Mutex<Option<String>>=Mutex::new(None);
 static LOCAL: Mutex<Option<View>>=Mutex::new(None);
 static OTHERS: Mutex<[Option<(Instant,View)>;3]>=Mutex::new([None,None,None]);
 
 pub fn publish(view:View) {
+    if let Ok(mut slot)=CURRENT.lock(){*slot=Some((Instant::now(),view.clone()));}
     if let Ok(mut slot)=LOCAL.lock(){*slot=Some(view);}
 }
 
@@ -23,6 +26,8 @@ pub fn take()->Option<Event>{
 
 pub fn reset(){
     let _=take();
+    if let Ok(mut slot)=CURRENT.lock(){*slot=None;}
+    if let Ok(mut slot)=JOB.lock(){*slot=None;}
     if let Ok(mut peers)=OTHERS.lock(){*peers=[None,None,None];}
 }
 
@@ -73,4 +78,39 @@ fn vertical_separation_and_duplicate_filter(){
     assert!(!unique(&native,[7.1,8.,9.]));
     assert!(unique(&native,[7.,8.,18.]));
     assert!(!unique(&[],[0.,f32::NAN,0.]));
+}
+
+pub fn set_job(text:&str) {
+    if let Ok(mut j)=JOB.lock(){*j=Some(text.to_owned());}
+}
+pub fn job()->Option<String>{JOB.lock().ok()?.clone()}
+
+pub fn views()->Vec<(u8,View)> {
+    let me=super::LOCAL_ID.load(std::sync::atomic::Ordering::Relaxed);
+    let mut list=Vec::new();
+    if let Ok(current)=CURRENT.lock(){
+        if let Some((at,v))=current.as_ref(){
+            if me!=0 && at.elapsed()<Duration::from_secs(6) {list.push((me,v.clone()));}
+        }
+    }
+    if let Ok(peers)=OTHERS.lock(){
+        for (i,slot) in peers.iter().enumerate(){
+            if let Some((at,v))=slot {
+                if at.elapsed()<Duration::from_secs(6){list.push((i as u8+1,v.clone()));}
+            }
+        }
+    }
+    list
+}
+
+pub fn near_objective(player:[f32;3],p:[f32;3])->bool {
+    (p[0]-player[0]).hypot(p[1]-player[1])<=15. && (p[2]-player[2]).abs()<=5.
+}
+
+#[test]
+fn different_floors_are_not_the_same_objective(){
+    let p=[11.,2.,3.];
+    assert!(near_objective([12.,1.,3.],p));
+    assert!(!near_objective([11.,2.,15.],p));
+    assert!(!near_objective([40.,2.,3.],p));
 }

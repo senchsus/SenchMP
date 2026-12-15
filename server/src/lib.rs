@@ -251,7 +251,9 @@ impl Server {
             match ev {
                 Event::Mission {active,scene,points,..} if self.trio.is_some() => {
                     let world=self.trio.as_mut().unwrap();
-                    if world.signals.get(&id).is_some_and(|(t,_)|now_us.saturating_sub(*t)<200_000) {
+                    // Allow an immediate end even if retransmission batches it with the start.
+                    if world.signals.get(&id).is_some_and(|(t,ev)|now_us.saturating_sub(*t)<200_000 &&
+                        (active || scene || matches!(ev,Event::Mission{active:false,scene:false,..}))) {
                         self.dropped_events+=1;
                         continue;
                     }

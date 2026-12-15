@@ -557,6 +557,7 @@ fn main() -> ExitCode {
     let mut ride_hist: std::collections::VecDeque<(u64, Option<revived_net::proto::VehicleState>)> = std::collections::VecDeque::new();
     let (mut ride_id, mut riding, mut ride_missing_logged) = (None::<u8>, false, false);
     // The position last sent (the status line's "at"; B125: the car's when riding).
+    let mut crew_seen=false;
     let mut sent_pos = args.path.sample(0.0).pos;
     let code = loop {
         let t = now_us();
@@ -654,6 +655,16 @@ fn main() -> ExitCode {
                     stop = Some(ExitCode::from(3));
                 }
                 LinkEvent::Snapshot { players, .. } => {
+                    if !crew_seen && args.vehicle.is_some() && players.len()==2 {
+                        if let Some(me)=link.player_id() {
+                            let seats:Vec<_>=players.iter().filter(|p|p.state.driver()==me)
+                                .filter_map(|p|p.state.vehicle.map(|v|v.seat)).collect();
+                            if seats.len()==2 && seats.contains(&2) && seats.contains(&3) {
+                                crew_seen=true;
+                                log("trio: both passengers bound to my car in separate seats".into());
+                            }
+                        }
+                    }
                     snaps += 1;
                     let t = now_us();
                     for p in &players {
@@ -780,6 +791,7 @@ fn main() -> ExitCode {
                     let car = car_seen_at(&mut ride_hist, t, *lag);
                     if let (Some(id), Some(car)) = (id, car.as_ref()) {
                         state = ride_state(state, car, *seat);
+                        if id<=3 {state.bind_driver(id);}
                         if !riding {
                             log(format!("riding in #{id}'s car (model {:#x}, seat {seat}) at ({:.1}, {:.1}, {:.1})", car.model, car.pos[0], car.pos[1], car.pos[2]));
                         }

@@ -325,8 +325,9 @@ impl Session {
                 note
             }
             FromNet::Event(Event::Chat { id, text }) => {
-                #[cfg(windows)]
                 if id==0 && (text.starts_with("Crew loot:") || text.starts_with("Mission:")) {
+                    crate::game::mission::set_job(&text);
+                    #[cfg(windows)]
                     crate::game::dedicated::announce(std::iter::once(text.clone()));
                 }
                 let line = format!("chat #{id}: {text}");

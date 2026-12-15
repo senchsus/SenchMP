@@ -14,7 +14,9 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo test --locked --workspace --no-fail-fast
-      - run: cargo build --locked --release -p revived -p revived-server
+      - run: cargo build --locked --release -p revived -p revived-server -p revived-bot
+      - run: ./tools/trio-smoke.ps1
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
           name: SenchMP-test-windows-x64

@@ -1098,3 +1098,30 @@ fn shared_story_uses_real_sender_and_replays_to_third_client(){
     }
     assert!(!w.clients[b].events.iter().any(|e|matches!(e,LinkEvent::Event(Event::Mission{..}))));
 }
+
+#[test]
+fn trio_rejoin_under_loss_restores_job_and_objects_without_stale_story(){
+    let mut w=World::new(Config{password:"test".into(),..Config::default()});
+    w.server.enable_trio();
+    let a=w.add(cfg("alpha","test"));
+    let b=w.add(cfg("bravo","test"));
+    let c=w.add(cfg("charlie","test"));
+    w.run(15);
+    w.loss=0.25;
+    w.clients[a].link.send_event(Event::WorldObject{id:0,model:42,pos:[1.,0.,10.],state:3});
+    for active in [true,false] {
+        w.clients[b].link.send_event(Event::Mission{id:0,active,scene:false,points:vec![]});
+    }
+    w.run(70);
+    let phases:Vec<_>=w.clients[c].events.iter().filter_map(|e|match e{
+        LinkEvent::Event(Event::Mission{active,..})=>Some(*active), _=>None
+    }).collect();
+    assert_eq!(phases,vec![true,false]);
+    w.clients[c].link=ClientLink::new(cfg("charlie","test"));
+    w.clients[c].events.clear();
+    w.run(160);
+    assert_eq!(w.server.player_count(),3);
+    assert!(chat(&w.clients[c]).iter().any(|(id,t)|*id==0 && t.contains("1/2")));
+    assert!(w.clients[c].events.iter().any(|e|matches!(e,LinkEvent::Event(Event::WorldObject{model:42,state:3,..}))));
+    assert!(!w.clients[c].events.iter().any(|e|matches!(e,LinkEvent::Event(Event::Mission{active:true,..}))));
+}

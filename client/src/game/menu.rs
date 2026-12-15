@@ -527,6 +527,7 @@ enum Op {
     ToPlayer(u8),
     IntoCar(u8),
     WaypointTo(u8),
+    Objective(f32,f32),
     Place(usize),
     Spot(usize),
     SaveSpot,
@@ -1153,6 +1154,10 @@ impl Menu {
                 self.actions.push(Action::IntoCar(*id));
                 Some("Into their car...".into())
             }
+            Op::Objective(x,y) => {
+                self.actions.push(Action::WaypointAt(*x,*y));
+                Some("GPS set to the current objective position".into())
+            }
             Op::WaypointTo(id) => match players.iter().find(|p| p.id == *id).and_then(|p| p.at) {
                 Some(at) => {
                     self.actions.push(Action::WaypointAt(at.x, at.y));
@@ -1285,7 +1290,9 @@ impl Menu {
                     row("Vehicles", Kind::Sub, "", "Spawn by category or search, favourites, repair.", Op::Go(Page::Vehicles)),
                     Row { new: true, ..row("Weapons", Kind::Sub, "", "Your loadout from GTA VI's guns. Coming in a later build.", Op::Go(Page::Weapons)) },
                     row("Teleport", Kind::Sub, "", "Waypoint, players, places, your saved spots, coordinates.", Op::Go(Page::Teleport)),
-                    row("World", Kind::Sub, "", "Time, weather and traffic for everyone. The host and admins only, once servers have roles.", Op::Go(Page::World)),
+                    if crate::game::trio() {
+                        row("Crew missions",Kind::Sub,"","Objectives, distance, nearby players and current job.",Op::Go(Page::World))
+                    } else {row("World", Kind::Sub, "", "Time, weather and traffic.", Op::Go(Page::World))},
                     row("PvP", Kind::Sub, "", "Passive mode, teams and what this server allows.", Op::Go(Page::Pvp)),
                     Row { new: true, ..row("HUD and camera", Kind::Sub, "", "Name tags now; hiding the HUD and a free camera later.", Op::Go(Page::Hud)) },
                     row("Settings", Kind::Sub, "", "Theme, keys and hotkeys, where the menu sits.", Op::Go(Page::Settings)),
@@ -1423,6 +1430,28 @@ impl Menu {
                     rows.push(row(name.clone(), Kind::Act, dist(*at), "Enter: go there. Shift+Enter: remove it.", Op::Spot(i)));
                 }
                 ("MY SAVED SPOTS", rows)
+            }
+            Page::World if crate::game::trio() => {
+                use crate::game::mission;
+                let mut rows=Vec::new();
+                if let Some(job)=mission::job(){
+                    rows.push(row("Shared job",Kind::Info,"",job,Op::None));
+                }
+                for (id,v) in mission::views(){
+                    if !v.active && !v.scene {continue;}
+                    let label=players.iter().find(|p|p.id==id).map_or("You",|p|p.name);
+                    rows.push(row(label,Kind::Info,if v.scene {"Cutscene"} else {"Story"},
+                        "Local story activity. Original saves remain separate.",Op::None));
+                    for (n,pt) in v.points.into_iter().enumerate() {
+                        let close=|p:Vec3|mission::near_objective([p.x,p.y,p.z],pt);
+                        let count=usize::from(close(here))+players.iter().filter(|p|p.at.is_some_and(close)).count();
+                        let [x,y,z]=pt;
+                        rows.push(row(format!("Objective {}   {}/3 nearby",n+1,count.min(3)),Kind::Act,
+                            dist(Vec3::new(x,y,z)),"Select to route to this position. Moving targets update on the map.",Op::Objective(x,y)));
+                    }
+                }
+                if rows.is_empty(){rows.push(row("Free roam",Kind::Info,"","No active objectives detected.",Op::None));}
+                ("CREW MISSIONS",rows)
             }
             Page::World => (
                 "WORLD",
