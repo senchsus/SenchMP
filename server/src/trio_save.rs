@@ -141,7 +141,31 @@ impl Server {
         let mut f=OpenOptions::new().write(true).create_new(true).open(&temp)?;
         let result=f.write_all(&data).and_then(|_|f.sync_all());
         drop(f);
-        let result=result.and_then(|_|std::fs::rename(&temp,path));
+        // Keep one verified generation. Neither a damaged source nor a failed
+        // backup write may replace a known-good recovery file.
+        let result=result.and_then(|_| {
+            if path.try_exists()? {
+                let mut old=Vec::new();
+                File::open(path)?.take(LIMIT+1).read_to_end(&mut old)?;
+                if old.len() as u64>LIMIT || old.len()<MAGIC.len()+32 || !old.starts_with(MAGIC) {
+                    return Err(invalid());
+                }
+                let (body,digest)=old.split_at(old.len()-32);
+                if sha256(body).as_slice()!=digest {return Err(invalid());}
+                if old!=data {
+                    let backup=path.with_extension("world.bak");
+                    let stage=path.with_extension(format!("{}.bak.tmp",std::process::id()));
+                    let mut file=OpenOptions::new().write(true).create_new(true).open(&stage)?;
+                    let saved=file.write_all(&old).and_then(|_|file.sync_all());
+                    drop(file);
+                    if let Err(e)=saved.and_then(|_|std::fs::rename(&stage,&backup)){
+                        let _=std::fs::remove_file(stage);
+                        return Err(e);
+                    }
+                }
+            }
+            std::fs::rename(&temp,path)
+        });
         if result.is_err(){let _=std::fs::remove_file(temp);}
         result
     }
@@ -257,6 +281,15 @@ mod disk_tests {
         let mut c=open();
         assert!(c.load_world(&path,0).unwrap());
         assert!(c.trio.unwrap().job.unwrap().leaving);
+        let backup=path.with_extension("world.bak");
+        let mut previous=open();
+        assert!(previous.load_world(&backup,0).unwrap());
+        assert!(!previous.trio.as_ref().unwrap().job.as_ref().unwrap().leaving);
+        let before=std::fs::read(&backup).unwrap();
+        std::fs::write(&path,b"broken").unwrap();
+        assert!(previous.save_world(&path,0).is_err());
+        assert_eq!(std::fs::read(&backup).unwrap(),before);
+        std::fs::remove_file(backup).unwrap();
         std::fs::remove_file(path).unwrap();
         std::fs::remove_dir(dir).unwrap();
     }
