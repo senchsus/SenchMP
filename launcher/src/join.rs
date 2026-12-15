@@ -162,6 +162,13 @@ pub struct Plan {
 pub fn plan(req: &JoinRequest) -> Result<(Plan, Vec<Problem>), Vec<Problem>> {
     let mut problems = Vec::new();
     let mut block = |t: String| problems.push(Problem { text: t, blocks: true });
+    match saves::profile(&req.larp_root) {
+        Ok(saves::Profile::Interrupted) => block("Recover Solo on the Saves page first.".into()),
+        Ok(saves::Profile::Solo | saves::Profile::Coop) if req.save.is_some() =>
+            block("Use the current save on Join. Restore a different save explicitly on Saves.".into()),
+        Err(e) => block(e.to_string()),
+        _ => {}
+    }
     let check = larp::check(&req.larp_root);
     if req.larp_root.as_os_str().is_empty() {
         block("Choose your Larp folder (the one with series-s.cmd and bin\\larp.exe) on the Larp page.".into());
