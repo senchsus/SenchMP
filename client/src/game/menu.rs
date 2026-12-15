@@ -528,6 +528,9 @@ enum Op {
     IntoCar(u8),
     WaypointTo(u8),
     Objective(f32,f32),
+    StoryLog,
+    StoryConfirm(u32),
+    StoryCancel,
     Place(usize),
     Spot(usize),
     SaveSpot,
@@ -1200,6 +1203,15 @@ impl Menu {
                 self.ui.letters = letter_keys().map(|(vk, _)| key(vk)).to_vec();
                 Some("Type X, Y, Z and press Enter".into())
             }
+            Op::StoryLog | Op::StoryCancel | Op::StoryConfirm(_) => {
+                let cmd=match op {
+                    Op::StoryConfirm(n)=>format!("/story confirm {n}"),
+                    Op::StoryCancel=>"/story cancel".to_owned(),
+                    _=>"/story".to_owned(),
+                };
+                self.actions.push(Action::Chat(cmd));
+                Some("Request sent to crew server".into())
+            }
             Op::Passive => {
                 let line = if view.passive { "/passive off" } else { "/passive on" };
                 self.actions.push(Action::Chat(line.into()));
@@ -1443,6 +1455,20 @@ impl Menu {
             Page::World if crate::game::trio() => {
                 use crate::game::mission;
                 let mut rows=Vec::new();
+                rows.push(row("Story log",Kind::Act,"Refresh","Check saved crew milestones. GTA saves stay separate.",Op::StoryLog));
+                if let Some([personal,next,votes])=mission::story(){
+                    rows.push(row("Personal best",Kind::Info,personal.to_string(),
+                        "Keep your nickname to resume on this server.",Op::None));
+                    if next>0 {
+                        rows.push(row(format!("Confirm stage {next}"),Kind::Act,format!("{votes}/3"),
+                            "Only after finishing together. Three votes save the stage permanently.",Op::StoryConfirm(next)));
+                        if votes>0 {
+                            rows.push(row("Cancel vote",Kind::Act,"","Clear all pending votes after failure or retry.",Op::StoryCancel));
+                        }
+                    } else {
+                        rows.push(row("Waiting for three",Kind::Info,"","Refresh once everyone joins.",Op::None));
+                    }
+                }
                 if let Some(job)=mission::job(){
                     rows.push(row("Shared job",Kind::Info,"",job,Op::None));
                 }
