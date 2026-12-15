@@ -8,6 +8,10 @@ pub(super) struct World {
     pub(super) wanted: std::collections::BTreeMap<u8,(u8,u64)>,
     pub(super) clear_since: Option<u64>,
     pub(super) signals: std::collections::BTreeMap<u8,(u64,super::Event)>,
+    progress: std::collections::BTreeMap<[u8;32],u32>,
+    revision: u64,
+    votes: std::collections::BTreeSet<u8>,
+    vote_start: Option<u64>,
     checkpoint: Option<[f32;3]>,
     gathering: Option<(u8,[f32;3],u64)>,
     loot:u32,
@@ -279,4 +283,87 @@ fn rally_requires_three_fresh_players_and_resets_on_scene() {
     assert!(w.rally(&team(5_000_001),5_000_001).is_some());
     assert!(w.rally(&team(5_000_002),5_000_002).is_none());
     assert!(w.gathering.is_none());
+}
+
+// These are voluntary crew milestones, never native game completion events.
+fn profile(name: &str) -> [u8;32] {
+    revived_net::proto::sha256(name.to_ascii_lowercase().as_bytes())
+}
+
+impl World {
+    pub(super) fn clear_votes(&mut self) {
+        self.votes.clear();
+        self.vote_start=None;
+    }
+
+    fn stage(&self, crew:&[(u8,[u8;32])]) -> Option<u32> {
+        if crew.len()!=3 {return None;}
+        crew.iter().map(|(_,key)|self.progress.get(key).copied().unwrap_or(0)).min()
+    }
+
+    fn vote(&mut self, crew:&[(u8,[u8;32])], id:u8, next:u32, now:u64) -> bool {
+        if self.vote_start.is_some_and(|t|now.saturating_sub(t)>=120_000_000) {
+            self.clear_votes();
+        }
+        if self.stage(crew).and_then(|n|n.checked_add(1))!=Some(next)
+            || !crew.iter().any(|(i,_)|*i==id) {return false;}
+        let missing=crew.iter().filter(|(_,key)|!self.progress.contains_key(key)).count();
+        if self.progress.len()+missing>128 {return false;}
+        self.vote_start.get_or_insert(now);
+        self.votes.insert(id);
+        if !crew.iter().all(|(i,_)|self.votes.contains(i)) {return false;}
+        for (_,key) in crew {
+            let value=self.progress.entry(*key).or_default();
+            *value=(*value).max(next);
+        }
+        self.revision=self.revision.wrapping_add(1);
+        self.clear_votes();
+        true
+    }
+}
+
+impl Server {
+    pub(super) fn story_command(&mut self,id:u8,text:&str,now:u64) {
+        let Some(w)=self.trio.as_mut() else {return;};
+        let crew:Vec<_>=self.players.iter().map(|(&i,p)|(i,profile(&p.name))).collect();
+        let mut notify=false;
+        if text=="/story cancel" || w.vote_start.is_some_and(|t|now.saturating_sub(t)>=120_000_000) {
+            w.clear_votes();
+            notify=true;
+        }
+        if let Some(n)=text.strip_prefix("/story confirm ").and_then(|n|n.parse::<u32>().ok()) {
+            let old=w.votes.len();
+            notify |= w.vote(&crew,id,n,now) || old!=w.votes.len();
+        }
+        let next=w.stage(&crew).and_then(|n|n.checked_add(1)).unwrap_or(0);
+        for (i,key) in crew {
+            if !notify && i!=id {continue;}
+            let personal=w.progress.get(&key).copied().unwrap_or(0);
+            let text=format!("Story log: {personal} {next} {}",w.votes.len());
+            if let Some(p)=self.players.get_mut(&i) {
+                p.conn.send_event(super::Event::Chat{id:0,text});
+            }
+        }
+    }
+}
+
+#[test]
+fn crew_replay_never_rewinds_personal_progress() {
+    let mut w=World::default();
+    let crew=[(1,profile("Alpha")),(2,profile("B")),(3,profile("C"))];
+    w.progress.insert(profile("alpha"),7);
+    assert_eq!(w.stage(&crew),Some(0));
+    assert!(!w.vote(&crew[..2],1,1,0));
+    assert!(!w.vote(&crew,1,2,0));
+    assert!(!w.vote(&crew,1,1,0));
+    assert!(!w.vote(&crew,1,1,1));
+    assert!(!w.vote(&crew,2,1,2));
+    assert!(!w.vote(&crew,3,1,120_000_000));
+    assert_eq!(w.votes.len(),1);
+    assert!(!w.vote(&crew,2,1,120_000_001));
+    assert!(w.vote(&crew,1,1,120_000_002));
+    assert_eq!(w.stage(&crew),Some(1));
+    assert_eq!(w.progress[&profile("Alpha")],7);
+    assert!(!w.vote(&crew,3,1,120_000_003));
+    assert!(w.votes.is_empty());
 }
