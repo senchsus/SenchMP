@@ -26,6 +26,7 @@ pub fn take()->Option<Event>{
 
 pub fn reset(){
     let _=take();
+    if let Ok(mut point)=RALLY.lock(){*point=None;}
     if let Ok(mut slot)=CURRENT.lock(){*slot=None;}
     if let Ok(mut slot)=JOB.lock(){*slot=None;}
     if let Ok(mut peers)=OTHERS.lock(){*peers=[None,None,None];}
@@ -113,4 +114,35 @@ fn different_floors_are_not_the_same_objective(){
     assert!(near_objective([12.,1.,3.],p));
     assert!(!near_objective([11.,2.,15.],p));
     assert!(!near_objective([40.,2.,3.],p));
+}
+
+static RALLY: Mutex<Option<[f32;3]>> = Mutex::new(None);
+
+fn parse_rally(text:&str) -> Option<[f32;3]> {
+    let mut fields=text.strip_prefix("Crew rally 3/3: ")?.split_ascii_whitespace();
+    let mut point=[0f32;3];
+    for v in &mut point {
+        *v=fields.next()?.parse().ok()?;
+        if !v.is_finite() || v.abs()>50000. {return None;}
+    }
+    fields.next().is_none().then_some(point)
+}
+
+pub fn receive_rally(text:&str) -> bool {
+    let Some(point)=parse_rally(text) else {return false;};
+    let Ok(mut slot)=RALLY.lock() else {return false;};
+    *slot=Some(point);
+    true
+}
+
+pub fn rally() -> Option<[f32;3]> {
+    *RALLY.lock().ok()?
+}
+
+#[test]
+fn rally_coordinates_are_bounded_and_complete() {
+    assert_eq!(parse_rally("Crew rally 3/3: 12.25 -1.50 0.00"), Some([12.25,-1.5,0.]));
+    for bad in ["1 2","1 NaN 3","50001 0 0","1 2 3 extra","1 2 inf"] {
+        assert!(parse_rally(&format!("Crew rally 3/3: {bad}")).is_none());
+    }
 }
