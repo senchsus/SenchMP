@@ -29,6 +29,7 @@ use std::fmt;
 pub struct Config {
     pub server: String,
     pub name: String,
+    pub tag_color:u32,
     pub password: String,
     pub enabled: bool,
     pub tick_hz: u32,
@@ -51,6 +52,7 @@ impl Default for Config {
         Self {
             server: String::new(),
             name: "player".into(),
+            tag_color:0x2AF4FF,
             password: String::new(),
             enabled: true,
             tick_hz: 60,
@@ -139,6 +141,10 @@ impl Config {
     fn set(&mut self, key: &str, v: &str, line: usize) -> Result<(), ConfigError> {
         match key {
             "server" => self.server = v.trim().to_string(),
+            "tag_color" => {
+                if v.len()!=6 || !v.bytes().all(|b|b.is_ascii_hexdigit()) {return Err(err(line,"expected RRGGBB".to_owned()));}
+                self.tag_color=u32::from_str_radix(v,16).unwrap();
+            }
             "name" => self.name = v.trim().to_string(),
             "password" => self.password = v.to_string(),
             "enabled" => self.enabled = boolean(v, line)?,
@@ -244,4 +250,11 @@ mod tests {
         assert!(!c.active());
         assert!(c.apply_env(|k| (k == "SENCHMP_TICK_HZ").then(|| "x".into())).is_err());
     }
+}
+
+#[test]
+fn nickname_rgb_round_trip() {
+    assert_eq!(Config::parse("tag_color = \"FF00ab\"").unwrap().tag_color,0xff00ab);
+    assert!(Config::parse("tag_color = \"G10000\"").is_err());
+    assert!(Config::parse("tag_color = \"a\"").is_err());
 }
