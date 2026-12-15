@@ -682,6 +682,13 @@ impl App {
             ui.label(text("/  Join", 14.5, MUTED()));
         });
         title(ui, "Join");
+        if let Some(root)=&self.s.larp_root {
+            match saves::profile(root) {
+                Ok(saves::Profile::Solo)=>status_line(ui,WARN(),"Solo saves active. Switch in Saves before playing co-op."),
+                Ok(saves::Profile::Coop)=>status_line(ui,GOOD(),"Co-op saves active"),
+                _=>{}
+            }
+        }
         section(ui, "You", "How the other players see you, and which console larp plays as.");
         card(ui, |ui| {
             row(ui, "Player name", "1 to 24 letters. Shown on your name tag, the player list and the kill feed.", |ui| {
@@ -1039,6 +1046,10 @@ impl App {
         if larp::is_running() {
             return self.notes.push((WARN(), "larp is already running: close it first.".into()));
         }
+        match saves::profile(&root) {
+            Ok(saves::Profile::Solo | saves::Profile::Original)=>{},
+            _=>return self.notes.push((WARN(),"Switch to Solo or recover your profile on Saves first.".into())),
+        }
         match larp::start_plain(&root, self.s.console) {
             Ok(child) => {
                 self.notes.push((GOOD(), format!("Started larp with no mods ({}). Its log: Larp\\logs\\play.log", self.s.console.label())));
@@ -1214,6 +1225,33 @@ impl App {
         let root = self.s.larp_root.clone();
         let has_current = !self.current.is_empty();
 
+        section(ui, "Story profiles", "Close the game first. Each switch backs up the active save. The selected profile stays active even outside this launcher.");
+        card(ui, |ui| {
+            let Some(r)=root.as_deref() else {
+                ui.label(text("Choose the folder containing data on the Larp page.",14.5,MUTED()));
+                return;
+            };
+            let state=match saves::profile(r) {
+                Ok(state)=>state,
+                Err(e)=>{status_line(ui,BAD(),&e.to_string()); return;}
+            };
+            let (label,action)=match state {
+                saves::Profile::Original=>("Current game saves become Solo. Co-op starts as a copy.","Create and use Co-op"),
+                saves::Profile::Solo=>("Active: Solo","Switch to Co-op"),
+                saves::Profile::Coop=>("Active: Co-op","Switch to Solo"),
+                saves::Profile::Interrupted=>("Switch interrupted. Both saves are parked.","Recover Solo"),
+            };
+            ui.label(text(label,14.5,INK()));
+            if ui.add_enabled(self.live.is_none() && (has_current || state==saves::Profile::Interrupted),
+                egui::Button::new(action)).clicked() {
+                self.act(|app,root| {
+                    let active=saves::switch_profile(root,state)?;
+                    app.s.save=None;
+                    app.save_notes.push((GOOD(),format!("Active profile: {active:?}. Use current saves on Join.")));
+                    Ok(())
+                });
+            }
+        });
         // the game's own save slots
         section(
             ui,
@@ -1485,7 +1523,7 @@ impl App {
             return;
         };
         if larp::is_running() {
-            self.save_notes.push((WARN(), "larp is running: close the game first (it writes its save).".into()));
+            self.save_notes.push((WARN(), "Close VODKA or larp before changing game saves.".into()));
             return;
         }
         if let Err(e) = f(self, &root) {
