@@ -1251,3 +1251,21 @@ fn duo_color_is_sender_bound_replayed_and_not_spoofable() {
     let colors:Vec<_>=chat(&w.clients[b]).into_iter().filter(|(id,t)|*id==0 && t.starts_with("Tag ")).collect();
     assert_eq!(colors,vec![(0,"Tag 1 7F55FF".into())]);
 }
+
+#[test]
+fn duo_outfit_changes_stay_with_the_sender_even_with_identical_item_ids() {
+    let mut w = World::new(Config::default());
+    w.server.enable_duo();
+    let a = w.add(cfg("alpha", ""));
+    w.run(12);
+    let b = w.add(cfg("beta", ""));
+    w.run(12);
+    for (sender, claimed, variant) in [(a, 2, 1), (b, 1, 2), (a, 2, 3)] {
+        w.clients[sender].link.send_event(Event::Outfit {
+            id: claimed, items: vec![[100, variant], [200, variant]]
+        });
+        w.run(12);
+    }
+    assert_eq!(outfits(&w.clients[a]), vec![(2, vec![[100, 2], [200, 2]])]);
+    assert_eq!(outfits(&w.clients[b]), vec![(1, vec![[100, 1], [200, 1]]), (1, vec![[100, 3], [200, 3]])]);
+}
