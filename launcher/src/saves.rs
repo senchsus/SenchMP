@@ -645,3 +645,165 @@ pub(crate) mod tests {
         assert_eq!(manifest(&[1, 0, 0]), None);
     }
 }
+
+// The game only sees its usual USER directory. The inactive tree is outside data/.
+// During a swap both profiles can be parked, so a crash needs no guessed marker.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Profile { Original, Solo, Coop, Interrupted }
+
+fn parked(root: &Path) -> PathBuf { root.join("SenchMP-profiles") }
+
+fn plain_dir(path: &Path) -> io::Result<bool> {
+    let m = match std::fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind()==io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if m.file_attributes() & 0x400 != 0 {return Err(io::Error::other("Linked save path refused"));}
+    }
+    if !m.is_dir() {return Err(io::Error::other("Expected a regular save folder"));}
+    Ok(true)
+}
+
+pub fn profile(root: &Path) -> io::Result<Profile> {
+    let dir=parked(root);
+    if !plain_dir(&dir)? {return Ok(Profile::Original);}
+    match (plain_dir(&dir.join("solo"))?,plain_dir(&dir.join("coop"))?,
+           plain_dir(&larp_saves(root).join(USER))?) {
+        (false,false,_) => Ok(Profile::Original),
+        (true,false,true) => Ok(Profile::Coop),
+        (false,true,true) => Ok(Profile::Solo),
+        (true,true,false) => Ok(Profile::Interrupted),
+        _ => Err(io::Error::other("Unexpected profile layout. Check SenchMP-profiles and save-backups before continuing.")),
+    }
+}
+
+fn verify_tree(path:&Path,depth:u8)->io::Result<()> {
+    if depth>40 || !plain_dir(path)? {return Err(io::Error::other("Invalid save tree"));}
+    for entry in std::fs::read_dir(path)? {
+        let entry=entry?;
+        let kind=entry.file_type()?;
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if std::fs::symlink_metadata(entry.path())?.file_attributes() & 0x400 != 0 {
+                return Err(io::Error::other("Linked save entry refused"));
+            }
+        }
+        if kind.is_dir() {verify_tree(&entry.path(),depth+1)?;}
+        else if !kind.is_file() {return Err(io::Error::other("Unsupported save entry"));}
+    }
+    Ok(())
+}
+
+fn checked_story(path:&Path)->io::Result<()> {
+    verify_tree(path,0)?;
+    if newest_story(&slots(path)).is_none() {
+        return Err(io::Error::other("No readable story slot. Save in game first."));
+    }
+    Ok(())
+}
+
+pub fn switch_profile(root:&Path, expected:Profile)->io::Result<Profile> {
+    use std::fs;
+    let dir=parked(root);
+    let current=larp_saves(root).join(USER);
+    for path in [root.join("data"),root.join("data").join(TITLE_ID),larp_saves(root)] {
+        if !plain_dir(&path)? {return Err(io::Error::other("Select the folder containing the game save data."));}
+    }
+    if profile(root)?!=expected {return Err(io::Error::other("Profile changed. Refresh first."));}
+    fs::create_dir_all(&dir)?;
+    let solo=dir.join("solo");
+    let coop=dir.join("coop");
+    if expected==Profile::Interrupted {
+        checked_story(&solo)?;
+        fs::rename(&solo,&current)?;
+        return Ok(Profile::Solo);
+    }
+    checked_story(&current)?;
+    let (outgoing,incoming,next)=if expected==Profile::Coop {
+        (&coop,&solo,Profile::Solo)
+    } else {(&solo,&coop,Profile::Coop)};
+    if expected!=Profile::Original {checked_story(incoming)?;}
+    plain_dir(&backups_dir(root))?;
+    let label=if expected==Profile::Coop {"coop"} else {"solo"};
+    let backup=free_dir(&backups_dir(root),&format!("{}-{label}",crate::join::stamp()));
+    fs::create_dir_all(backups_dir(root))?;
+    fs::create_dir(&backup)?;
+    let snapshot=backup.join(USER);
+    copy_dir(&current,&snapshot)?;
+    checked_story(&snapshot)?;
+    if expected==Profile::Original {
+        // Keep the original solo tree intact and activate a private copy.
+        let staged=free_dir(&dir,"staging");
+        fs::create_dir(&staged)?;
+        copy_dir(&snapshot,&staged)?;
+        checked_story(&staged)?;
+        fs::rename(&staged,incoming)?;
+    }
+    fs::rename(&current,outgoing)?;
+    if let Err(e)=fs::rename(incoming,&current) {
+        if fs::rename(outgoing,&current).is_err() {
+            return Err(io::Error::other("Both profiles parked. Recover Solo in Saves before starting the game."));
+        }
+        return Err(e);
+    }
+    Ok(next)
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn solo_and_coop_keep_independent_autosaves_and_backups() {
+        let t=tempfile::tempdir().unwrap();
+        let root=t.path();
+        let user=tests::make_save(&larp_saves(root),"Solo start");
+        let title=|| newest_story(&slots(&user)).unwrap().title.clone().unwrap();
+        assert_eq!(switch_profile(root,Profile::Original).unwrap(),Profile::Coop);
+        assert_eq!(title(),"Solo start");
+        tests::make_save(&larp_saves(root),"Crew run");
+        fs::write(user.join("crew-only"),b"1").unwrap();
+        assert_eq!(switch_profile(root,Profile::Coop).unwrap(),Profile::Solo);
+        assert_eq!(title(),"Solo start");
+        assert!(!user.join("crew-only").exists());
+        tests::make_save(&larp_saves(root),"Solo later");
+        switch_profile(root,Profile::Solo).unwrap();
+        assert_eq!(title(),"Crew run");
+        assert!(user.join("crew-only").exists());
+        switch_profile(root,Profile::Coop).unwrap();
+        assert_eq!(title(),"Solo later");
+        assert_eq!(backups(root).len(),4);
+    }
+
+    #[test]
+    fn interrupted_swap_can_recover_solo_without_losing_coop() {
+        let t=tempfile::tempdir().unwrap();
+        let root=t.path();
+        let user=tests::make_save(&larp_saves(root),"Solo");
+        switch_profile(root,Profile::Original).unwrap();
+        tests::make_save(&larp_saves(root),"Other");
+        fs::rename(&user,parked(root).join("coop")).unwrap();
+        assert_eq!(profile(root).unwrap(),Profile::Interrupted);
+        assert_eq!(switch_profile(root,Profile::Interrupted).unwrap(),Profile::Solo);
+        assert_eq!(slots(&user)[0].title.as_deref(),Some("Solo"));
+        assert_eq!(slots(&parked(root).join("coop"))[0].title.as_deref(),Some("Other"));
+    }
+
+    #[test]
+    fn stale_selection_or_unreadable_target_preserves_active_save() {
+        let t=tempfile::tempdir().unwrap();
+        let root=t.path();
+        let user=tests::make_save(&larp_saves(root),"Current");
+        assert!(switch_profile(root,Profile::Coop).is_err());
+        fs::create_dir_all(parked(root).join("coop")).unwrap();
+        assert!(switch_profile(root,Profile::Solo).is_err());
+        assert_eq!(slots(&user)[0].title.as_deref(),Some("Current"));
+        assert!(backups(root).is_empty());
+    }
+}
