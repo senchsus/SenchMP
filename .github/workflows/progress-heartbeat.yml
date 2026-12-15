@@ -20,7 +20,7 @@ concurrency:
 jobs:
   heartbeat:
     # Only in the working repository: a published copy must not get commits of its own.
-    if: github.repository == 'DerpyLeader/ReVIved-multiplayer'
+    if: ${{ false }} # Disabled in this private repository.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
