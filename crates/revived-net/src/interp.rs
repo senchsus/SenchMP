@@ -91,13 +91,29 @@ impl InterpBuffer {
         }
         if let Some(&(t1, s1)) = self.snaps.get(1) {
             let a = (t - t0) as f64 / (t1 - t0) as f64;
+            // A long gap is missing data, not a slow walk through the map.
+            if t1-t0 > 500_000 {
+                return Some(self.after(&s0,t-t0));
+            }
             return Some((lerp_state(&s0, &s1, a), SampleKind::Interpolated));
         }
-        let dt = t - t0;
-        if dt > self.max_extrapolation_us {
-            return Some((extrapolate(&s0, self.max_extrapolation_us), SampleKind::Frozen));
+        Some(self.after(&s0,t-t0))
+    }
+
+    fn after(&self,s:&PlayerState,dt:u64)->(PlayerState,SampleKind) {
+        if dt<=self.max_extrapolation_us {
+            return (extrapolate(s,dt),SampleKind::Extrapolated);
         }
-        Some((extrapolate(&s0, dt), SampleKind::Extrapolated))
+        let mut held=extrapolate(s,self.max_extrapolation_us);
+        held.vel=[0.;3];
+        held.move_mode=Default::default();
+        held.set(revived_proto::flags::JUMPING,false);
+        held.set(revived_proto::flags::CLIMBING,false);
+        if let Some(v)=held.vehicle.as_mut() {
+            v.vel=[0.;3];
+            v.angvel=[0.;3];
+        }
+        (held,SampleKind::Frozen)
     }
 }
 
@@ -154,6 +170,13 @@ fn lerp_state(a: &PlayerState, b: &PlayerState, t: f64) -> PlayerState {
     // A respawn starts a new trajectory. Keep the last corpse state until its
     // replacement reaches the render clock, even if the spawn is across town.
     if a.has(revived_proto::flags::DEAD) && !b.has(revived_proto::flags::DEAD) {
+        return *a;
+    }
+    let seat=|p:&PlayerState|p.vehicle.map(|v|(v.model,v.seat,p.driver()));
+    let gap=(a.pos[0]-b.pos[0]).hypot(a.pos[1]-b.pos[1]).hypot(a.pos[2]-b.pos[2]);
+    if seat(a)!=seat(b) || a.model!=b.model ||
+        a.has(revived_proto::flags::IN_INTERIOR)!=b.has(revived_proto::flags::IN_INTERIOR) ||
+        gap>if a.vehicle.is_some() {100.} else {30.} {
         return *a;
     }
     let mut s = *a;
@@ -302,4 +325,30 @@ mod tests {
         let none = PlayerState::default();
         assert_eq!(lerp_state(&a, &none, 0.5).aim, a.aim, "from the older one");
     }
+}
+
+#[test]
+fn lost_jump_stops_and_recovers_without_sliding_through_scene_change() {
+    let mut b=InterpBuffer::new();
+    let mut old=PlayerState{vel:[2.,0.,0.],..Default::default()};
+    old.set(revived_proto::flags::JUMPING,true);
+    let next=PlayerState{pos:[500.,0.,0.],..Default::default()};
+    b.push(0,old);
+    b.push(1_000_000,next);
+    let (held,kind)=b.sample(700_000).unwrap();
+    assert_eq!(kind,SampleKind::Frozen);
+    assert!(!held.has(revived_proto::flags::JUMPING));
+    assert_eq!(held.vel,[0.;3]);
+    assert_eq!(held.pos[0],0.5);
+    assert_eq!(b.sample(1_100_000).unwrap().0.pos,next.pos);
+    assert_eq!(lerp_state(&old,&next,0.5).pos,old.pos);
+}
+
+#[test]
+fn seat_changes_do_not_blend_walk_and_ride_velocity() {
+    let a=PlayerState::default();
+    let mut b=a;
+    b.set_vehicle(Some(VehicleState::default()));
+    b.vel=[10.,0.,0.];
+    assert_eq!(lerp_state(&a,&b,0.5).vel,a.vel);
 }
