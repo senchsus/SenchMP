@@ -1,0 +1,148 @@
+name: SenchMP Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sench-setup.yml']
+permissions:
+  contents: write
+jobs:
+  setup:
+    if: github.repository == 'senchsus/SenchMP'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    env:
+      GH_REPO: senchsus/SenchMP
+    steps:
+      - name: Verify published package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $release = gh api repos/senchsus/SenchMP/releases/latest | ConvertFrom-Json
+          $asset = $release.assets | Where-Object name -eq 'SenchMP-Windows-x64.zip'
+          if (!$asset.digest) { throw 'Missing archive or digest' }
+          gh release download $release.tag_name -p $asset.name
+          if ("sha256:" + (Get-FileHash $asset.name).Hash -ne $asset.digest) { throw 'Invalid archive' }
+          Expand-Archive $asset.name pack
+          "TAG=$($release.tag_name)" >> $env:GITHUB_ENV
+          $release.body | Set-Content original.txt
+      - name: Compile installer
+        run: |
+          @'
+          [Setup]
+          AppName=SenchMP
+          AppVersion=2026.12.16
+          DefaultDirName={localappdata}\Programs\SenchMP
+          PrivilegesRequired=lowest
+          ArchitecturesAllowed=x64compatible
+          DisableDirPage=yes
+          OutputDir=out
+          OutputBaseFilename=SenchMP-Setup
+          WizardStyle=modern
+          UninstallDisplayIcon={app}\SenchMP-Launcher.exe
+          [Languages]
+          Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
+          [Files]
+          Source: "pack\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+          Source: "pack\mods\senchmp.dll"; DestDir: "{code:ModsDir}"; Flags: ignoreversion
+          [Icons]
+          Name: "{userdesktop}\SenchMP"; Filename: "{app}\SenchMP-Launcher.exe"; WorkingDir: "{app}"
+          [Run]
+          Filename: "{app}\SenchMP-Launcher.exe"; WorkingDir: "{app}"; Description: "Открыть SenchMP"; Flags: postinstall nowait skipifsilent
+          [Code]
+          var
+            Game: TInputDirWizardPage;
+          
+          function ModsDir(Param: String): String;
+          begin
+            Result := AddBackslash(Game.Values[0]) + 'mods';
+          end;
+          
+          procedure InitializeWizard;
+          var
+            D: Integer;
+            Root, Path: String;
+          begin
+            Game := CreateInputDirPage(wpSelectDir, 'Где установлена VODKA?',
+              'Закройте игру, сервер и лаунчер перед установкой.',
+              'Выберите папку с vodka.exe. Установщик добавит мод в mods и создаст ярлык SenchMP на рабочем столе. Профили и настройки сохранятся.', False, '');
+            Game.Add('Папка VODKA');
+            Path := ExpandConstant('{param:GAME|}');
+            if Path = '' then Path := GetPreviousData('Game', '');
+            for D := 67 to 90 do begin
+              if Path <> '' then break;
+              Root := Chr(D) + ':\';
+              if FileExists(Root + 'oak\VODKA\vodka.exe') then Path := Root + 'oak\VODKA'
+              else if FileExists(Root + 'Games\VODKA\vodka.exe') then Path := Root + 'Games\VODKA'
+              else if FileExists(Root + 'VODKA\vodka.exe') then Path := Root + 'VODKA';
+            end;
+            Game.Values[0] := Path;
+          end;
+          
+          procedure RegisterPreviousData(PreviousDataKey: Integer);
+          begin
+            SetPreviousData(PreviousDataKey, 'Game', Game.Values[0]);
+          end;
+          
+          function PrepareToInstall(var NeedsRestart: Boolean): String;
+          var
+            Target, Backup: String;
+          begin
+            Result := '';
+            if not FileExists(AddBackslash(Game.Values[0]) + 'vodka.exe') then begin
+              Result := 'В выбранной папке нет vodka.exe. Вернитесь назад и выберите папку игры.';
+              exit;
+            end;
+            Target := ModsDir('') + '\senchmp.dll';
+            Backup := Target + '.before-setup.bak';
+            if FileExists(Target) and not FileExists(Backup) then
+              if not FileCopy(Target, Backup, True) then Result := 'Не удалось сохранить копию старого мода. Проверьте права на запись.';
+          end;
+          '@ | Set-Content setup.iss -Encoding utf8BOM
+          $compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $compiler)) { choco install innosetup -y --no-progress }
+          & $compiler setup.iss
+      - name: Test installation and upgrade
+        run: |
+          $game = "$env:RUNNER_TEMP\Игра VODKA"
+          New-Item -ItemType Directory "$game\mods"
+          New-Item -ItemType File "$game\vodka.exe"
+          'saved' | Set-Content "$game\mods\sench-trio.toml"
+          'old' | Set-Content "$game\mods\senchmp.dll"
+          $app = "$env:LOCALAPPDATA\Programs\SenchMP"
+          foreach ($i in 1,2) {
+            $p = Start-Process out\SenchMP-Setup.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /GAME=`"$game`"" -Wait -PassThru
+            if ($p.ExitCode) { throw "Setup failed $($p.ExitCode)" }
+            foreach ($file in 'mods\senchmp.dll','server\senchmp-server.exe','SenchMP-Launcher.exe') {
+              if ((Get-FileHash "$app\$file").Hash -ne (Get-FileHash "pack\$file").Hash) { throw $file }
+            }
+            if ((Get-FileHash "$game\mods\senchmp.dll").Hash -ne (Get-FileHash 'pack\mods\senchmp.dll').Hash) { throw 'Mod' }
+            if ((Get-Content "$game\mods\sench-trio.toml") -ne 'saved' -or (Get-Content "$game\mods\senchmp.dll.before-setup.bak") -ne 'old') { throw 'Backup' }
+            $link = (New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop') + '\SenchMP.lnk')
+            if ($link.TargetPath -ne "$app\SenchMP-Launcher.exe") { throw 'Shortcut' }
+          }
+      - name: Publish verified installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exe = 'out/SenchMP-Setup.exe'
+          $hash = (Get-FileHash $exe).Hash.ToLower()
+          gh release upload $env:TAG $exe --clobber
+          if ($LASTEXITCODE) { throw 'Upload failed' }
+          $remote = gh release view $env:TAG --json assets --jq '.assets[] | select(.name=="SenchMP-Setup.exe") | .digest'
+          if ($remote -ne "sha256:$hash") { throw 'Release digest mismatch' }
+          $body = (Get-Content original.txt -Raw) -replace '(?s)^.*?<!-- /setup -->\s*',''
+          $body = $body -replace '\*\*Скачайте SenchMP-Windows-x64.zip\*\*[^\r\n]*','### Ручная установка из ZIP'
+          @"
+          **[Скачать SenchMP-Setup.exe](https://github.com/senchsus/SenchMP/releases/download/$env:TAG/SenchMP-Setup.exe)**
+
+          Закройте игру, лаунчер и сервер. Запустите установщик и подтвердите папку с vodka.exe. Мод, сервер, лаунчер и ярлык на рабочем столе установятся автоматически. ZIP скачивать не нужно.
+
+          Откройте SenchMP с рабочего стола и настройте подключение. Если вы уже вели игру из распакованного архива, ваши старые миры остаются в прежней папке server. Для продолжения перенесите свои миры в %LOCALAPPDATA%\Programs\SenchMP\server при выключенном сервере.
+
+          SHA-256 EXE $hash
+          <!-- /setup -->
+
+          $body
+          "@ | Set-Content notes.md
+          gh release edit $env:TAG --notes-file notes.md
