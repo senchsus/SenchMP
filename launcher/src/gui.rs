@@ -1,11 +1,9 @@
-//! The Sench MP Launcher window (egui): its colours (the Sench theme), the Sench monogram,
-//! a left rail with the logo and pages, page titles, sections of cards and rows, and the LAUNCH bar.
-
+//! Sench MP 4 · VODKA
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Layout, Margin, RichText, Sense, Stroke,
     StrokeKind, TextureHandle, Ui,
 };
-use senchmp_launcher::{config, config::Settings, host, larp};
+use senchmp_launcher::{config, host};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -45,7 +43,7 @@ fn icons() -> FontFamily {
 pub fn run() {
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Лаунчер Sench MP")
-        .with_inner_size([1280.0, std::env::var("SENCHMP_LAUNCHER_HEIGHT").ok().and_then(|h| h.parse().ok()).unwrap_or(860.0)])
+        .with_inner_size([1140.0, std::env::var("SENCHMP_LAUNCHER_HEIGHT").ok().and_then(|h| h.parse().ok()).unwrap_or(780.0)])
         .with_min_inner_size([940.0, 640.0]);
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);
@@ -172,6 +170,26 @@ fn apply_style(ctx: &egui::Context) {
 }
 
 
+#[derive(Clone,PartialEq,serde::Serialize,serde::Deserialize)]
+struct Profile {name:String, tag_rgb:[u8;3],trio:bool}
+impl Profile {
+ fn load()->Self {
+    let path=config::dir().join("profile.toml");
+    if let Some(p)=std::fs::read_to_string(path).ok().and_then(|v|toml::from_str::<Self>(&v).ok()){return p}
+    let old=config::Settings::load();
+    Self{name:old.name,tag_rgb:old.tag_rgb,trio:false}
+ }
+ fn save(&self)->std::io::Result<()>{
+    std::fs::create_dir_all(config::dir())?;
+    std::fs::write(config::dir().join("profile.toml"),toml::to_string(self).map_err(std::io::Error::other)?)
+ }
+}
+fn valid_root(p:&Path)->bool {["vodka.exe","vodka-launcher.exe"].iter().all(|f|p.join(f).is_file())}
+fn preferred(addrs:&[(std::net::Ipv4Addr,String,Option<&'static str>)])->String{
+ addrs.iter().find(|(ip,_,_)|ip.octets()[0]==26).or_else(||addrs.iter().find(|(ip,_,_)|ip.is_private()||ip.octets()[0]==25))
+ .map(|(ip,_,_)|format!("{ip}:7777")).unwrap_or_default()
+}
+
 #[derive(Default)]
 struct Duo {
     hosting:bool,
@@ -184,8 +202,8 @@ struct Duo {
 }
 struct App {
     duo: Duo,
-    s: Settings,
-    saved: Settings,
+    s: Profile,
+    saved: Profile,
     trio: bool,
     tab: usize,
     logo: TextureHandle,
@@ -193,7 +211,7 @@ struct App {
     dll: Option<PathBuf>,
     server_exe: Option<PathBuf>,
     server: Option<host::Server>,
-    server_note: Option<(Color32,String)>,
+    guest:String,
     server_bind: String,
     addresses: Vec<(std::net::Ipv4Addr,String,Option<&'static str>)>,
     last: Instant,
@@ -202,15 +220,15 @@ fn folder_file()->PathBuf { config::path().with_file_name("vodka-folder.txt") }
 fn locate(release:&Path, previous:Option<&Path>)->Option<PathBuf>{
     let saved=std::fs::read_to_string(folder_file()).ok().map(|s|PathBuf::from(s.trim()));
     [saved,previous.map(Path::to_owned),release.parent().map(|p|p.join("VODKA")),Some(release.to_owned())]
-        .into_iter().flatten().find(|p|p.join("vodka.exe").is_file())
+        .into_iter().flatten().find(|p|valid_root(p))
 }
 impl App {
     fn new(ctx:&egui::Context,_icons:bool)->Self{
-        let s=Settings::load();
-        senchmp_launcher::theme::set(&s.theme);
+        let s=Profile::load();
+        senchmp_launcher::theme::set("original");
         apply_style(ctx);
         let release=senchmp_launcher::exe_dir();
-        let folder=locate(&release,s.larp_root.as_deref());
+        let folder=locate(&release,None);
         let logo=ctx.load_texture("sench",egui::ColorImage::from_rgba_unmultiplied([128,128],LOGO),egui::TextureOptions::LINEAR);
         let mut duo=Duo{folder,..Default::default()};
         if let Some(dir)=&duo.folder {
@@ -220,18 +238,18 @@ impl App {
                 }
             }
         }
-        Self{duo,saved:s.clone(),s,logo,tab:0,trio:false,
+        Self{duo,saved:s.clone(),trio:s.trio,s,logo,tab:0,
             dll:Some(release.join("mods/senchmp.dll")).filter(|p|p.is_file()),
             server_exe:Some(release.join("server/senchmp-server.exe")).filter(|p|p.is_file()),
-            server:None,server_bind:String::new(),server_note:None,
+            server:None,server_bind:String::new(),guest:String::new(),
             addresses:host::addresses(),release,last:Instant::now()}
     }
     fn pick_vodka(&mut self){
         if let Some(dir)=pick_folder("Папка с vodka.exe"){
-            if !dir.join("vodka.exe").is_file(){
-                self.duo.notice=Some((BAD(),"Здесь нет vodka.exe. Выбери папку VODKA.".into()));return;
+            if !valid_root(&dir){
+                self.duo.notice=Some((BAD(),"Нужны vodka.exe и vodka-launcher.exe. Выбери папку VODKA.".into()));return;
             }
-            self.duo.folder=Some(dir.clone());
+            self.duo.folder=Some(dir.clone());self.duo.password.clear();self.duo.result.clear();self.duo.ping=None;
             let file=folder_file();
             if let Some(parent)=file.parent(){let _=std::fs::create_dir_all(parent);}
             self.duo.notice=std::fs::write(file,dir.to_string_lossy().as_bytes()).err().map(|e|(WARN(),format!("Не удалось запомнить путь. {e}")));
@@ -243,37 +261,212 @@ impl App {
             for file in ["vodka.exe","vodka-launcher.exe","mods/senchmp.dll","mods/sench-trio.toml"]{
                 if !root.join(file).is_file(){return Err(format!("Нет {file}. Проверь раздел VODKA."));}
             }
-            if larp::is_running(){return Err("Игра уже запущена.".into());}
+            if senchmp_launcher::game_running(){return Err("Игра уже запущена.".into());}
             std::process::Command::new(root.join("vodka-launcher.exe")).current_dir(root).spawn().map_err(|e|e.to_string())?;
             Ok(())
         })();
         self.duo.notice=Some(match result{Ok(())=>(GOOD(),"В VODKA проверь нативные моды и нажми «Играть».".into()),Err(e)=>(BAD(),e)});
     }
-    fn settings(&mut self,ui:&mut Ui){
-        title(ui,"Установка VODKA");
-        section(ui,"Папка игры","Выбери папку, где находятся vodka.exe и vodka-launcher.exe.");
-        card(ui,|ui|{
-            if button(ui,"Выбрать папку").clicked(){self.pick_vodka();}
-            if let Some(root)=&self.duo.folder{
-                ui.label(text(root.display().to_string(),16.,INK()));
-                for (file,label) in [("vodka.exe","Игра"),("vodka-launcher.exe","Лаунчер VODKA"),("mods/senchmp.dll","Клиент Sench MP"),("mods/sench-trio.toml","Профиль подключения")]{
-                    let ok=root.join(file).is_file();
-                    status_line(ui,if ok{GOOD()}else{WARN()},&format!("{label}  ·  {file}  ·  {}",if ok{"найден"}else{"нет файла"}));
-                }
-                if button(ui,"Открыть папку модов").clicked(){open_folder(&root.join("mods"));}
+
+ fn navigate(&mut self,tab:usize){
+    if self.tab==tab{return}
+    self.duo.notice=None;
+    if matches!(tab,1|2) && self.duo.hosting!=(tab==1) {
+        if self.server.is_some(){return}
+        self.duo.hosting=tab==1;
+        self.duo.password.clear();
+        self.duo.result.clear();
+        self.duo.ping=None;
+        if tab==1{
+            self.guest=self.duo.address.clone();
+            self.addresses=host::addresses();
+            self.duo.address=preferred(&self.addresses);
+        }else{self.duo.address=self.guest.clone();}
+    }
+    self.tab=tab;
+ }
+ fn home(&mut self,ui:&mut Ui){
+    ui.label(strong("SENCH   /   КООПЕРАТИВ",13.,ACCENT_TEXT()));
+    title(ui,"Своя компания");
+    let running=self.server.is_some();
+    let [r,g,b]=self.s.tag_rgb;
+    let neon=Color32::from_rgb(r,g,b);
+    let (rect,_)=ui.allocate_exact_size(egui::vec2(ui.available_width(),158.),Sense::hover());
+    let pen=ui.painter_at(rect);
+    pen.rect_filled(rect,CornerRadius::same(18),Color32::from_rgb(28,17,55));
+    for n in 0..18 {
+        let c=rect.right_center()+egui::vec2(-128.,44.);
+        pen.circle_stroke(c,30.+n as f32*11.,Stroke::new(1.6,neon.gamma_multiply(0.65-n as f32*0.03)));
+    }
+    pen.text(rect.min+egui::vec2(26.,22.),Align2::LEFT_TOP,"ПРОФИЛЬ ИГРОКА",FontId::proportional(13.),SILVER());
+    pen.text(rect.min+egui::vec2(24.,46.),Align2::LEFT_TOP,if self.s.name.is_empty(){"Выбери ник"}else{self.s.name.as_str()},FontId::new(32.,bold()),neon);
+    pen.text(rect.min+egui::vec2(26.,112.),Align2::LEFT_TOP,if running{"Сервер запущен  ·  оставь лаунчер открытым"}else{"Дуо и трио   /   Локальная сеть или VPN"},FontId::proportional(15.),INK());
+    ui.add_space(18.);
+    ui.columns(2,|cols|{
+        for (i,(label,hint)) in [("Создать сервер","Выбери режим и пригласи друзей."),("Подключиться","Введи адрес и пароль ведущего.")].iter().enumerate(){
+            card(&mut cols[i],|ui|{
+                ui.label(text(*hint,14.,SILVER()));ui.add_space(12.);
+                let label=if running && i==0{"Мой сервер"}else{*label};
+                if sized_button_h(ui,label,ui.available_width(),50.,!running||i==0,i==0).clicked(){self.navigate(i+1);}
+            });
+        }
+    });
+    section(ui,"Установка","Проверка файлов на этом ПК");
+    self.files(ui);
+ }
+ fn files(&mut self,ui:&mut Ui){
+    card(ui,|ui|{
+        if let Some(dir)=&self.duo.folder{
+            ui.label(text(dir.display().to_string(),15.,INK()));
+            for (file,label) in [("vodka.exe","Игра"),("vodka-launcher.exe","Лаунчер VODKA"),("mods/senchmp.dll","Мод Sench MP"),("mods/sench-trio.toml","Настройки сети")]{
+                let ok=dir.join(file).is_file();
+                status_line(ui,if ok{GOOD()}else{WARN()},&format!("{label}   ·   {file}   ·   {}",if ok{"найден"}else{"нет файла"}));
             }
+        }else{ui.label(text("Укажи папку с vodka.exe и vodka-launcher.exe",15.,WARN()));}
+        ui.add_space(8.);
+        ui.horizontal_wrapped(|ui|{
+            if self.server.is_none() && button(ui,"Выбрать папку").clicked(){self.pick_vodka();}
+            if button(ui,"Открыть VODKA").clicked(){self.launch();}
         });
-        section(ui,"Оформление","Цвета меняются сразу.");
-        card(ui,|ui|{ui.horizontal_wrapped(|ui|{
-            for (key,name,p) in senchmp_launcher::theme::THEMES {
-                let [r,g,b]=p.fill;
-                let label=if self.s.theme==key{format!("✓ {name}")}else{name.to_string()};
-                if ui.add(egui::Button::new(strong(label,15.,Color32::WHITE)).fill(Color32::from_rgb(r,g,b)).min_size(egui::vec2(136.,42.))).clicked(){
-                    self.s.theme=key.into();senchmp_launcher::theme::set(key);apply_style(ui.ctx());
+    });
+ }
+ fn profile(&mut self,ui:&mut Ui){
+    title(ui,"Профиль");
+    section(ui,"Внешний вид ника","После изменений заново настрой клиент на странице подключения или создания сервера.");
+    card(ui,|ui|{
+                row(ui,"Твой ник","У каждого свой. Используй постоянный ник для журнала.",|ui|{
+                    field(ui,&mut self.s.name,ui.available_width(),"Player",false);
+                });
+                row(ui,"Цвет ника","Выбери оттенок или нажми на квадрат для своего цвета.",|ui|{
+                    ui.horizontal_wrapped(|ui|{
+                        ui.color_edit_button_srgb(&mut self.s.tag_rgb);
+                        for rgb in [[42,244,255],[255,76,185],[172,115,255],[123,255,90],[255,188,57],[255,85,77]] {
+                            let [r,g,b]=rgb;
+                            if ui.add(egui::Button::new("   ").fill(Color32::from_rgb(r,g,b)).corner_radius(8.)).clicked(){
+                                self.s.tag_rgb=rgb;
+                            }
+                        }
+                    });
+                });
+                let [r,g,b]=self.s.tag_rgb;
+                let neon=Color32::from_rgb(r,g,b);
+                ui.horizontal(|ui|{
+                    ui.label(text("В игре",14.,SILVER()));
+                    egui::Frame::NONE.fill(Color32::from_rgb(10,12,25)).stroke(Stroke::new(1.5,neon))
+                        .corner_radius(11.).inner_margin(Margin::symmetric(14,5)).show(ui,|ui|{
+                            ui.label(strong(if self.s.name.trim().is_empty() {"Sench"} else {self.s.name.trim()},18.,neon));
+                        });
+                });
+    });
+ }
+
+ fn network(&mut self,ui:&mut Ui){
+    let running=self.server.is_some();
+    let hosting=self.duo.hosting;
+    title(ui,if hosting{"Мой сервер"}else{"Подключение"});
+    ui.label(text("Войдите в общую сеть LAN или Radmin VPN. Используйте разные ники.",15.,SILVER()));
+    section(ui,"Участник","Ник и цвет можно изменить в профиле.");
+    card(ui,|ui|{
+        ui.add_enabled_ui(!running,|ui|{
+            row(ui,"Ник","До 24 байт",|ui|{field(ui,&mut self.s.name,ui.available_width(),"Введи ник",false);});
+            if hosting{ui.horizontal_wrapped(|ui|{
+                if segment(ui,!self.trio,"Дуо · 2 места").clicked(){self.trio=false;}
+                if segment(ui,self.trio,"Трио · 3 места").clicked(){self.trio=true;}
+            });}
+        });
+    });
+    section(ui,"Сеть",if hosting{"Выбери свой адрес в общей сети."}else{"Укажи адрес друга, который запустил сервер."});
+    card(ui,|ui|{
+        ui.add_enabled_ui(!running,|ui|{
+                if self.duo.hosting {
+                    ui.horizontal_wrapped(|ui|{
+                        if button(ui,"Обновить адреса").clicked(){self.addresses=host::addresses();}
+                        for (ip,_,vpn) in &self.addresses {
+                            if button(ui,&format!("{} · {ip}",vpn.unwrap_or("LAN"))).clicked(){
+                                self.duo.address=format!("{ip}:7777");
+                                self.duo.result.clear();self.duo.ping=None;
+                            }
+                        }
+                    });
                 }
+                row(ui,"Адрес ведущего","IPv4 из Radmin VPN. По умолчанию порт 7777.",|ui|{
+                    if field(ui,&mut self.duo.address,ui.available_width(),"26.1.2.3:7777",false).changed(){self.duo.result.clear();self.duo.ping=None;}
+                });
+                row(ui,"Пароль сервера","Придумайте отдельный пароль для игры. Он останется в файлах настройки.",|ui|{
+                    field(ui,&mut self.duo.password,ui.available_width(),"Общий пароль",true);
+                });
+
+        });
+        if running{
+            ui.label(strong(format!("Сервер запущен  ·  {}",self.duo.address),17.,GOOD()));
+            if button(ui,"Скопировать адрес").clicked(){ui.ctx().copy_text(self.duo.address.clone());}
+        }
+        ui.horizontal_wrapped(|ui|{
+            if running{
+                if button(ui,"Остановить сервер").clicked(){
+                    if let Some(mut s)=self.server.take(){s.stop();}
+                    self.duo.result.clear();self.duo.notice=Some((SILVER(),"Сервер остановлен.".into()));
+                }
+            }else if sized_button_h(ui,if hosting{"Запустить сервер"}else{"Настроить клиент"},225.,50.,true,true).clicked(){
+                self.duo.notice=Some(match self.duo_install(){Ok(n)=>(GOOD(),n),Err(e)=>(BAD(),e)});
             }
-        });});
-        if let Some((c,n))=&self.duo.notice {status_line(ui,*c,n);}
+                if self.duo.ping.is_none() && button(ui,"Проверить связь").clicked() {
+                    match host::duo_endpoint(&self.duo.address) {
+                        Err(e)=>self.duo.result=e,
+                        Ok(addr)=>{
+                            self.duo.result="Проверяю UDP…".into();
+                            self.duo.ping=Some(std::thread::spawn(move||{
+                                use senchmp_launcher::servers::{query_round,Source};
+                                let target=[(addr.ip().to_string(),addr.port(),Source::Recent)];
+                                for _ in 0..2 {
+                                    for r in query_round(&target,None,Duration::from_millis(650)) {
+                                        if let Some(i)=r.info {
+                                            return format!("{addr} отвечает · {} мс · игроков {}/{}. Пароль проверяется в игре.",r.ping_ms.unwrap_or_default(),i.players,i.max_players);
+                                        }
+                                    }
+                                }
+                                format!("{addr} не ответил. Проверьте сеть Radmin, адрес и запущен ли сервер.")
+                            }));
+                        }
+                    }
+                }
+            });
+            if self.duo.ping.as_ref().is_some_and(|h|h.is_finished()){
+                self.duo.result=self.duo.ping.take().unwrap().join().unwrap_or_else(|_|"Ошибка проверки".into());
+            }
+            if self.duo.ping.is_some(){ui.ctx().request_repaint_after(Duration::from_millis(100));}
+
+        ui.label(text(&self.duo.result,14.,SILVER()));
+    });
+    section(ui,"Запуск игры","После настройки открой VODKA и включи нативные моды. В свободном мире подключение автоматическое. Ведущий оставляет Sench MP открытым.");
+    if button(ui,"Открыть VODKA").clicked(){self.launch();}
+ }
+    fn duo_install(&mut self)->Result<String,String>{
+        let addr=host::duo_endpoint(&self.duo.address)?;
+        let mut config=host::duo_client(addr,&self.s.name,&self.duo.password)?;
+        let [r,g,b]=self.s.tag_rgb;
+        config.push_str(&format!("tag_color = \"{r:02X}{g:02X}{b:02X}\"\n"));
+        let root=self.duo.folder.as_deref().ok_or("Сначала выбери папку VODKA.")?;
+        if !valid_root(root){return Err("Проверь папку VODKA.".into());}
+        let dll=self.dll.as_deref().ok_or("Нет senchmp.dll. Распакуй весь архив.")?;
+        if self.duo.hosting {
+            if self.server_exe.is_none(){return Err("Нет server/senchmp-server.exe.".into());}
+            if !host::addresses().iter().any(|(ip,_,_)|ip==addr.ip()){
+                return Err("Выбери свой адрес Radmin из списка.".into());
+            }
+        }
+        host::install_duo(root,dll,&config).map_err(|e|e.to_string())?;
+        if !self.duo.hosting {return Ok("Клиент настроен. Проверь связь и запусти игру.".into());}
+        let hs=host::HostSettings{bind:addr.ip().to_string(),port:addr.port(),password:self.duo.password.clone(),
+            trio:true,duo:!self.trio,max_players:if self.trio {3}else{2},pvp:"off".into(),..Default::default()};
+        let server=host::Server::start(self.server_exe.as_ref().unwrap(),&hs).map_err(|e|e.to_string())?;
+        self.server_bind=hs.bind.clone();
+        self.duo.password.clear();
+        self.server=Some(server);
+        
+        
+        
+        Ok("Клиент настроен. Передай другу адрес и пароль. Проверь связь.".into())
     }
 }
 impl eframe::App for App {
@@ -287,39 +480,51 @@ impl eframe::App for App {
             }
         }
         if self.server.is_some(){ui.ctx().request_repaint_after(Duration::from_secs(1));}
-        egui::Panel::top("sench").frame(egui::Frame::NONE.fill(CARD()).inner_margin(Margin::symmetric(24,16))).show(ui,|ui|{
-            ui.horizontal_wrapped(|ui|{
-                ui.add(egui::Image::new((self.logo.id(),egui::vec2(36.,36.))));
-                ui.label(strong("Sench MP",24.,INK()));
-                ui.add_space(16.);
-                for (i,label) in ["Играть","VODKA","Журнал"].iter().enumerate(){
-                    if segment(ui,self.tab==i,label).clicked(){self.tab=i;}
-                }
-                if self.server.is_some(){ui.label(strong("Сервер запущен",14.,GOOD()));}
+
+        egui::Panel::left("rail").resizable(false).frame(egui::Frame::NONE.fill(CARD()).inner_margin(Margin::same(16))).show(ui,|ui|{
+            ui.set_width(178.);
+            ui.add_space(12.);
+            ui.horizontal(|ui|{
+                ui.add(egui::Image::new((self.logo.id(),egui::vec2(38.,38.))));
+                ui.label(strong("Sench MP",22.,INK()));
             });
+            ui.add_space(28.);
+            for (i,label) in ["Главная","Создать сервер","Подключиться","Профиль","VODKA","Журнал"].iter().enumerate(){
+                if i==3{ui.add_space(16.);ui.separator();ui.add_space(16.);}
+                let enabled=self.server.is_none()||i!=2;
+                let label=if i==1 && self.server.is_some(){"Мой сервер"}else{*label};
+                if sized_button_h(ui,label,ui.available_width(),42.,enabled,self.tab==i).clicked(){self.navigate(i);}
+            }
+            ui.add_space(28.);
+            ui.label(text(if self.server.is_some(){"●  Сервер запущен"}else{"○  Сервер выключен"},14.,if self.server.is_some(){GOOD()}else{MUTED()}));
+            ui.label(text(format!("Sench MP  /  {}",senchmp_launcher::VERSION),13.,MUTED()));
         });
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PAGE())).show(ui,|ui|{
-            self.page_frame(ui,|a,ui|match a.tab {
-                1=>a.settings(ui),
-                2=>{
-                    title(ui,"Журнал и помощь");
-                    section(ui,"Сервер","Журнал и мир ведущего хранятся в папке server.");
-                    if button(ui,"Открыть папку сервера").clicked(){open_folder(&a.release.join("server"));}
-                    if let Some(s)=&a.server {for line in host::tail(&s.log,12){ui.monospace(line);}}
-                    section(ui,"Клиент","При вылете проверь mods/senchmp.log. Файл sench-trio.toml содержит пароль, не отправляй его другим.");
-                    if let Some(root)=&a.duo.folder{
-                        if button(ui,"Открыть папку клиента").clicked(){open_folder(&root.join("mods"));}
+            self.page_frame(ui,|a,ui|{
+                if let Some((c,n))=&a.duo.notice{status_line(ui,*c,n);}
+                match a.tab {
+                    1|2=>a.network(ui),
+                    3=>a.profile(ui),
+                    4=>{title(ui,"VODKA");a.files(ui);section(ui,"Папки","Для обновления закрой игру. Не передавай файлы настроек с паролем.");
+                        if let Some(dir)=&a.duo.folder{if button(ui,"Папка игры").clicked(){open_folder(dir);}}
+                        if button(ui,"Папка Sench MP").clicked(){open_folder(&a.release);}
                     }
-                    section(ui,"Сохранения","Игра использует собственные слоты VODKA. Перед выходом сохранись. Оригинальные сохранения между ПК не переносятся.");
-                    if button(ui,"Инструкция и лицензии").clicked(){open_folder(&a.release);}
+                    5=>{title(ui,"Журнал");section(ui,"Сервер","Последние события текущего сеанса");
+                        if button(ui,"Папка сервера").clicked(){open_folder(&a.release.join("server"));}
+                        if let Some(s)=&a.server{for line in host::tail(&s.log,12){ui.monospace(line);}}
+                        section(ui,"Клиент","Файл senchmp.log находится в папке mods.");
+                        if let Some(dir)=&a.duo.folder{if button(ui,"Открыть mods").clicked(){open_folder(&dir.join("mods"));}}
+                    }
+                    _=>a.home(ui)
                 }
-                _=>a.duo_body(ui)
             });
         });
-        if self.s!=self.saved && self.s.save().is_ok(){self.saved=self.s.clone();}
+        self.s.trio=self.trio;
+        if self.s!=self.saved{
+            match self.s.save(){Ok(())=>self.saved=self.s.clone(),Err(e)=>self.duo.notice=Some((BAD(),format!("Ошибка сохранения профиля. {e}")))}
+        }
     }
 }
-
 fn text(s: impl Into<String>, size: f32, color: Color32) -> RichText {
     RichText::new(s).size(size).color(color)
 }
@@ -446,165 +651,6 @@ impl App {
         });
     }
 
-    fn duo_body(&mut self,ui:&mut Ui) {
-        title(ui,"Совместная игра");
-        ui.add_enabled_ui(self.server.is_none(),|ui|{
-            ui.horizontal(|ui|{
-                if segment(ui,!self.trio,"Дуо · 2 игрока").clicked(){self.trio=false;}
-                if segment(ui,self.trio,"Трио · 3 игрока").clicked(){self.trio=true;}
-            });
-        });
-        ui.label(text("Войдите в общую локальную сеть или Radmin VPN. Один создаёт сервер, остальные подключаются к нему.",15.,SILVER()));
-        let running=self.server.is_some();
-        section(ui,"1   Сеть","У всех игроков должен быть один и тот же адрес ведущего.");
-        card(ui,|ui|{
-            ui.add_enabled_ui(!running,|ui|{
-                ui.horizontal(|ui|{
-                    if segment(ui,self.duo.hosting,"Я ведущий").clicked() {
-                        self.duo.hosting=true;
-                        self.addresses=host::addresses();
-                        self.duo.address=self.addresses.iter().find(|(ip,_,_)|ip.octets()[0]==26).or_else(||self.addresses.iter().find(|(ip,_,_)|ip.is_private()))
-                            .map(|(ip,_,_)|format!("{ip}:7777")).unwrap_or_default();
-                        self.duo.result.clear();
-                    }
-                    if segment(ui,!self.duo.hosting,"Я подключаюсь").clicked() && self.duo.hosting {
-                        self.duo.hosting=false;
-                        self.duo.address.clear();
-                        self.duo.result.clear();
-                    }
-                });
-                if self.duo.hosting {
-                    ui.horizontal_wrapped(|ui|{
-                        if button(ui,"Обновить адреса").clicked(){self.addresses=host::addresses();}
-                        for (ip,_,vpn) in &self.addresses {
-                            if button(ui,&format!("{} · {ip}",vpn.unwrap_or("LAN"))).clicked(){
-                                self.duo.address=format!("{ip}:7777");
-                                self.duo.result.clear();
-                            }
-                        }
-                    });
-                }
-                row(ui,"Адрес ведущего","IPv4 из Radmin VPN. По умолчанию порт 7777.",|ui|{
-                    if field(ui,&mut self.duo.address,ui.available_width(),"26.1.2.3:7777",false).changed(){self.duo.result.clear();}
-                });
-                row(ui,"Твой ник","У каждого свой. Используй постоянный ник для журнала.",|ui|{
-                    field(ui,&mut self.s.name,ui.available_width(),"Player",false);
-                });
-                row(ui,"Цвет ника","Выбери оттенок или нажми на квадрат для своего цвета.",|ui|{
-                    ui.horizontal_wrapped(|ui|{
-                        ui.color_edit_button_srgb(&mut self.s.tag_rgb);
-                        for rgb in [[42,244,255],[255,76,185],[172,115,255],[123,255,90],[255,188,57],[255,85,77]] {
-                            let [r,g,b]=rgb;
-                            if ui.add(egui::Button::new("   ").fill(Color32::from_rgb(r,g,b)).corner_radius(8.)).clicked(){
-                                self.s.tag_rgb=rgb;
-                            }
-                        }
-                    });
-                });
-                let [r,g,b]=self.s.tag_rgb;
-                let neon=Color32::from_rgb(r,g,b);
-                ui.horizontal(|ui|{
-                    ui.label(text("В игре",14.,SILVER()));
-                    egui::Frame::NONE.fill(Color32::from_rgb(10,12,25)).stroke(Stroke::new(1.5,neon))
-                        .corner_radius(11.).inner_margin(Margin::symmetric(14,5)).show(ui,|ui|{
-                            ui.label(strong(if self.s.name.trim().is_empty() {"Sench"} else {self.s.name.trim()},18.,neon));
-                        });
-                });
-                row(ui,"Пароль сервера","Придумайте отдельный пароль для игры. Он останется в файлах настройки.",|ui|{
-                    field(ui,&mut self.duo.password,ui.available_width(),"Общий пароль",true);
-                });
-            });
-            if running && self.duo.hosting {
-                let address=format!("{}:{}",self.server_bind,self.s.hosting.port);
-                ui.horizontal(|ui|{
-                    ui.label(strong(&address,17.,ACCENT_TEXT()));
-                    if button(ui,"Скопировать адрес").clicked(){ui.ctx().copy_text(address.clone());}
-                });
-            }
-        });
-        section(ui,"2   Папка VODKA","Закрой игру. Будут установлены mods/senchmp.dll и sench-trio.toml. Прежняя конфигурация сохраняется в mods-off.");
-        card(ui,|ui|{
-            ui.horizontal_wrapped(|ui|{
-                if button(ui,"Выбрать папку с vodka.exe").clicked(){
-                    self.pick_vodka();
-                }
-                if let Some(dir)=&self.duo.folder {ui.label(text(dir.display().to_string(),14.,SILVER()));}
-            });
-            ui.add_space(8.);
-            ui.horizontal_wrapped(|ui|{
-                if !running {
-                    let label=if self.duo.hosting {"Установить и запустить сервер"} else {"Установить и настроить клиент"};
-                    if button(ui,label).clicked(){
-                        self.duo.notice=Some(match self.duo_install(){
-                            Ok(note)=>(GOOD(),note),Err(e)=>(BAD(),e)
-                        });
-                    }
-                } else if self.duo.hosting && button(ui,"Остановить сервер").clicked(){
-                    if let Some(mut srv)=self.server.take(){srv.stop();}
-                    self.duo.notice=Some((MUTED(),"Сервер остановлен.".into()));
-                    self.duo.result.clear();
-                }
-                if self.duo.ping.is_none() && button(ui,"Проверить связь").clicked() {
-                    match host::duo_endpoint(&self.duo.address) {
-                        Err(e)=>self.duo.result=e,
-                        Ok(addr)=>{
-                            self.duo.result="Проверяю UDP…".into();
-                            self.duo.ping=Some(std::thread::spawn(move||{
-                                use senchmp_launcher::servers::{query_round,Source};
-                                let target=[(addr.ip().to_string(),addr.port(),Source::Recent)];
-                                for _ in 0..2 {
-                                    for r in query_round(&target,None,Duration::from_millis(650)) {
-                                        if let Some(i)=r.info {
-                                            return format!("{addr} отвечает · {} мс · игроков {}/{}. Пароль проверяется в игре.",r.ping_ms.unwrap_or_default(),i.players,i.max_players);
-                                        }
-                                    }
-                                }
-                                format!("{addr} не ответил. Проверьте сеть Radmin, адрес и запущен ли сервер.")
-                            }));
-                        }
-                    }
-                }
-            });
-            if self.duo.ping.as_ref().is_some_and(|h|h.is_finished()){
-                self.duo.result=self.duo.ping.take().unwrap().join().unwrap_or_else(|_|"Ошибка проверки".into());
-            }
-            if self.duo.ping.is_some(){ui.ctx().request_repaint_after(Duration::from_millis(100));}
-            if let Some((c,n))=&self.duo.notice {status_line(ui,*c,n);}
-            if self.duo.hosting && !running {
-                if let Some((c,n))=&self.server_note {status_line(ui,*c,n);}
-            }
-            ui.label(text(&self.duo.result,14.,SILVER()));
-        });
-        if sized_button_h(ui,"Открыть VODKA",235.,52.,true,true).clicked(){self.launch();}
-        section(ui,"3   Вход в игру","Ведущий оставляет лаунчер открытым. Оба запускают VODKA с нативными модами. После пролога в свободном мире подождите 10 секунд и нажмите Ctrl + F5. Меню открывается по F8.");
-    }
-
-    fn duo_install(&mut self)->Result<String,String>{
-        let addr=host::duo_endpoint(&self.duo.address)?;
-        let mut config=host::duo_client(addr,&self.s.name,&self.duo.password)?;
-        let [r,g,b]=self.s.tag_rgb;
-        config.push_str(&format!("tag_color = \"{r:02X}{g:02X}{b:02X}\"\n"));
-        let root=self.duo.folder.as_deref().ok_or("Сначала выбери папку VODKA.")?;
-        let dll=self.dll.as_deref().ok_or("Нет senchmp.dll. Распакуй весь архив.")?;
-        if self.duo.hosting {
-            if self.server_exe.is_none(){return Err("Нет server/senchmp-server.exe.".into());}
-            if !host::addresses().iter().any(|(ip,_,_)|ip==addr.ip()){
-                return Err("Выбери свой адрес Radmin из списка.".into());
-            }
-        }
-        host::install_duo(root,dll,&config).map_err(|e|e.to_string())?;
-        if !self.duo.hosting {return Ok("Клиент настроен. Проверь связь и запусти игру.".into());}
-        let hs=host::HostSettings{bind:addr.ip().to_string(),port:addr.port(),password:self.duo.password.clone(),
-            trio:true,duo:!self.trio,max_players:if self.trio {3}else{2},pvp:"off".into(),..Default::default()};
-        let server=host::Server::start(self.server_exe.as_ref().unwrap(),&hs).map_err(|e|e.to_string())?;
-        self.server_bind=hs.bind.clone();
-        self.s.hosting=hs;
-        self.server=Some(server);
-        
-        
-        self.server_note=None;
-        Ok("Клиент настроен. Передай другу адрес и пароль. Проверь связь.".into())
-    }
 }
 fn sized_button_h(ui: &mut Ui, label: &str, width: f32, height: f32, enabled: bool, primary: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, height), if enabled { Sense::click() } else { Sense::hover() });
@@ -635,11 +681,19 @@ fn sized_button_h(ui: &mut Ui, label: &str, width: f32, height: f32, enabled: bo
 }
 
 
+
 #[test]
-fn detects_vodka_beside_release_without_legacy_scripts(){
-    let temp=tempfile::tempdir().unwrap();
-    let dir=temp.path().join("VODKA");
-    std::fs::create_dir(&dir).unwrap();
-    std::fs::write(dir.join("vodka.exe"),b"fixture").unwrap();
-    assert_eq!(locate(&temp.path().join("SenchMP"),None),Some(dir));
+fn vodka_needs_both_programs(){
+ let t=tempfile::tempdir().unwrap();
+ std::fs::write(t.path().join("vodka.exe"),b"fixture").unwrap();
+ assert!(!valid_root(t.path()));
+ std::fs::write(t.path().join("vodka-launcher.exe"),b"fixture").unwrap();
+ assert!(valid_root(t.path()));
+}
+#[test]
+fn prefer_vpn_to_lan(){
+ let list=[("192.168.0.5".parse().unwrap(),String::new(),None),("26.2.3.4".parse().unwrap(),String::new(),None)];
+ assert_eq!(preferred(&list),"26.2.3.4:7777");
+ assert_eq!(preferred(&list[..1]),"192.168.0.5:7777");
+ assert_eq!(preferred(&[]),"");
 }
