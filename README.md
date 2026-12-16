@@ -25,7 +25,7 @@
 
 ## Как начать
 
-[Скачать Sench MP 4.0 для Windows](https://github.com/senchsus/SenchMP/releases/download/launcher-4.0.0/SenchMP-Windows-x64.zip) · [Инструкция для ведущего и друзей](SenchMP/README.md)
+[Скачать установщик Sench MP для Windows](https://github.com/senchsus/SenchMP/releases/latest/download/SenchMP-Setup.exe) · [Инструкция для ведущего и друзей](SenchMP/README.md)
 
 ## Как сохраняется сюжет
 

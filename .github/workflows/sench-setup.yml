@@ -1,37 +1,52 @@
 name: SenchMP Windows installer
 on:
   workflow_dispatch:
+    inputs:
+      build:
+        description: Successful main branch Sench MP shared world run ID
+        required: true
+      version:
+        description: Launcher version (X.Y.Z)
+        required: true
   push:
     branches: [main]
     paths: ['.github/workflows/sench-setup.yml']
 permissions:
+  actions: read
   contents: write
 jobs:
   setup:
-    if: github.repository == 'senchsus/SenchMP'
+    if: github.repository == 'senchsus/SenchMP' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Sench MP 4.1.0 installer')
     runs-on: windows-2022
-    timeout-minutes: 10
+    timeout-minutes: 12
     env:
       GH_REPO: senchsus/SenchMP
+      BUILD: ${{ inputs.build || '49846265977' }}
+      VERSION: ${{ inputs.version || '4.1.0' }}
     steps:
-      - name: Verify published package
+      - name: Fetch tested Windows binaries
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $release = gh api repos/senchsus/SenchMP/releases/latest | ConvertFrom-Json
-          $asset = $release.assets | Where-Object name -eq 'SenchMP-Windows-x64.zip'
-          if (!$asset.digest) { throw 'Missing archive or digest' }
-          gh release download $release.tag_name -p $asset.name
-          if ("sha256:" + (Get-FileHash $asset.name).Hash -ne $asset.digest) { throw 'Invalid archive' }
-          Expand-Archive $asset.name pack
-          "TAG=$($release.tag_name)" >> $env:GITHUB_ENV
-          $release.body | Set-Content original.txt
+          if ($env:BUILD -notmatch '^\d+$' -or $env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid build or version' }
+          gh run watch $env:BUILD --exit-status --interval 20
+          if ($LASTEXITCODE) { throw 'Build did not pass' }
+          $run = gh api "repos/senchsus/SenchMP/actions/runs/$env:BUILD" | ConvertFrom-Json
+          if ($run.path -ne '.github/workflows/sench-world.yml' -or $run.head_branch -ne 'main' -or $run.event -ne 'push' -or $run.conclusion -ne 'success' -or $run.head_repository.full_name -ne $env:GH_REPO) { throw 'Requires a successful main build' }
+          $manifest = gh api "repos/senchsus/SenchMP/contents/launcher/Cargo.toml?ref=$($run.head_sha)" --jq .content
+          $toml = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($manifest -join '')))
+          if (!$toml.Contains('version = "' + $env:VERSION + '"')) { throw 'Version mismatch' }
+          gh run download $env:BUILD -n SenchMP-Duo-ready -D pack
+          if ($LASTEXITCODE) { throw 'Artifact download failed' }
+          "TARGET=$($run.head_sha)" >> $env:GITHUB_ENV
+          "TAG=launcher-$env:VERSION" >> $env:GITHUB_ENV
+          Compress-Archive -Path pack/* -DestinationPath SenchMP-Windows-x64.zip
       - name: Compile installer
         run: |
           @'
           [Setup]
           AppName=SenchMP
-          AppVersion=2026.12.16
+          AppVersion={#BuildVersion}
           DefaultDirName={localappdata}\Programs\SenchMP
           PrivilegesRequired=lowest
           ArchitecturesAllowed=x64compatible
@@ -101,7 +116,7 @@ jobs:
           '@ | Set-Content setup.iss -Encoding utf8BOM
           $compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
           if (!(Test-Path $compiler)) { choco install innosetup -y --no-progress }
-          & $compiler setup.iss
+          & $compiler "/DBuildVersion=$env:VERSION" setup.iss
       - name: Test installation and upgrade
         run: |
           $game = "$env:RUNNER_TEMP\Игра VODKA"
@@ -127,22 +142,26 @@ jobs:
         run: |
           $exe = 'out/SenchMP-Setup.exe'
           $hash = (Get-FileHash $exe).Hash.ToLower()
-          gh release upload $env:TAG $exe --clobber
-          if ($LASTEXITCODE) { throw 'Upload failed' }
-          $remote = gh release view $env:TAG --json assets --jq '.assets[] | select(.name=="SenchMP-Setup.exe") | .digest'
-          if ($remote -ne "sha256:$hash") { throw 'Release digest mismatch' }
-          $body = (Get-Content original.txt -Raw) -replace '(?s)^.*?<!-- /setup -->\s*',''
-          $body = $body -replace '\*\*Скачайте SenchMP-Windows-x64.zip\*\*[^\r\n]*','### Ручная установка из ZIP'
           @"
           **[Скачать SenchMP-Setup.exe](https://github.com/senchsus/SenchMP/releases/download/$env:TAG/SenchMP-Setup.exe)**
 
-          Закройте игру, лаунчер и сервер. Запустите установщик и подтвердите папку с vodka.exe. Мод, сервер, лаунчер и ярлык на рабочем столе установятся автоматически. ZIP скачивать не нужно.
+          Закройте игру и лаунчер, запустите EXE и подтвердите папку VODKA. При обновлении установленной версии настройки сохранятся. Если раньше пользовались ZIP, сохраните папку server со своими мирами. ZIP оставлен для ручной установки.
 
-          Откройте SenchMP с рабочего стола и настройте подключение. Если вы уже вели игру из распакованного архива, ваши старые миры остаются в прежней папке server. Для продолжения перенесите свои миры в %LOCALAPPDATA%\Programs\SenchMP\server при выключенном сервере.
+          - В разделе «Подключиться» видны серверы локальной сети, пинг и занятые места. Выберите сервер, введите пароль и нажмите «Настроить клиент». Если сеть не передаёт широковещательные запросы на UDP 7777, введите адрес вручную.
+          - Лаунчер проверяет GitHub при запуске. Для новой версии появятся кнопки «Обновиться» и «Позже». Ручная проверка находится в настройках. Перед запуском установщика проверяется SHA-256.
+          - Ведущему нужно запустить сервер. При первой настройке это создаст файл настроек сети.
+
+          Экспериментальная сборка. Проверка игры на двух ПК не завершена.
 
           SHA-256 EXE $hash
-          <!-- /setup -->
-
-          $body
           "@ | Set-Content notes.md
-          gh release edit $env:TAG --notes-file notes.md
+          gh release create $env:TAG $exe SenchMP-Windows-x64.zip --draft --target $env:TARGET --title "Sench MP $env:VERSION · VODKA" --notes-file notes.md
+          if ($LASTEXITCODE) { throw 'Draft failed' }
+          $remote = gh release view $env:TAG --json assets --jq '.assets[] | select(.name=="SenchMP-Setup.exe") | .digest'
+          if ($remote -ne "sha256:$hash") { throw 'Release digest mismatch' }
+          gh release edit $env:TAG --draft=false --latest
+          if ($LASTEXITCODE) { throw 'Publish failed' }
+          $latest = gh api repos/senchsus/SenchMP/releases/latest | ConvertFrom-Json
+          $asset = $latest.assets | Where-Object name -eq 'SenchMP-Setup.exe'
+          if ($latest.tag_name -ne $env:TAG -or $asset.digest -ne "sha256:$hash" -or $asset.browser_download_url -ne "https://github.com/senchsus/SenchMP/releases/download/$env:TAG/SenchMP-Setup.exe") { throw 'Latest release mismatch' }
+          $asset.browser_download_url
