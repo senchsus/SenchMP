@@ -38,7 +38,12 @@ jobs:
           if (!$toml.Contains('version = "' + $env:VERSION + '"')) { throw 'Version mismatch' }
           gh run download $env:BUILD -n SenchMP-Duo-ready -D pack
           if ($LASTEXITCODE) { throw 'Artifact download failed' }
-          "TARGET=$($run.head_sha)" >> $env:GITHUB_ENV
+          $diff = gh api "repos/senchsus/SenchMP/compare/$($run.head_sha)...$env:GITHUB_SHA" | ConvertFrom-Json
+          if (!$diff -or $diff.status -notin 'identical','ahead' -or $diff.files.Count -ge 300) { throw 'Build ancestry mismatch' }
+          foreach ($file in $diff.files) {
+            if ($file.filename -notin 'README.md','SenchMP/README.md','.github/workflows/sench-setup.yml' -or $file.status -ne 'modified') { throw 'Rebuild required' }
+          }
+          "TARGET=$env:GITHUB_SHA" >> $env:GITHUB_ENV
           "TAG=launcher-$env:VERSION" >> $env:GITHUB_ENV
           Compress-Archive -Path pack/* -DestinationPath SenchMP-Windows-x64.zip
       - name: Compile installer
