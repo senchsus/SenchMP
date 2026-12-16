@@ -529,6 +529,7 @@ enum Op {
     WaypointTo(u8),
     Objective(f32,f32),
     Rest(bool,u64),
+    Driver(u8,u64),
     Crew(&'static str,u64),
     StoryLog,
     StoryConfirm(u32,Option<u64>),
@@ -1210,6 +1211,10 @@ impl Menu {
                 self.actions.push(Action::Chat(format!("{cmd} {epoch}")));
                 Some("Запрос отправлен".into())
             }
+            Op::Driver(id,epoch)=>{
+                self.actions.push(Action::Chat(format!("/story drive {id} {epoch}")));
+                Some("Голос отправлен".into())
+            }
             Op::Crew(action,epoch) => {
                 self.actions.push(Action::Chat(format!("/story {action} {epoch}")));
                 Some("Запрос отправлен".into())
@@ -1508,11 +1513,23 @@ impl Menu {
                                         "После согласия всех пропустите ролик вручную.",Op::Crew("skip",epoch)));
                                 }
                             } else if watching==0 && phase==1 {
+                                let driver=mission::elected();
+                                if driver!=0 {
+                                    let label=players.iter().find(|p|p.id==driver).map_or("Ты",|p|p.name);
+                                    rows.push(row("Водитель",Kind::Info,label,"Остальные следуют за выбранным водителем.",Op::None));
+                                }
                                 rows.push(row(format!("Этап {next} · все готовы"),Kind::Info,"Старт","Запустите задание в игре.",Op::None));
                                 rows.push(row("Сообщить о провале",Kind::Act,"Повтор","Сбросит подтверждения всей группы.",Op::Crew("fail",epoch)));
                             } else if watching==0 {
-                                rows.push(row(if phase==2 {"Готов к повтору"} else {"Готов к старту"},Kind::Act,format!("{ready}/{size}"),
-                                    "Выберите одно задание. Дождитесь сигнала группы.",Op::Crew("ready",epoch)));
+                                let votes=mission::ballot().filter(|v|v[0]==epoch).unwrap_or_default();
+                                let title=if votes[5]==1 {"Ничья · переголосуйте"} else if phase==2 {"Повтор · кто ведёт?"} else {"Кто ведёт?"};
+                                rows.push(row(title,Kind::Info,format!("{ready}/{size}"),"Выбор водителя подтверждает готовность.",Op::None));
+                                let me=crate::game::LOCAL_ID.load(std::sync::atomic::Ordering::Relaxed);
+                                for id in 1..=3u8 {
+                                    let label=if id==me {"Я"} else if let Some(p)=players.iter().find(|p|p.id==id){p.name}else{continue};
+                                    rows.push(row(format!("№{id}  {label}"),Kind::Act,format!("{} / {size}",votes[id as usize+1]),
+                                        "Enter — голосовать. При ничьей голосуем повторно.",Op::Driver(id,epoch)));
+                                }
                                 if ready>0 {
                                     rows.push(row("Снять готовность",Kind::Act,"","Отменить свой голос.",Op::Crew("withdraw",epoch)));
                                 }

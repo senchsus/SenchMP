@@ -134,17 +134,14 @@ impl Server {
         let size=world.size();
         let sync_changed = world.sync.tick(count,size,now);
         world.watching=count;
-        if sync_changed && !refresh {
-            let text = world.sync.message();
-            self.broadcast(super::Event::Chat{id:0,text},None);
-        }
+
         if changed || (refresh && count>0) {
             let text=if count==0 {"Crew scene: timer released".to_owned()}
                 else {format!("Crew scene: {count}/{size} watching - crew timer paused")};
             self.broadcast(super::Event::Chat{id:0,text},None);
         }
         if cancelled {self.crew_status();}
-        if refresh {
+        if refresh || sync_changed {
             self.story_command(0,"/story",now);
             let colors=self.trio.as_ref().unwrap().colors.clone();
             for (id,rgb) in colors { self.broadcast(super::Event::Chat{id:0,text:format!("Tag {id} {rgb:06X}")},None); }
@@ -405,6 +402,15 @@ impl Server {
         let size=w.size();
         let viewers=w.viewers(now);
         let mut notify=w.sync.tick(viewers,size,now) || id==0;
+        if let Some((who,token))=text.strip_prefix("/story drive ").and_then(|v|v.split_once(' ')) {
+            if let (Ok(candidate),Ok(epoch))=(who.parse::<u8>(),token.parse::<u64>()){
+                let ids:Vec<_>=crew.iter().map(|(i,_)|*i).collect();
+                if ids.len()==size && viewers==0 && w.sync.pick(id,candidate,epoch,&ids,now){
+                    w.clear_votes();
+                    notify=true;
+                }
+            }
+        }
         if let Some((action,token)) = text.strip_prefix("/story ").and_then(|s|s.split_once(' ')) {
             if let Ok(epoch)=token.parse::<u64>() {
                 if crew.iter().any(|(i,_)|*i==id) && w.stage(&crew).is_some()
@@ -441,6 +447,7 @@ impl Server {
             if let Some(p)=self.players.get_mut(&i) {
                 p.conn.send_event(super::Event::Chat{id:0,text});
                 p.conn.send_event(super::Event::Chat{id:0,text:w.sync.message()});
+                p.conn.send_event(super::Event::Chat{id:0,text:w.sync.ballot()});
             }
         }
         self.crew_status();

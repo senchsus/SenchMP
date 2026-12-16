@@ -15,6 +15,8 @@ pub(super) struct Probe {
 }
 
 impl Probe {
+    pub(super) fn active(&self)->bool { self.view.active && !self.view.scene }
+    pub(super) fn scripted(&self)->bool {self.view.active || self.view.scene}
     pub(super) fn protect(&self)->bool { self.view.active || self.view.scene || self.candidate.is_some() }
     pub(super) fn local_points(&self)->&[[f32;3]] {&self.view.points}
 }

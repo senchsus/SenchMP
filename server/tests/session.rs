@@ -1284,19 +1284,25 @@ fn trio_retry_keeps_stage_until_every_new_confirmation() {
     let token=|w:&World|latest(w,0,"Crew sync: ").split_whitespace().nth(2).unwrap().to_string();
     send(&mut w,0,"/story".into());
     let first=token(&w);
-    for i in [2,0,1] {send(&mut w,i,format!("/story ready {first}"));}
+    for (i,pick) in [(2,1),(0,3),(1,3)] {send(&mut w,i,format!("/story drive {pick} {first}"));}
     let playing=token(&w);
     assert_ne!(first,playing);
+    for i in 0..3 {
+        assert_eq!(latest(&w,i,"Crew driver:"),format!("Crew driver: {playing} 3 0 0 0 0"));
+    }
     for i in [0,1] {send(&mut w,i,format!("/story confirm 1 {playing}"));}
     assert_eq!(latest(&w,2,"Story log:"),"Story log: 0 1 2");
     send(&mut w,2,format!("/story fail {playing}"));
     let retry=token(&w);
     for i in 0..3 {
         assert_eq!(latest(&w,i,"Story log:"),"Story log: 0 1 0");
-        send(&mut w,i,format!("/story ready {retry}"));
+        send(&mut w,i,format!("/story drive 2 {retry}"));
     }
     let second=token(&w);
     assert_ne!(second,playing);
+    for i in 0..3 {
+        assert_eq!(latest(&w,i,"Crew driver:"),format!("Crew driver: {second} 2 0 0 0 0"));
+    }
     send(&mut w,2,format!("/story confirm 1 {playing}"));
     for i in [0,1] {send(&mut w,i,format!("/story confirm 1 {second}"));}
     assert_eq!(latest(&w,2,"Story log:"),"Story log: 0 1 2");

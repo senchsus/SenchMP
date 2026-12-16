@@ -30,6 +30,7 @@ pub fn crew_size()->usize { SIZE.load(std::sync::atomic::Ordering::Relaxed) }
 pub fn reset(){
     SIZE.store(3,std::sync::atomic::Ordering::Relaxed);
     let _=take();
+    if let Ok(mut slot)=DRIVER.lock(){*slot=None;}
     if let Ok(mut state)=BANK.lock(){*state=None;}
     if let Ok(mut state)=SYNC.lock(){*state=None;}
     if let Ok(mut log)=STORY.lock(){*log=None;}
@@ -237,4 +238,43 @@ pub fn receive_bank(text:&str)->Option<String> {
     if balance>old[0] {Some(format!("Награда SenchMP +{} · Баланс {balance}",balance-old[0]))}
     else if votes>0 {Some(format!("Сон на 8 часов · {votes}/{size} · Ответь в F8"))}
     else {None}
+}
+
+static DRIVER:Mutex<Option<[u64;6]>>=Mutex::new(None);
+pub fn ballot()->Option<[u64;6]>{*DRIVER.lock().ok()?}
+pub fn elected()->u8 {
+    match (coordination(),ballot()) {
+        (Some([epoch,1,..]),Some([e,id,..])) if epoch==e=>id as u8,
+        _=>0,
+    }
+}
+pub fn receive_driver(text:&str)->Option<String>{
+    let mut fields=text.strip_prefix("Crew driver: ")?.split_ascii_whitespace();
+    let mut values=[0u64;6];
+    for v in &mut values {*v=fields.next()?.parse().ok()?;}
+    let [epoch,id,a,b,c,tied]=values;
+    if fields.next().is_some() || id>3 || a>3 || b>3 || c>3 || a+b+c>3 || tied>1{return None;}
+    let mut slot=DRIVER.lock().ok()?;
+    if slot.is_some_and(|s|s[0]>epoch || s==values){return None;}
+    let old=slot.replace(values);
+    if tied==1{return Some("Ничья. Выберите водителя заново в F8.".into());}
+    if id!=0 && old.is_none_or(|v|v[1]!=id){return Some(format!("Водитель №{id}. Можно начинать."));}
+    if a+b+c>0 {return Some(format!("Голосование за водителя в F8 · {}/{}",a+b+c,crew_size()));}
+    None
+}
+
+pub fn same_cockpit(pilot:u8,me:u8,peer:u8,seat:u8,model:u32,local_model:u32,distance:f32,lost:bool)->bool {
+    pilot!=0 && me!=0 && me!=peer && !lost && seat==0 && model!=0 && model==local_model
+        && distance.is_finite() && distance<=12.
+}
+
+#[test]
+fn shared_seat_rejects_normal_passengers_and_unrelated_vehicles(){
+    assert!(same_cockpit(1,2,1,0,9,9,2.,false));
+    assert!(same_cockpit(1,1,2,0,9,9,2.,false));
+    assert!(!same_cockpit(0,1,2,0,9,9,2.,false));
+    assert!(!same_cockpit(1,1,2,2,9,9,2.,false));
+    assert!(!same_cockpit(1,1,2,0,8,9,2.,false));
+    assert!(!same_cockpit(1,1,2,0,9,9,15.,false));
+    assert!(!same_cockpit(1,1,2,0,9,9,2.,true));
 }

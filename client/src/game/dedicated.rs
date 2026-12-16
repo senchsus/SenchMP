@@ -1971,6 +1971,19 @@ impl World {
                 car.remove();
             }
         }
+        // Only suppress collisions between player copies. The world and story NPCs
+        // keep their normal physics. The native lasts one frame, so no sticky state.
+        let ghost_pair=if local_ok && super::trio() && self.mission_probe.scripted() {
+            self.native(N_SET_ENTITY_NO_COLLISION_ENTITY)
+        } else {None};
+        let pilot=if ghost_pair.is_some() && self.mission_probe.active() {
+            super::mission::elected()
+        } else {0};
+        let cockpit_me=super::LOCAL_ID.load(Relaxed);
+        let shared_cockpit=if pilot!=0 && cockpit_me!=0 && INTERACTIVE.load(Relaxed) {
+            unsafe { engine::ped_vehicle(local) }.filter(|&ptr|
+                super::vehicle::seat_of(super::mem::base(),ptr,local)==Some(0))
+        }else{None};
         let n_stand_still = self.native(N_TASK_STAND_STILL);
         let (n_jump, n_climb, n_duck) = (self.native(N_TASK_JUMP), self.native(N_TASK_CLIMB), self.native(N_TASK_DUCK));
         for p in peers.iter_mut() {
@@ -2069,6 +2082,14 @@ impl World {
             }
             let n_can_ragdoll = self.native(trainer::N_SET_PED_CAN_RAGDOLL);
             if let Some(actor) = self.actors.get_mut(&p.id) {
+                if let Some(native)=ghost_pair.filter(|_|actor.live() && actor.ptr!=local){
+                    unsafe {
+                        let remote=Handle(engine::script_handle(actor.ptr));
+                        let mine=Handle(engine::script_handle(local));
+                        cmd::invoke(native,Args::new().handle(remote).handle(mine).bool(true),0);
+                        cmd::invoke(native,Args::new().handle(mine).handle(remote).bool(true),0);
+                    }
+                }
                 if !actor.own_outfit && actor.outfit.is_none() && actor.live() {
                     if let Some(items) = super::REMOTE_OUTFITS.lock().ok().and_then(|m| m.get(&p.id).cloned()).filter(|i| !i.is_empty()) {
                         actor.stream_items(&items);
@@ -2244,6 +2265,33 @@ impl World {
                     continue;
                 }
                 if let Some(v) = p.vehicle {
+                    // Each local script keeps its own driver's seat. Mirror the
+                    // network actor there without asking the engine for an extra seat.
+                    if let (Some(ptr),Some(native))=(shared_cockpit,ghost_pair) {
+                        let target=Vec3::new(v.pos[0] as f32,v.pos[1] as f32,v.pos[2] as f32);
+                        let here=unsafe {engine::position(ptr)};
+                        if super::mission::same_cockpit(pilot,cockpit_me,p.id,v.seat,v.model,
+                            super::vehicle::model_hash(ptr),here.distance(target),p.lost || p.dead)
+                            && actor.live() && unsafe {engine::ped_vehicle(actor.ptr)}.is_none() {
+                            unsafe {
+                                let body=Handle(engine::script_handle(actor.ptr));
+                                let car=Handle(engine::script_handle(ptr));
+                                cmd::invoke(native,Args::new().handle(body).handle(car).bool(true),0);
+                                let seat=engine::position(local);
+                                engine::set_ped_position(actor.ptr,seat,true);
+                                engine::set_entity_heading(actor.ptr,engine::heading(local));
+                                if p.id==pilot && cockpit_me!=pilot && v.vel.iter().all(|n|n.is_finite() && n.abs()<500.) && v.rot.iter().all(|n|n.is_finite()) {
+                                    let h=quat_heading(v.rot);
+                                    if h.is_finite(){engine::set_entity_heading(ptr,h);}
+                                    engine::set_velocity(ptr,Vec3::new(
+                                        v.vel[0]+(target.x-here.x).clamp(-5.,5.),
+                                        v.vel[1]+(target.y-here.y).clamp(-5.,5.),
+                                        v.vel[2]+(target.z-here.z).clamp(-5.,5.)));
+                                }
+                            }
+                            continue;
+                        }
+                    }
                     // A70: in a vehicle: the car follows their transform, the body sits in it.
                     let body = actor.ptr;
                     self.drive_car(p.id, p.driver, &v, body, p.velocity);

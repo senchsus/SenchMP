@@ -64,3 +64,7 @@
 ## Профили, сон и деньги
 
 Проверки guest_at_two_percent_keeps_personal_thirty_nine, duo_sleep_advances_once_only_after_both_agree, sleep_requires_unanimity_and_expires и story_log_round_trip_with_and_without_rally выполняются на тестовых данных. Для подтверждения в игре нужны проверка фактического каталога VODKA, автосохранение после импорта, возврат исходного слота, проверка часов у всех игроков и повторное подключение. Совместное прохождение оригинальных заданий остаётся открытым.
+
+## Выбор водителя и возврат профиля
+
+Проверки driver_revote_after_tie_and_failure, trio_retry_keeps_stage_until_every_new_confirmation, shared_seat_rejects_normal_passengers_and_unrelated_vehicles и damaged_guest_does_not_block_solo_recovery. Для двух ПК проверить возврат личного профиля при нормальном выходе и перезапуске лаунчера, место обязательного NPC, смену пилота при повторе и возврат столкновений после задания. Баллы за эти проверки пока не начислены.

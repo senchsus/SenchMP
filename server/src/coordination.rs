@@ -9,6 +9,9 @@ pub(super) struct Coordination {
     phase: Phase,
     pub(super) epoch: u64,
     ready: BTreeSet<u8>,
+    choices: std::collections::BTreeMap<u8,u8>,
+    driver:u8,
+    tied:bool,
     skip: BTreeSet<u8>,
     all_watching: bool,
     since: Option<u64>,
@@ -33,6 +36,8 @@ impl Coordination {
         }
         self.all_watching = all;
         self.ready.clear();
+        self.choices.clear();
+        self.tied=false;
         self.skip.clear();
         self.since = None;
         self.epoch = self.epoch.wrapping_add(1);
@@ -42,7 +47,7 @@ impl Coordination {
     pub(super) fn act(&mut self, id:u8, action:&str, epoch:u64, size:usize, viewers:usize, now:u64) -> bool {
         if self.epoch != epoch { return false; }
         match action {
-            "ready" if viewers == 0 && self.phase != Phase::Playing => {
+            "ready" if self.choices.is_empty() && viewers == 0 && self.phase != Phase::Playing => {
                 if !self.ready.insert(id) { return false; }
                 self.since.get_or_insert(now);
                 if self.ready.len() == size {
@@ -56,11 +61,41 @@ impl Coordination {
             }
             "skip" if self.all_watching && viewers == size => return self.skip.insert(id),
             "withdraw" if self.ready.remove(&id) => {
+                self.choices.remove(&id);
                 if self.ready.is_empty() { self.since = None; }
             }
             _ => return false,
         }
         true
+    }
+
+    pub(super) fn pick(&mut self,id:u8,candidate:u8,epoch:u64,crew:&[u8],now:u64)->bool {
+        if self.epoch!=epoch || self.phase==Phase::Playing || self.all_watching ||
+            !crew.contains(&id) || !crew.contains(&candidate) || !(1..=3).contains(&candidate) ||
+            self.choices.get(&id)==Some(&candidate) {return false;}
+        if self.choices.is_empty(){self.ready.clear();}
+        self.since.get_or_insert(now);
+        self.tied=false;
+        self.choices.insert(id,candidate);
+        self.ready.insert(id);
+        if self.choices.len()==crew.len(){
+            let winner=crew.iter().copied().find(|c|self.choices.values().filter(|v|*v==c).count()*2>crew.len());
+            let phase=self.phase;
+            self.reset();
+            if let Some(w)=winner {
+                self.driver=w;
+                self.phase=Phase::Playing;
+            }else{
+                self.phase=phase;
+                self.tied=true;
+            }
+        }
+        true
+    }
+
+    pub(super) fn ballot(&self)->String {
+        let n=|id:u8|self.choices.values().filter(|&&v|v==id).count();
+        format!("Crew driver: {} {} {} {} {} {}",self.epoch,self.driver,n(1),n(2),n(3),self.tied as u8)
     }
 
     pub(super) fn message(&self) -> String {
@@ -104,4 +139,29 @@ fn skip_needs_every_viewer_and_expires_with_scene() {
     assert!(c.skip.is_empty());
     assert!(c.tick(3,3,5));
     assert!(!c.act(1,"skip",1,3,3,6));
+}
+
+#[test]
+fn driver_revote_after_tie_and_failure() {
+    let mut c=Coordination::default();
+    let duo=&[1,2];
+    assert!(!c.pick(1,3,0,duo,0));
+    assert!(c.pick(1,1,0,duo,0));
+    assert!(!c.pick(1,1,0,duo,0));
+    assert!(c.pick(2,2,0,duo,1));
+    assert!(c.tied);
+    assert!(!c.pick(1,1,0,duo,2));
+    assert!(c.pick(1,2,1,duo,3));
+    assert!(c.pick(2,2,1,duo,4));
+    assert_eq!(c.driver,2);
+    assert!(c.act(2,"fail",2,2,0,5));
+    assert_eq!(c.driver,0);
+    for id in duo {assert!(c.pick(*id,1,3,duo,6));}
+    assert_eq!(c.driver,1);
+    c.reset();
+    for (id,v) in [(1,3),(2,2),(3,3)] {assert!(c.pick(id,v,c.epoch,&[1,2,3],7));}
+    assert_eq!(c.driver,3);
+    c.tick(3,3,8);
+    c.tick(0,3,9);
+    assert_eq!(c.driver,3);
 }

@@ -352,6 +352,12 @@ impl Session {
             FromNet::Event(Event::Chat { id, text }) => {
                 if id==0 && crate::game::trio() {
                     if crate::game::receive_color(&text){return None;}
+                    if text.starts_with("Crew driver: ") {
+                        let summary=crate::game::mission::receive_driver(&text)?;
+                        #[cfg(windows)]
+                        crate::game::dedicated::announce(std::iter::once(summary.clone()));
+                        return Some(summary);
+                    }
                     if text.starts_with("Crew bank: ") {
                         let summary=crate::game::mission::receive_bank(&text)?;
                         #[cfg(windows)]
