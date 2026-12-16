@@ -3,7 +3,7 @@ use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Layout, Margin, RichText, Sense, Stroke,
     StrokeKind, TextureHandle, Ui,
 };
-use senchmp_launcher::{config, host, update, servers};
+use senchmp_launcher::{config, host, update, servers, saves};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -201,6 +201,8 @@ struct Duo {
     result:String,
 }
 struct App {
+    prepared: Option<bool>,
+    data_root:Option<PathBuf>,
     lan: servers::ServerList,
     check: Option<std::thread::JoinHandle<Result<Option<update::Setup>,String>>>,
     download: Option<std::thread::JoinHandle<Result<PathBuf,String>>>,
@@ -244,7 +246,8 @@ impl App {
                 }
             }
         }
-        Self{lan:Default::default(),check:Some(std::thread::spawn(update::check_setup)),
+        let data_root=duo.folder.as_ref().and_then(|root|std::fs::read_to_string(root.join("SenchMP-save-root.txt")).ok()).map(PathBuf::from);
+        Self{prepared:None,data_root,lan:Default::default(),check:Some(std::thread::spawn(update::check_setup)),
             download:None,offer:None,prompt:false,status:"Проверяем GitHub…".into(),duo,saved:s.clone(),trio:s.trio,s,logo,tab:0,
             dll:Some(release.join("mods/senchmp.dll")).filter(|p|p.is_file()),
             server_exe:Some(release.join("server/senchmp-server.exe")).filter(|p|p.is_file()),
@@ -361,12 +364,62 @@ impl App {
             if !valid_root(&dir){
                 self.duo.notice=Some((BAD(),"Нужны vodka.exe и vodka-launcher.exe. Выбери папку VODKA.".into()));return;
             }
+            self.prepared=None;
+            self.data_root=std::fs::read_to_string(dir.join("SenchMP-save-root.txt")).ok().map(PathBuf::from);
             self.duo.folder=Some(dir.clone());self.duo.password.clear();self.duo.result.clear();self.duo.ping=None;
             let file=folder_file();
             if let Some(parent)=file.parent(){let _=std::fs::create_dir_all(parent);}
             self.duo.notice=std::fs::write(file,dir.to_string_lossy().as_bytes()).err().map(|e|(WARN(),format!("Не удалось запомнить путь. {e}")));
         }
     }
+    fn save_panel(&mut self,ui:&mut Ui) {
+        let Some(root)=self.duo.folder.clone() else {return;};
+        let data=self.data_root.clone().unwrap_or_else(||root.clone());
+        section(ui,"Сохранения","Ведущий играет в личном профиле. У гостя отдельная копия. Переключай только при закрытой игре.");
+        ui.label(text(data.display().to_string(),14.,SILVER()));
+        let mode=saves::profile(&data).ok();
+        let guest=matches!(mode,Some(saves::Profile::Coop | saves::Profile::Interrupted));
+        if guest {
+            ui.label(strong("Личный сейв отложен. Перед соло верни его.",16.,WARN()));
+        }
+        if self.server.is_some(){return;}
+        if !guest && button(ui,"Выбрать папку с data").clicked() {
+            if let Some(dir)=pick_folder("Папка с data/7952987A/saves") {
+                let result=saves::checked_profile(&dir).and_then(|_|std::fs::write(root.join("SenchMP-save-root.txt"),dir.to_string_lossy().as_bytes()));
+                match result {
+                    Ok(())=>{self.data_root=Some(dir);self.prepared=None;self.duo.notice=None;}
+                    Err(e)=>self.duo.notice=Some((BAD(),e.to_string())),
+                }
+            }
+        }
+        if guest && button(ui,"Вернуть личный сейв").clicked() {
+            let result=(||->std::io::Result<()>{
+                if senchmp_launcher::game_running(){return Err(std::io::Error::other("Закрой игру."));}
+                self.prepared=None;
+                let file=root.join("mods/sench-trio.toml");
+                if file.try_exists()? {
+                    let dir=saves::free_dir(&root.join("mods-off"),&format!("guest-{}",senchmp_launcher::join::stamp()));
+                    std::fs::create_dir_all(&dir)?;
+                    std::fs::rename(file,dir.join("sench-trio.toml"))?;
+                }
+                saves::switch_profile(&data,mode.unwrap())?;
+                Ok(())
+            })();
+            self.duo.notice=Some(match result {Ok(())=>(GOOD(),"Личный сейв возвращён. Для соло отключи моды.".into()),Err(e)=>(BAD(),e.to_string())});
+            return;
+        }
+        if mode==Some(saves::Profile::Coop) {
+            ui.label(text("Импорт заменит гостевую копию. Предыдущая останется в резервной папке.",14.,SILVER()));
+            if button(ui,"Импортировать сейв ведущего").clicked() {
+                if let Some(dir)=pick_folder("Копия папки 0009000000000001 ведущего") {
+                    let result=if senchmp_launcher::game_running(){Err(std::io::Error::other("Закрой игру."))}
+                        else {saves::import_guest(&data,&dir)};
+                    self.duo.notice=Some(match result {Ok(())=>(GOOD(),"Сейв импортирован в гостевой профиль.".into()),Err(e)=>(BAD(),e.to_string())});
+                }
+            }
+        }
+    }
+
     fn launch(&mut self){
         let result=(||->Result<(),String>{
             let root=self.duo.folder.as_ref().ok_or("Сначала выбери папку VODKA.")?;
@@ -377,6 +430,12 @@ impl App {
                 if !root.join(file).is_file(){return Err(format!("Нет {file}. Проверь раздел VODKA."));}
             }
             if senchmp_launcher::game_running(){return Err("Игра уже запущена.".into());}
+            let hosting=self.prepared.ok_or("Сначала запусти сервер или настрой клиент в этом сеансе.")?;
+            let data=self.data_root.as_deref().unwrap_or(root);
+            let mode=saves::checked_profile(data).map_err(|e|e.to_string())?;
+            if hosting!=self.server.is_some() || mode==saves::Profile::Interrupted || (mode==saves::Profile::Coop)==hosting {
+                return Err("Профиль изменился. Настрой подключение заново.".into());
+            }
             std::process::Command::new(root.join("vodka-launcher.exe")).current_dir(root).spawn().map_err(|e|e.to_string())?;
             Ok(())
         })();
@@ -555,6 +614,7 @@ impl App {
 
         ui.label(text(&self.duo.result,14.,SILVER()));
     });
+    ui.label(text(if hosting {"Сервер использует твой личный сейв. Сначала создаётся резервная копия."} else {"Настройка переключает игру на гостевую копию. Импорт и возврат личного сейва в разделе VODKA."},14.,WARN()));
     section(ui,"Запуск игры","После настройки открой VODKA и включи нативные моды. В свободном мире подключение автоматическое. Ведущий оставляет Sench MP открытым.");
     if button(ui,"Открыть VODKA").clicked(){self.launch();}
  }
@@ -572,13 +632,18 @@ impl App {
                 return Err("Выбери свой адрес Radmin из списка.".into());
             }
         }
+        self.prepared=None;
+        if senchmp_launcher::game_running(){return Err("Закрой игру перед настройкой.".into());}
+        let data=self.data_root.as_deref().unwrap_or(root);
+        saves::prepare_session(data,self.duo.hosting).map_err(|e|format!("Сохранения: {e} Открой раздел VODKA."))?;
         host::install_duo(root,dll,&config).map_err(|e|e.to_string())?;
-        if !self.duo.hosting {return Ok("Клиент настроен. Проверь связь и запусти игру.".into());}
+        if !self.duo.hosting {self.prepared=Some(false);return Ok("Гостевой профиль активен. После игры верни личный в разделе VODKA.".into());}
         let hs=host::HostSettings{bind:addr.ip().to_string(),port:addr.port(),password:self.duo.password.clone(),
             trio:true,duo:!self.trio,max_players:if self.trio {3}else{2},pvp:"off".into(),..Default::default()};
         let server=host::Server::start(self.server_exe.as_ref().unwrap(),&hs).map_err(|e|e.to_string())?;
         self.server_bind=hs.bind.clone();
         self.duo.password.clear();
+        self.prepared=Some(true);
         self.server=Some(server);
         
         
@@ -625,7 +690,7 @@ impl eframe::App for App {
                     6=>{title(ui,"Настройки");section(ui,"Обновления","Проверяем GitHub при запуске. Установка только с твоего согласия.");a.updates(ui);}
                     1|2=>a.network(ui),
                     3=>a.profile(ui),
-                    4=>{title(ui,"VODKA");a.files(ui);section(ui,"Папки","Для обновления закрой игру. Не передавай файлы настроек с паролем.");
+                    4=>{title(ui,"VODKA");a.files(ui);a.save_panel(ui);section(ui,"Папки","Для обновления закрой игру. Не передавай файлы настроек с паролем.");
                         if let Some(dir)=&a.duo.folder{if button(ui,"Папка игры").clicked(){open_folder(dir);}}
                         if button(ui,"Папка Sench MP").clicked(){open_folder(&a.release);}
                     }

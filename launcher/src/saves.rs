@@ -847,3 +847,80 @@ fn shared_story_preserves_coop_progress_and_archives_old_solo() {
     assert_eq!(profile(root).unwrap(),Profile::Original);
     assert_eq!(slots(&active)[0].title.as_deref(),Some("Solo 40"));
 }
+
+/// Validate the actual data tree before switching. Never create an empty profile
+/// when this VODKA build stores its saves somewhere else.
+pub fn checked_profile(root:&Path)->io::Result<Profile>{
+    for path in [root.to_owned(),root.join("data"),root.join("data").join(TITLE_ID),larp_saves(root)] {
+        if !plain_dir(&path)? {return Err(io::Error::other("Не найдена папка data с сохранениями. Выбери её родительскую папку."));}
+    }
+    let p=profile(root)?;
+    if p!=Profile::Interrupted { checked_story(&larp_saves(root).join(USER))?; }
+    Ok(p)
+}
+
+pub fn prepare_session(root:&Path,hosting:bool)->io::Result<()> {
+    let p=checked_profile(root)?;
+    if p==Profile::Interrupted {return Err(io::Error::other("Сначала восстанови личный профиль."));}
+    if hosting {
+        if p==Profile::Coop {return Err(io::Error::other("Верни личный профиль перед созданием сервера."));}
+        plain_dir(&backups_dir(root))?;
+        let copy=backup_now(root,&format!("host-{}",crate::join::stamp()))?;
+        checked_story(&copy.join(USER))?;
+    } else if p!=Profile::Coop {
+        switch_profile(root,p)?;
+    }
+    Ok(())
+}
+
+/// Activate a manually supplied story copy only in the guest sandbox.
+/// Keep the previous guest save as a backup. Never replace the parked original.
+pub fn import_guest(root:&Path,source:&Path)->io::Result<()> {
+    use std::fs;
+    if checked_profile(root)?!=Profile::Coop {return Err(io::Error::other("Сначала включи гостевой профиль."));}
+    checked_story(source)?;
+    let base=root.canonicalize()?;
+    let src=source.canonicalize()?;
+    if src.starts_with(&base) || base.starts_with(&src) {return Err(io::Error::other("Выбери отдельную копию вне папки игры."));}
+    let stage=free_dir(&parked(root),"import");
+    fs::create_dir(&stage)?;
+    copy_dir(&src,&stage)?;
+    checked_story(&stage)?;
+    plain_dir(&backups_dir(root))?;
+    fs::create_dir_all(backups_dir(root))?;
+    let old=free_dir(&backups_dir(root),&format!("guest-{}",crate::join::stamp()));
+    fs::create_dir(&old)?;
+    let active=larp_saves(root).join(USER);
+    let backup=old.join(USER);
+    fs::rename(&active,&backup)?;
+    if let Err(e)=fs::rename(&stage,&active){
+        fs::rename(&backup,&active)?;
+        return Err(e);
+    }
+    Ok(())
+}
+
+#[test]
+fn guest_at_two_percent_keeps_personal_thirty_nine() {
+    let home=tempfile::tempdir().unwrap();
+    let friend=tempfile::tempdir().unwrap();
+    let root=home.path();
+    assert!(prepare_session(root,false).is_err());
+    let mine=tests::make_save(&larp_saves(root),"Solo 39%");
+    std::fs::write(mine.join("personal"),b"unchanged").unwrap();
+    let donor=tests::make_save(friend.path(),"Friend 2%");
+    let title=||newest_story(&slots(&mine)).unwrap().title.clone().unwrap();
+    assert!(import_guest(root,&donor).is_err());
+    prepare_session(root,false).unwrap();
+    assert!(prepare_session(root,true).is_err());
+    import_guest(root,&donor).unwrap();
+    assert_eq!(title(),"Friend 2%");
+    tests::make_save(&larp_saves(root),"Guest 3%");
+    switch_profile(root,Profile::Coop).unwrap();
+    assert_eq!(title(),"Solo 39%");
+    assert_eq!(std::fs::read(mine.join("personal")).unwrap(),b"unchanged");
+    prepare_session(root,true).unwrap();
+    prepare_session(root,false).unwrap();
+    assert_eq!(title(),"Guest 3%");
+    assert_eq!(newest_story(&slots(&donor)).unwrap().title.as_deref(),Some("Friend 2%"));
+}
