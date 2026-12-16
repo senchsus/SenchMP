@@ -1,10 +1,10 @@
 [package]
 name = "senchmp-launcher"
-version = "3.0.1"        # the launcher's own version (separate from the mod's 0.<m>.<n>)
+version = "4.0.0"        # the launcher's own version (separate from the mod's 0.<m>.<n>)
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false
-description = "Sench MP Launcher: set up larp (the CNF build), join or host a Sench MP session"
+description = "Sench MP — совместная игра через VODKA"
 
 # Its own workspace, so the mod's builds (root Cargo.toml) and its CI are untouched.
 [workspace]
