@@ -102,7 +102,7 @@ jobs:
 
   release_ru:
     needs: duo
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Sench MP for VODKA'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Sench MP Launcher 4.0.0'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -129,14 +129,13 @@ jobs:
           cat > notes.md <<'END'
           **Скачайте SenchMP-Windows-x64.zip**. Один архив для ведущего и друзей.
 
-          Убран вызов проверки кат-сцены, на котором VODKA вылетала при загрузке мира до подключения. Новый русский лаунчер для VODKA, режимы Дуо и Трио, меню F8 на русском. При загрузке возможна пауза задания.
+          Новый русский лаунчер с отдельными экранами для ведущего и друзей. Профиль с цветом ника, проверка установки VODKA, дуо и трио, проверка связи и автоматический вход после загрузки свободного мира.
 
-          Распакуйте архив полностью. При обновлении закройте игру, замените DLL в VODKA/mods и сохраните свой sench-trio.toml. Не передавайте конфиг с паролем.
-          Для новой игры откройте SenchMP-Launcher.exe → Играть → Дуо или Трио, укажите папку с vodka.exe, адрес ведущего, пароль и разные ники. Запустите VODKA с нативными модами. Через 10 секунд в свободном мире после пролога нажмите Ctrl + F5.
+          Распакуйте архив полностью. При обновлении сохраните резервную копию папки server. Откройте SenchMP-Launcher.exe, укажите папку VODKA и настройте профиль. Ведущий выбирает «Создать сервер», друзья — «Подключиться». [Инструкция](https://github.com/senchsus/SenchMP/blob/launcher-4.0.0/SenchMP/README.md)
 
           Экспериментальная сборка. Проверка на двух игровых ПК не завершена. Сюжетные сохранения между ПК не копируются.
           END
           echo >> notes.md
           echo "SHA-256: $(sha256sum "$archive" | cut -d' ' -f1)" >> notes.md
-          gh release create sench-ru-2026.12.15 "$archive" --target "$BUILD_SHA" --title "Sench MP · Русская версия для VODKA" --notes-file notes.md --latest
-          gh release view sench-ru-2026.12.15 --json assets --jq '.assets[].name' | grep -Fx "$archive"
+          gh release create launcher-4.0.0 "$archive" --target "$BUILD_SHA" --title "Sench MP 4.0 · VODKA" --notes-file notes.md --latest
+          gh release view launcher-4.0.0 --json assets --jq '.assets[].name' | grep -Fx "$archive"
