@@ -1206,7 +1206,7 @@ impl Menu {
                 Some("Введи X, Y, Z и нажми Enter".into())
             }
             Op::Rest(yes,epoch) => {
-                let cmd=if yes {"/sleep"} else {"/awake"};
+                let cmd=if *yes {"/sleep"} else {"/awake"};
                 self.actions.push(Action::Chat(format!("{cmd} {epoch}")));
                 Some("Запрос отправлен".into())
             }
