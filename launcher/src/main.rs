@@ -8,5 +8,5 @@ fn main() {
     #[cfg(any(windows, feature = "preview"))]
     gui::run();
     #[cfg(not(any(windows, feature = "preview")))]
-    eprintln!("The Sench MP Launcher runs on Windows (larp is Windows only).");
+    eprintln!("Для запуска Sench MP нужна Windows.");
 }
