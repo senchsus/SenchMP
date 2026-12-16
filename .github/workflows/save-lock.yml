@@ -1,0 +1,16 @@
+name: Resolve launcher lock
+on: push
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          cd launcher
+          sed -i '/^\[dependencies\]/a ring = "0.17"' Cargo.toml
+          cargo metadata --format-version 1 > /dev/null
+          git diff -U1 Cargo.lock
