@@ -1,6 +1,6 @@
 [package]
 name = "senchmp-launcher"
-version = "4.0.0"        # the launcher's own version (separate from the mod's 0.<m>.<n>)
+version = "4.1.0"        # the launcher's own version (separate from the mod's 0.<m>.<n>)
 edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false

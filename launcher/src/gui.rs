@@ -3,7 +3,7 @@ use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Layout, Margin, RichText, Sense, Stroke,
     StrokeKind, TextureHandle, Ui,
 };
-use senchmp_launcher::{config, host};
+use senchmp_launcher::{config, host, update, servers};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -201,6 +201,12 @@ struct Duo {
     result:String,
 }
 struct App {
+    lan: servers::ServerList,
+    check: Option<std::thread::JoinHandle<Result<Option<update::Setup>,String>>>,
+    download: Option<std::thread::JoinHandle<Result<PathBuf,String>>>,
+    offer: Option<update::Setup>,
+    prompt: bool,
+    status: String,
     duo: Duo,
     s: Profile,
     saved: Profile,
@@ -238,11 +244,117 @@ impl App {
                 }
             }
         }
-        Self{duo,saved:s.clone(),trio:s.trio,s,logo,tab:0,
+        Self{lan:Default::default(),check:Some(std::thread::spawn(update::check_setup)),
+            download:None,offer:None,prompt:false,status:"Проверяем GitHub…".into(),duo,saved:s.clone(),trio:s.trio,s,logo,tab:0,
             dll:Some(release.join("mods/senchmp.dll")).filter(|p|p.is_file()),
             server_exe:Some(release.join("server/senchmp-server.exe")).filter(|p|p.is_file()),
             server:None,server_bind:String::new(),guest:String::new(),
             addresses:host::addresses(),release,last:Instant::now()}
+    }
+    fn lan_servers(&mut self, ui: &mut Ui) {
+        let lan = &mut self.lan;
+        lan.poll();
+        if lan.updated.is_none_or(|t| t.elapsed() >= Duration::from_secs(10)) {
+            lan.refresh(vec![], Some(7777));
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(if lan.busy() { 150 } else { 1000 }));
+        card(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(strong("Серверы в локальной сети", 18., INK()));
+                if lan.busy() { ui.spinner(); }
+                else if button(ui,"Обновить список").clicked() { lan.refresh(vec![],Some(7777)); }
+            });
+            let mut found = false;
+            egui::ScrollArea::vertical().id_salt("lan").max_height(172.).show(ui, |ui| {
+                for entry in &lan.entries {
+                    let Some(info) = &entry.info else {continue};
+                    let addr = entry.addr.to_string();
+                    if host::duo_endpoint(&addr).is_err() {continue}
+                    found = true;
+                    let full = info.players >= info.max_players;
+                    ui.separator();
+                    ui.push_id(entry.addr, |ui| ui.horizontal_wrapped(|ui| {
+                        ui.label(strong(info.name.chars().take(26).collect::<String>(),15.,INK()));
+                        ui.label(text(format!("{}  ·  {}/{}  ·  {} мс{}",addr,info.players,info.max_players,
+                            entry.ping_ms.unwrap_or_default(),if info.password {"  ·  Пароль"} else {""}),14.,SILVER()));
+                        if full { ui.label(text("Мест нет",14.,WARN())); }
+                        else if self.duo.address == addr { ui.label(text("Выбран",14.,GOOD())); }
+                        else if button(ui,"Выбрать").clicked() {
+                            self.duo.address = addr;
+                            self.duo.password.clear();
+                            self.duo.ping = None;
+                            self.duo.result.clear();
+                            self.duo.notice = None;
+                        }
+                    }));
+                }
+            });
+            if !found {
+                ui.label(text(if lan.busy() {"Ищем серверы…"} else {"Нет ответов на порту 7777. Можно ввести адрес вручную."},14.,SILVER()));
+            }
+        });
+    }
+
+    fn poll_updates(&mut self, ui:&mut Ui) {
+        if self.check.is_some() || self.download.is_some() {
+            ui.ctx().request_repaint_after(Duration::from_millis(200));
+        }
+        if self.check.as_ref().is_some_and(|job| job.is_finished()) {
+            match self.check.take().unwrap().join() {
+                Ok(Ok(new)) => {
+                    self.offer = new;
+                    self.prompt = self.offer.is_some();
+                    self.status = if self.prompt {"Есть обновление"} else {"Установлена последняя версия"}.into();
+                }
+                Ok(Err(e)) => self.status=e,
+                Err(_) => self.status="Ошибка проверки GitHub".into(),
+            }
+        }
+        if self.download.as_ref().is_some_and(|job| job.is_finished()) {
+            let result = self.download.take().unwrap().join().unwrap_or_else(|_| Err("Ошибка загрузки".into()))
+                .and_then(|path| {
+                    if self.server.is_some() || senchmp_launcher::game_running() {
+                        return Err("Закрой игру и останови сервер перед обновлением.".into());
+                    }
+                    let mut cmd = std::process::Command::new(path);
+                    if let Some(dir) = &self.duo.folder { cmd.arg(format!("/GAME={}",dir.display())); }
+                    cmd.spawn().map_err(|e| format!("Не удалось открыть установщик. {e}"))
+                });
+            match result {
+                Ok(_) => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
+                Err(e) => { self.status=e; self.prompt=true; }
+            }
+        }
+    }
+
+    fn updates(&mut self, ui:&mut Ui) {
+        card(ui,|ui| {
+            if let Some(setup) = self.offer.clone() {
+                ui.label(strong(format!("Доступна версия {}",setup.version),18.,ACCENT_TEXT()));
+                ui.label(text(&self.status,14.,SILVER()));
+                if self.download.is_none() {
+                    ui.horizontal_wrapped(|ui| {
+                        if button(ui,"Обновиться").clicked() {
+                            if self.server.is_some() || senchmp_launcher::game_running() {
+                                self.status="Закрой игру и останови сервер перед обновлением.".into();
+                            } else {
+                                self.status="Загрузка и проверка установщика…".into();
+                                self.download=Some(std::thread::spawn(move || setup.fetch()));
+                            }
+                        }
+                        if self.prompt && button(ui,"Позже").clicked() { self.prompt=false; }
+                    });
+                } else { ui.spinner(); }
+            } else {
+                ui.label(text(&self.status,15.,SILVER()));
+            }
+            if self.tab==6 && self.check.is_none() && self.download.is_none() && button(ui,"Проверить обновления").clicked() {
+                self.offer=None;
+                self.prompt=false;
+                self.status="Проверяем GitHub…".into();
+                self.check=Some(std::thread::spawn(update::check_setup));
+            }
+        });
     }
     fn pick_vodka(&mut self){
         if let Some(dir)=pick_folder("Папка с vodka.exe"){
@@ -259,6 +371,9 @@ impl App {
         let result=(||->Result<(),String>{
             let root=self.duo.folder.as_ref().ok_or("Сначала выбери папку VODKA.")?;
             for file in ["vodka.exe","vodka-launcher.exe","mods/senchmp.dll","mods/sench-trio.toml"]{
+                if file.ends_with(".toml") && !root.join(file).is_file() {
+                    return Err("Сначала запусти свой сервер или выбери «Подключиться» → «Настроить клиент».".into());
+                }
                 if !root.join(file).is_file(){return Err(format!("Нет {file}. Проверь раздел VODKA."));}
             }
             if senchmp_launcher::game_running(){return Err("Игра уже запущена.".into());}
@@ -283,6 +398,7 @@ impl App {
             self.duo.address=preferred(&self.addresses);
         }else{self.duo.address=self.guest.clone();}
     }
+    if tab==2 {self.lan.updated=None;}
     self.tab=tab;
  }
  fn home(&mut self,ui:&mut Ui){
@@ -303,7 +419,7 @@ impl App {
     pen.text(rect.min+egui::vec2(26.,112.),Align2::LEFT_TOP,if running{"Сервер запущен  ·  оставь лаунчер открытым"}else{"Дуо и трио   /   Локальная сеть или VPN"},FontId::proportional(15.),INK());
     ui.add_space(18.);
     ui.columns(2,|cols|{
-        for (i,(label,hint)) in [("Создать сервер","Выбери режим и пригласи друзей."),("Подключиться","Введи адрес и пароль ведущего.")].iter().enumerate(){
+        for (i,(label,hint)) in [("Создать сервер","Выбери режим и пригласи друзей."),("Подключиться","Выбери сервер или введи адрес.")].iter().enumerate(){
             card(&mut cols[i],|ui|{
                 ui.label(text(*hint,14.,SILVER()));ui.add_space(12.);
                 let label=if running && i==0{"Мой сервер"}else{*label};
@@ -365,6 +481,7 @@ impl App {
     let hosting=self.duo.hosting;
     title(ui,if hosting{"Мой сервер"}else{"Подключение"});
     ui.label(text("Войдите в общую сеть LAN или Radmin VPN. Используйте разные ники.",15.,SILVER()));
+    if !hosting {self.lan_servers(ui);}
     section(ui,"Участник","Ник и цвет можно изменить в профиле.");
     card(ui,|ui|{
         ui.add_enabled_ui(!running,|ui|{
@@ -471,6 +588,7 @@ impl App {
 }
 impl eframe::App for App {
     fn ui(&mut self,ui:&mut Ui,_frame:&mut eframe::Frame){
+        self.poll_updates(ui);
         if self.last.elapsed()>=Duration::from_secs(1){
             self.last=Instant::now();
             if let Some(code)=self.server.as_mut().and_then(|s|s.exited()){
@@ -489,7 +607,7 @@ impl eframe::App for App {
                 ui.label(strong("Sench MP",22.,INK()));
             });
             ui.add_space(28.);
-            for (i,label) in ["Главная","Создать сервер","Подключиться","Профиль","VODKA","Журнал"].iter().enumerate(){
+            for (i,label) in ["Главная","Создать сервер","Подключиться","Профиль","VODKA","Журнал","Настройки"].iter().enumerate(){
                 if i==3{ui.add_space(16.);ui.separator();ui.add_space(16.);}
                 let enabled=self.server.is_none()||i!=2;
                 let label=if i==1 && self.server.is_some(){"Мой сервер"}else{*label};
@@ -502,7 +620,9 @@ impl eframe::App for App {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PAGE())).show(ui,|ui|{
             self.page_frame(ui,|a,ui|{
                 if let Some((c,n))=&a.duo.notice{status_line(ui,*c,n);}
+                if a.tab!=6 && (a.prompt || a.download.is_some()) {a.updates(ui);}
                 match a.tab {
+                    6=>{title(ui,"Настройки");section(ui,"Обновления","Проверяем GitHub при запуске. Установка только с твоего согласия.");a.updates(ui);}
                     1|2=>a.network(ui),
                     3=>a.profile(ui),
                     4=>{title(ui,"VODKA");a.files(ui);section(ui,"Папки","Для обновления закрой игру. Не передавай файлы настроек с паролем.");

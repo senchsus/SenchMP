@@ -126,7 +126,9 @@ pub fn latest(list: &[Release], test: bool) -> Option<&Release> {
 fn curl() -> std::process::Command {
     #[allow(unused_mut)]
     // Windows 10 and 11 ship curl.exe in System32; elsewhere (the Linux preview) it's plain curl.
-    let mut c = std::process::Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    let mut c = std::process::Command::new(if cfg!(windows) {
+        PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("System32/curl.exe")
+    } else { PathBuf::from("curl") });
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -461,4 +463,71 @@ mod tests {
         assert_eq!(parse_version("Sench MP 0.1.2 (test)"), Some([0, 1, 2]));
         assert_eq!(parse_version("nothing"), None);
     }
+}
+
+// Stable Windows installer from this repository's latest published release.
+#[derive(Clone, Debug)]
+pub struct Setup {
+    pub version: String,
+    url: String,
+    hash: String,
+}
+
+fn setup_for(json: &[u8], current: &str) -> Result<Option<Setup>, String> {
+    let v: serde_json::Value = serde_json::from_slice(json).map_err(|_| "Неверный ответ GitHub")?;
+    let tag = v["tag_name"].as_str().ok_or("Нет версии на GitHub")?;
+    let version = tag.strip_prefix("launcher-").or_else(|| tag.strip_prefix('v')).unwrap_or(tag);
+    let next = parse_version(version).filter(|n| version_text(*n) == version)
+        .ok_or("Не удалось определить версию релиза")?;
+    if next <= parse_version(current).ok_or("Неизвестная версия программы")? {
+        return Ok(None);
+    }
+    let url = format!("{RELEASES_PAGE}/download/{tag}/SenchMP-Setup.exe");
+    let asset = v["assets"].as_array().and_then(|a| a.iter().find(|a|
+        a["name"] == "SenchMP-Setup.exe" && a["browser_download_url"].as_str() == Some(url.as_str())))
+        .ok_or("Установщик ещё не опубликован")?;
+    let hash = asset["digest"].as_str().and_then(|s| s.strip_prefix("sha256:"))
+        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or("GitHub не предоставил SHA-256")?;
+    Ok(Some(Setup { version: version.into(), url, hash: hash.to_ascii_lowercase() }))
+}
+
+pub fn check_setup() -> Result<Option<Setup>, String> {
+    let out = curl().args(["-q", "-fsS", "--max-time", "15", "-A", "SenchMP-Launcher"])
+        .arg(format!("https://api.github.com/repos/{REPO}/releases/latest"))
+        .output().map_err(|_| "Не удалось запустить curl")?;
+    if !out.status.success() { return Err("GitHub недоступен. Повтори проверку позже.".into()); }
+    setup_for(&out.stdout, crate::VERSION)
+}
+
+impl Setup {
+    pub fn fetch(&self) -> Result<PathBuf, String> {
+        let dir = versions_dir().join(format!("setup-{}-{}", self.version, std::process::id()));
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let file = dir.join("SenchMP-Setup.exe");
+        let out = curl().args(["-q", "-fsSL", "--proto", "=https", "--max-time", "180", "-o"])
+            .arg(&file).arg(&self.url).output().map_err(|e| e.to_string())?;
+        if !out.status.success() || sha256_file(&file).ok().as_ref() != Some(&self.hash) {
+            let _ = std::fs::remove_file(&file);
+            return Err("Ошибка загрузки или проверки SHA-256. Установка отменена.".into());
+        }
+        Ok(file)
+    }
+}
+
+#[test]
+fn installer_requires_newer_version_official_url_and_digest() {
+    let mut v = serde_json::json!({"tag_name":"launcher-4.10.0","assets":[{
+        "name":"SenchMP-Setup.exe","browser_download_url":format!("{RELEASES_PAGE}/download/launcher-4.10.0/SenchMP-Setup.exe"),
+        "digest":format!("sha256:{}","a".repeat(64))
+    }]});
+    let check = |v:&serde_json::Value, current:&str| setup_for(v.to_string().as_bytes(),current);
+    assert!(check(&v,"4.9.9").unwrap().is_some());
+    assert!(check(&v,"4.10.0").unwrap().is_none());
+    assert!(check(&v,"5.0.0").unwrap().is_none());
+    v["assets"][0]["digest"] = "sha256:bad".into();
+    assert!(check(&v,"4.0.0").is_err());
+    v["assets"][0]["digest"] = format!("sha256:{}","b".repeat(64)).into();
+    v["assets"][0]["browser_download_url"] = "https://example.org/setup.exe".into();
+    assert!(check(&v,"4.0.0").is_err());
 }
