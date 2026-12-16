@@ -1976,6 +1976,21 @@ impl World {
         let ghost_pair=if local_ok && super::trio() && self.mission_probe.scripted() {
             self.native(N_SET_ENTITY_NO_COLLISION_ENTITY)
         } else {None};
+        if let Some(native)=ghost_pair {
+            // In Trio the two remote copies also occupy the same scene.
+            let bodies:Vec<_>=self.actors.values().filter(|a|a.live() && a.ptr!=local).map(|a|a.ptr).collect();
+            for &a in &bodies {
+                for &b in &bodies {
+                    if a!=b {
+                        unsafe {
+                            let one=Handle(engine::script_handle(a));
+                            let two=Handle(engine::script_handle(b));
+                            cmd::invoke(native,Args::new().handle(one).handle(two).bool(true),0);
+                        }
+                    }
+                }
+            }
+        }
         let pilot=if ghost_pair.is_some() && self.mission_probe.active() {
             super::mission::elected()
         } else {0};
@@ -2272,7 +2287,23 @@ impl World {
                         let here=unsafe {engine::position(ptr)};
                         if super::mission::same_cockpit(pilot,cockpit_me,p.id,v.seat,v.model,
                             super::vehicle::model_hash(ptr),here.distance(target),p.lost || p.dead)
-                            && actor.live() && unsafe {engine::ped_vehicle(actor.ptr)}.is_none() {
+                            && actor.live() {
+                            // A remote copy may have boarded before this machine's
+                            // scripted player. Vacate only that copy, never an NPC.
+                            if let Some(previous)=unsafe {engine::ped_vehicle(actor.ptr)} {
+                                if previous!=ptr {
+                                    unsafe {
+                                        let one=Handle(engine::script_handle(previous));
+                                        let two=Handle(engine::script_handle(ptr));
+                                        cmd::invoke(native,Args::new().handle(one).handle(two).bool(true),0);
+                                    }
+                                }
+                                unsafe {leave_vehicle(actor.ptr,previous,true)};
+                                continue;
+                            }
+                            if self.cars.get(&p.id).is_some_and(|c|c.ptr!=ptr && !c.adopted && c.live()) {
+                                if let Some(copy)=self.cars.remove(&p.id){copy.remove();}
+                            }
                             unsafe {
                                 let body=Handle(engine::script_handle(actor.ptr));
                                 let car=Handle(engine::script_handle(ptr));

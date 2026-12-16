@@ -174,7 +174,7 @@ pub fn receive_story(text:&str)->Option<String>{
 
 pub fn story()->Option<[u32;3]> {
     let (at,v)=(*STORY.lock().ok()?)?;
-    (at.elapsed()<Duration::from_secs(30)).then_some(v)
+    (at.elapsed()<Duration::from_secs(30) || coordination().is_some()).then_some(v)
 }
 
 #[test]
