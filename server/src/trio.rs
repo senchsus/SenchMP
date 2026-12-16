@@ -403,7 +403,13 @@ impl Server {
             w.clear_votes();
             notify=true;
         }
-        if let Some(n)=text.strip_prefix("/story confirm ").and_then(|n|n.parse::<u32>().ok()) {
+        if let Some(n)=text.strip_prefix("/story confirm ").and_then(|body| {
+            match body.split_once(' ') {
+                Some((n,token)) if token.parse::<u64>().ok()==Some(w.sync.epoch) => n.parse::<u32>().ok(),
+                None if w.sync.legacy_vote() => body.parse::<u32>().ok(),
+                _ => None,
+            }
+        }) {
             let old=w.votes.len();
             if w.sync.can_finish() && w.vote(&crew,id,n,now) {
                 w.sync.reset();

@@ -530,7 +530,7 @@ enum Op {
     Objective(f32,f32),
     Crew(&'static str,u64),
     StoryLog,
-    StoryConfirm(u32),
+    StoryConfirm(u32,Option<u64>),
     StoryCancel,
     Place(usize),
     Spot(usize),
@@ -1208,9 +1208,10 @@ impl Menu {
                 self.actions.push(Action::Chat(format!("/story {action} {epoch}")));
                 Some("Запрос отправлен".into())
             }
-            Op::StoryLog | Op::StoryCancel | Op::StoryConfirm(_) => {
+            Op::StoryLog | Op::StoryCancel | Op::StoryConfirm(..) => {
                 let cmd=match op {
-                    Op::StoryConfirm(n)=>format!("/story confirm {n}"),
+                    Op::StoryConfirm(n,Some(epoch))=>format!("/story confirm {n} {epoch}"),
+                    Op::StoryConfirm(n,None)=>format!("/story confirm {n}"),
                     Op::StoryCancel=>"/story cancel".to_owned(),
                     _=>"/story".to_owned(),
                 };
@@ -1512,7 +1513,7 @@ impl Menu {
                         rows.push(row("Ожидание старта",Kind::Info,"","Нужна готовность всех участников.",Op::None));
                     } else if next>0 {
                         rows.push(row(format!("Подтвердить этап {next}"),Kind::Act,format!("{votes}/{size}"),
-                            "Только после совместного прохождения. Этап запишется после всех голосов.",Op::StoryConfirm(next)));
+                            "Только после совместного прохождения. Этап запишется после всех голосов.",Op::StoryConfirm(next,mission::coordination().map(|s|s[0]))));
                         if votes>0 {
                             rows.push(row("Отменить голосование",Kind::Act,"","Сбросить голоса после провала или перезапуска.",Op::StoryCancel));
                         }

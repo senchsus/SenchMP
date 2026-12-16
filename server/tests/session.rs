@@ -1269,3 +1269,37 @@ fn duo_outfit_changes_stay_with_the_sender_even_with_identical_item_ids() {
     assert_eq!(outfits(&w.clients[a]), vec![(2, vec![[100, 2], [200, 2]])]);
     assert_eq!(outfits(&w.clients[b]), vec![(1, vec![[100, 1], [200, 1]]), (1, vec![[100, 3], [200, 3]])]);
 }
+
+#[test]
+fn trio_retry_keeps_stage_until_every_new_confirmation() {
+    let mut w=World::new(Config::default());
+    w.server.enable_trio();
+    for name in ["Alice","Bob","Carol"] { w.add(cfg(name,"")); w.run(12); }
+    let send=|w:&mut World,i:usize,line:String|{
+        w.clients[i].link.send_event(Event::Chat{id:0,text:line});
+        w.run(12);
+    };
+    let latest=|w:&World,i:usize,prefix:&str|chat(&w.clients[i]).into_iter().rev()
+        .find(|(id,t)|*id==0 && t.starts_with(prefix)).unwrap().1;
+    let token=|w:&World|latest(w,0,"Crew sync: ").split_whitespace().nth(2).unwrap().to_string();
+    send(&mut w,0,"/story".into());
+    let first=token(&w);
+    for i in [2,0,1] {send(&mut w,i,format!("/story ready {first}"));}
+    let playing=token(&w);
+    assert_ne!(first,playing);
+    for i in [0,1] {send(&mut w,i,format!("/story confirm 1 {playing}"));}
+    assert_eq!(latest(&w,2,"Story log:"),"Story log: 0 1 2");
+    send(&mut w,2,format!("/story fail {playing}"));
+    let retry=token(&w);
+    for i in 0..3 {
+        assert_eq!(latest(&w,i,"Story log:"),"Story log: 0 1 0");
+        send(&mut w,i,format!("/story ready {retry}"));
+    }
+    let second=token(&w);
+    assert_ne!(second,playing);
+    send(&mut w,2,format!("/story confirm 1 {playing}"));
+    for i in [0,1] {send(&mut w,i,format!("/story confirm 1 {second}"));}
+    assert_eq!(latest(&w,2,"Story log:"),"Story log: 0 1 2");
+    send(&mut w,2,format!("/story confirm 1 {second}"));
+    for i in 0..3 {assert_eq!(latest(&w,i,"Story log:"),"Story log: 1 2 0");}
+}

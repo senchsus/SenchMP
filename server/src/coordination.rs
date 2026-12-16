@@ -7,7 +7,7 @@ enum Phase { #[default] Waiting, Playing, Retry }
 #[derive(Default)]
 pub(super) struct Coordination {
     phase: Phase,
-    epoch: u64,
+    pub(super) epoch: u64,
     ready: BTreeSet<u8>,
     skip: BTreeSet<u8>,
     all_watching: bool,
@@ -18,6 +18,8 @@ impl Coordination {
     pub(super) fn reset(&mut self) {
         *self = Self { epoch: self.epoch.wrapping_add(1), ..Self::default() };
     }
+
+    pub(super) fn legacy_vote(&self) -> bool { self.phase == Phase::Waiting }
 
     pub(super) fn can_finish(&self) -> bool {
         self.phase != Phase::Retry && self.ready.is_empty()
