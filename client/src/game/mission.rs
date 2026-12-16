@@ -30,6 +30,7 @@ pub fn crew_size()->usize { SIZE.load(std::sync::atomic::Ordering::Relaxed) }
 pub fn reset(){
     SIZE.store(3,std::sync::atomic::Ordering::Relaxed);
     let _=take();
+    if let Ok(mut state)=SYNC.lock(){*state=None;}
     if let Ok(mut log)=STORY.lock(){*log=None;}
     if let Ok(mut point)=RALLY.lock(){*point=None;}
     if let Ok(mut slot)=CURRENT.lock(){*slot=None;}
@@ -178,4 +179,45 @@ pub fn story()->Option<[u32;3]> {
 fn duo_rally_is_valid_but_partial_groups_are_not() {
     assert_eq!(parse_rally("Crew rally 2/2: 5 6 7"),Some([5.,6.,7.]));
     assert!(parse_rally("Crew rally 1/2: 5 6 7").is_none());
+}
+
+static SYNC:Mutex<Option<[u64;5]>>=Mutex::new(None);
+
+fn parse_sync(text:&str)->Option<[u64;5]> {
+    let mut fields=text.strip_prefix("Crew sync: ")?.split_ascii_whitespace();
+    let mut v=[0;5];
+    for x in &mut v { *x=fields.next()?.parse().ok()?; }
+    let [_,phase,ready,scene,skip]=v;
+    (fields.next().is_none() && phase<=2 && ready<3 && scene<=1 && skip<=3 && (scene==1 || skip==0)).then_some(v)
+}
+
+pub fn coordination()->Option<[u64;5]> { *SYNC.lock().ok()? }
+
+pub fn receive_sync(text:&str)->Option<String>{
+    let state=parse_sync(text)?;
+    let mut slot=SYNC.lock().ok()?;
+    if slot.is_some_and(|old|old[0]>state[0]) {return None;}
+    let old=slot.replace(state);
+    if old==Some(state){return None;}
+    let [_,phase,ready,scene,skip]=state;
+    let size=crew_size();
+    if scene==1 && skip>0 {
+        return Some(if skip==size as u64 {"Все согласны. Пропустите ролик в игре.".into()}
+            else {format!("Пропуск ролика: {skip}/{size}")});
+    }
+    if ready>0 {return Some(format!("Готовы: {ready}/{size}"));}
+    if old.map(|s|s[1])==Some(phase) {return None;}
+    match phase {
+        1=>Some("Все готовы. Начинайте задание.".into()),
+        2=>Some("Провал. Подтвердите повтор в F8.".into()),
+        _=>None,
+    }
+}
+
+#[test]
+fn crew_sync_bounds() {
+    assert_eq!(parse_sync("Crew sync: 7 1 0 1 3"),Some([7,1,0,1,3]));
+    for bad in ["7 3 0 1 1","7 0 0 0 2","7 1 1 1","7 0 0 1 4","7 0 0 0 0 1"] {
+        assert!(parse_sync(&format!("Crew sync: {bad}")).is_none());
+    }
 }

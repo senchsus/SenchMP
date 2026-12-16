@@ -2,6 +2,8 @@
 use super::{Server,PlayerState};
 #[path="trio_save.rs"]
 mod save;
+#[path="coordination.rs"]
+mod coordination;
 
 #[derive(Default)]
 pub(super) struct World {
@@ -11,6 +13,7 @@ pub(super) struct World {
     duo: bool,
     pub(super) colors: std::collections::BTreeMap<u8,u32>,
     watching: usize,
+    sync: coordination::Coordination,
     roster_changed: bool,
     progress: std::collections::BTreeMap<[u8;32],u32>,
     revision: u64,
@@ -45,6 +48,7 @@ impl World {
 
     pub(super) fn roster_changed(&mut self){
         self.clear_votes();
+        self.sync.reset();
         self.gathering=None;
         self.roster_changed=true;
     }
@@ -121,7 +125,12 @@ impl Server {
         if interrupted || expired {world.clear_votes();}
         let refresh=std::mem::take(&mut world.roster_changed) || expired || interrupted;
         let size=world.size();
+        let sync_changed = world.sync.tick(count,size,now);
         world.watching=count;
+        if sync_changed && !refresh {
+            let text = world.sync.message();
+            self.broadcast(super::Event::Chat{id:0,text},None);
+        }
         if changed || (refresh && count>0) {
             let text=if count==0 {"Crew scene: timer released".to_owned()}
                 else {format!("Crew scene: {count}/{size} watching - crew timer paused")};
@@ -378,14 +387,29 @@ impl Server {
     pub(super) fn story_command(&mut self,id:u8,text:&str,now:u64) {
         let Some(w)=self.trio.as_mut() else {return;};
         let crew:Vec<_>=self.players.iter().map(|(&i,p)|(i,profile(&p.name))).collect();
-        let mut notify=id==0;
+        let size=w.size();
+        let viewers=w.viewers(now);
+        let mut notify=w.sync.tick(viewers,size,now) || id==0;
+        if let Some((action,token)) = text.strip_prefix("/story ").and_then(|s|s.split_once(' ')) {
+            if let Ok(epoch)=token.parse::<u64>() {
+                if crew.iter().any(|(i,_)|*i==id) && w.stage(&crew).is_some()
+                    && w.sync.act(id,action,epoch,size,viewers,now) {
+                    if action!="skip" { w.clear_votes(); }
+                    notify=true;
+                }
+            }
+        }
         if text=="/story cancel" || w.vote_start.is_some_and(|t|now.saturating_sub(t)>=120_000_000) {
             w.clear_votes();
             notify=true;
         }
         if let Some(n)=text.strip_prefix("/story confirm ").and_then(|n|n.parse::<u32>().ok()) {
             let old=w.votes.len();
-            notify |= w.vote(&crew,id,n,now) || old!=w.votes.len();
+            if w.sync.can_finish() && w.vote(&crew,id,n,now) {
+                w.sync.reset();
+                notify=true;
+            }
+            notify |= old!=w.votes.len();
         }
         let next=w.stage(&crew).and_then(|n|n.checked_add(1)).unwrap_or(0);
         for (i,key) in crew {
@@ -395,6 +419,7 @@ impl Server {
             let text=format!("{prefix}: {personal} {next} {}",w.votes.len());
             if let Some(p)=self.players.get_mut(&i) {
                 p.conn.send_event(super::Event::Chat{id:0,text});
+                p.conn.send_event(super::Event::Chat{id:0,text:w.sync.message()});
             }
         }
     }

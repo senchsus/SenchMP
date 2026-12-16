@@ -528,6 +528,7 @@ enum Op {
     IntoCar(u8),
     WaypointTo(u8),
     Objective(f32,f32),
+    Crew(&'static str,u64),
     StoryLog,
     StoryConfirm(u32),
     StoryCancel,
@@ -1203,6 +1204,10 @@ impl Menu {
                 self.ui.letters = letter_keys().map(|(vk, _)| key(vk)).to_vec();
                 Some("Введи X, Y, Z и нажми Enter".into())
             }
+            Op::Crew(action,epoch) => {
+                self.actions.push(Action::Chat(format!("/story {action} {epoch}")));
+                Some("Запрос отправлен".into())
+            }
             Op::StoryLog | Op::StoryCancel | Op::StoryConfirm(_) => {
                 let cmd=match op {
                     Op::StoryConfirm(n)=>format!("/story confirm {n}"),
@@ -1478,8 +1483,33 @@ impl Menu {
                 if let Some([personal,next,votes])=mission::story(){
                     rows.push(row("Личный рекорд",Kind::Info,personal.to_string(),
                         "Сохрани ник для продолжения на этом сервере.",Op::None));
+                    let mut blocked=false;
+                    if let Some([epoch,phase,ready,scene,skip])=mission::coordination() {
+                        if next>0 {
+                            blocked=phase==2 || ready>0;
+                            if scene==1 {
+                                if skip==size as u64 {
+                                    rows.push(row("Все согласны",Kind::Info,"Пропускаем","Пропусти ролик в игре.",Op::None));
+                                } else {
+                                    rows.push(row("За пропуск ролика",Kind::Act,format!("{skip}/{size}"),
+                                        "После согласия всех пропустите ролик вручную.",Op::Crew("skip",epoch)));
+                                }
+                            } else if watching==0 && phase==1 {
+                                rows.push(row(format!("Этап {next} · все готовы"),Kind::Info,"Старт","Запустите задание в игре.",Op::None));
+                                rows.push(row("Сообщить о провале",Kind::Act,"Повтор","Сбросит подтверждения всей группы.",Op::Crew("fail",epoch)));
+                            } else if watching==0 {
+                                rows.push(row(if phase==2 {"Готов к повтору"} else {"Готов к старту"},Kind::Act,format!("{ready}/{size}"),
+                                    "Выберите одно задание. Дождитесь сигнала группы.",Op::Crew("ready",epoch)));
+                                if ready>0 {
+                                    rows.push(row("Снять готовность",Kind::Act,"","Отменить свой голос.",Op::Crew("withdraw",epoch)));
+                                }
+                            }
+                        }
+                    }
                     if watching>0 {
                         rows.push(row("Журнал на паузе",Kind::Info,"","Подтверди этап после окончания ролика.",Op::None));
+                    } else if blocked {
+                        rows.push(row("Ожидание старта",Kind::Info,"","Нужна готовность всех участников.",Op::None));
                     } else if next>0 {
                         rows.push(row(format!("Подтвердить этап {next}"),Kind::Act,format!("{votes}/{size}"),
                             "Только после совместного прохождения. Этап запишется после всех голосов.",Op::StoryConfirm(next)));
