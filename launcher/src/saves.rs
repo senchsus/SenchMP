@@ -723,7 +723,7 @@ pub fn switch_profile(root:&Path, expected:Profile)->io::Result<Profile> {
         fs::rename(&solo,&current)?;
         return Ok(Profile::Solo);
     }
-    checked_story(&current)?;
+    if expected==Profile::Coop {verify_tree(&current,0)?;} else {checked_story(&current)?;}
     let (outgoing,incoming,next)=if expected==Profile::Coop {
         (&coop,&solo,Profile::Solo)
     } else {(&solo,&coop,Profile::Coop)};
@@ -735,7 +735,7 @@ pub fn switch_profile(root:&Path, expected:Profile)->io::Result<Profile> {
     fs::create_dir(&backup)?;
     let snapshot=backup.join(USER);
     copy_dir(&current,&snapshot)?;
-    checked_story(&snapshot)?;
+    if expected==Profile::Coop {verify_tree(&snapshot,0)?;} else {checked_story(&snapshot)?;}
     if expected==Profile::Original {
         // Keep the original solo tree intact and activate a private copy.
         let staged=free_dir(&dir,"staging");
@@ -923,4 +923,30 @@ fn guest_at_two_percent_keeps_personal_thirty_nine() {
     prepare_session(root,false).unwrap();
     assert_eq!(title(),"Guest 3%");
     assert_eq!(newest_story(&slots(&donor)).unwrap().title.as_deref(),Some("Friend 2%"));
+}
+
+pub fn restore_personal(game:&Path,data:&Path)->io::Result<()>{
+    let mode=profile(data)?;
+    if !matches!(mode,Profile::Coop|Profile::Interrupted){return Ok(());}
+    if crate::game_running(){return Err(io::Error::other("Закрой игру."));}
+    let file=game.join("mods/sench-trio.toml");
+    if file.try_exists()? {
+        let dir=free_dir(&game.join("mods-off"),&format!("guest-{}",crate::join::stamp()));
+        std::fs::create_dir_all(&dir)?;
+        std::fs::rename(file,dir.join("sench-trio.toml"))?;
+    }
+    switch_profile(data,mode)?;
+    Ok(())
+}
+
+
+#[test]
+fn damaged_guest_does_not_block_solo_recovery() {
+    let dir=tempfile::tempdir().unwrap();
+    let root=dir.path();
+    let user=tests::make_save(&larp_saves(root),"Solo 39%");
+    prepare_session(root,false).unwrap();
+    std::fs::write(user.join("cfg/SARC0000~1/v2/manifest"),b"broken").unwrap();
+    switch_profile(root,Profile::Coop).unwrap();
+    assert_eq!(newest_story(&slots(&user)).unwrap().title.as_deref(),Some("Solo 39%"));
 }

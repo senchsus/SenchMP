@@ -201,6 +201,11 @@ struct Duo {
     result:String,
 }
 struct App {
+    guest_source:Option<PathBuf>,
+    source_addr:String,
+    guest_seen:bool,
+    absent:u8,
+    pending_restore:bool,
     prepared: Option<bool>,
     data_root:Option<PathBuf>,
     lan: servers::ServerList,
@@ -223,6 +228,10 @@ struct App {
     server_bind: String,
     addresses: Vec<(std::net::Ipv4Addr,String,Option<&'static str>)>,
     last: Instant,
+}
+fn guest_path(addr:&str)->Option<PathBuf>{
+    let ep=host::duo_endpoint(addr).ok()?;
+    Some(config::dir().join(format!("guest-{}-{}.txt",ep.ip(),ep.port())))
 }
 fn folder_file()->PathBuf { config::path().with_file_name("vodka-folder.txt") }
 fn locate(release:&Path, previous:Option<&Path>)->Option<PathBuf>{
@@ -247,7 +256,7 @@ impl App {
             }
         }
         let data_root=duo.folder.as_ref().and_then(|root|std::fs::read_to_string(root.join("SenchMP-save-root.txt")).ok()).map(PathBuf::from);
-        Self{prepared:None,data_root,lan:Default::default(),check:Some(std::thread::spawn(update::check_setup)),
+        Self{source_addr:String::new(),guest_source:None,guest_seen:false,absent:0,pending_restore:true,prepared:None,data_root,lan:Default::default(),check:Some(std::thread::spawn(update::check_setup)),
             download:None,offer:None,prompt:false,status:"Проверяем GitHub…".into(),duo,saved:s.clone(),trio:s.trio,s,logo,tab:0,
             dll:Some(release.join("mods/senchmp.dll")).filter(|p|p.is_file()),
             server_exe:Some(release.join("server/senchmp-server.exe")).filter(|p|p.is_file()),
@@ -360,6 +369,7 @@ impl App {
         });
     }
     fn pick_vodka(&mut self){
+        if self.prepared.is_some(){self.duo.notice=Some((WARN(),"Сначала заверши сеанс.".into()));return;}
         if let Some(dir)=pick_folder("Папка с vodka.exe"){
             if !valid_root(&dir){
                 self.duo.notice=Some((BAD(),"Нужны vodka.exe и vodka-launcher.exe. Выбери папку VODKA.".into()));return;
@@ -393,18 +403,8 @@ impl App {
             }
         }
         if guest && button(ui,"Вернуть личный сейв").clicked() {
-            let result=(||->std::io::Result<()>{
-                if senchmp_launcher::game_running(){return Err(std::io::Error::other("Закрой игру."));}
-                self.prepared=None;
-                let file=root.join("mods/sench-trio.toml");
-                if file.try_exists()? {
-                    let dir=saves::free_dir(&root.join("mods-off"),&format!("guest-{}",senchmp_launcher::join::stamp()));
-                    std::fs::create_dir_all(&dir)?;
-                    std::fs::rename(file,dir.join("sench-trio.toml"))?;
-                }
-                saves::switch_profile(&data,mode.unwrap())?;
-                Ok(())
-            })();
+            self.prepared=None;
+            let result=saves::restore_personal(&root,&data);
             self.duo.notice=Some(match result {Ok(())=>(GOOD(),"Личный сейв возвращён. Для соло отключи моды.".into()),Err(e)=>(BAD(),e.to_string())});
             return;
         }
@@ -541,6 +541,31 @@ impl App {
     title(ui,if hosting{"Мой сервер"}else{"Подключение"});
     ui.label(text("Войдите в общую сеть LAN или Radmin VPN. Используйте разные ники.",15.,SILVER()));
     if !hosting {self.lan_servers(ui);}
+    if !hosting && !running {
+        card(ui,|ui|{
+            ui.label(strong("Гостевая игра",16.,INK()));
+            let saved=guest_path(&self.duo.address);
+            if self.source_addr!=self.duo.address {
+                self.source_addr=self.duo.address.clone();
+                self.guest_source=saved.as_ref().and_then(|p|std::fs::read_to_string(p).ok()).map(PathBuf::from);
+            }
+            if button(ui,"Выбрать локальную копию ведущего").clicked() {
+                if let Some(path)=pick_folder("Копия папки 0009000000000001 на этом ПК") {
+                    if let Some(file)=&saved {
+                        if let Err(e)=std::fs::create_dir_all(config::dir()).and_then(|_|std::fs::write(file,path.to_string_lossy().as_bytes())){
+                            self.duo.notice=Some((WARN(),e.to_string()));
+                        }
+                        self.guest_source=Some(path);
+                    } else {self.duo.notice=Some((WARN(),"Сначала введи адрес ведущего.".into()));}
+                }
+            }
+            if let Some(path)=&self.guest_source {
+                ui.label(text(path.display().to_string(),14.,SILVER()));
+                if button(ui,"Использовать прежний гостевой профиль").clicked(){self.guest_source=None;if let Some(file)=saved{let _=std::fs::remove_file(file);}}
+            }
+            ui.label(text("Копия загружается при настройке клиента. Для возврата личного сейва оставь SenchMP открытым до закрытия игры.",14.,SILVER()));
+        });
+    }
     section(ui,"Участник","Ник и цвет можно изменить в профиле.");
     card(ui,|ui|{
         ui.add_enabled_ui(!running,|ui|{
@@ -581,6 +606,7 @@ impl App {
             if running{
                 if button(ui,"Остановить сервер").clicked(){
                     if let Some(mut s)=self.server.take(){s.stop();}
+                    self.prepared=None;
                     self.duo.result.clear();self.duo.notice=Some((SILVER(),"Сервер остановлен.".into()));
                 }
             }else if sized_button_h(ui,if hosting{"Запустить сервер"}else{"Настроить клиент"},225.,50.,true,true).clicked(){
@@ -635,9 +661,19 @@ impl App {
         self.prepared=None;
         if senchmp_launcher::game_running(){return Err("Закрой игру перед настройкой.".into());}
         let data=self.data_root.as_deref().unwrap_or(root);
+        if !self.duo.hosting && self.source_addr!=self.duo.address {return Err("Проверь выбранный адрес и копию сейва.".into());}
+        let incoming=if !self.duo.hosting { self.guest_source.as_deref() } else {None};
+        std::fs::create_dir_all(config::dir()).and_then(|_|std::fs::write(folder_file(),root.to_string_lossy().as_bytes())).map_err(|e|e.to_string())?;
         saves::prepare_session(data,self.duo.hosting).map_err(|e|format!("Сохранения: {e} Открой раздел VODKA."))?;
-        host::install_duo(root,dll,&config).map_err(|e|e.to_string())?;
-        if !self.duo.hosting {self.prepared=Some(false);return Ok("Гостевой профиль активен. После игры верни личный в разделе VODKA.".into());}
+        let install=incoming.map_or(Ok(()),|p|saves::import_guest(data,p))
+            .and_then(|_|host::install_duo(root,dll,&config));
+        if let Err(e)=install {
+            if !self.duo.hosting {saves::restore_personal(root,data).map_err(|err|format!("{e}. Возврат: {err}"))?;}
+            return Err(e.to_string());
+        }
+        self.guest_seen=false;
+        self.absent=0;
+        if !self.duo.hosting {self.prepared=Some(false);return Ok("Гостевой профиль активен. Не закрывай SenchMP до возврата личного сейва.".into());}
         let hs=host::HostSettings{bind:addr.ip().to_string(),port:addr.port(),password:self.duo.password.clone(),
             trio:true,duo:!self.trio,max_players:if self.trio {3}else{2},pvp:"off".into(),..Default::default()};
         let server=host::Server::start(self.server_exe.as_ref().unwrap(),&hs).map_err(|e|e.to_string())?;
@@ -653,16 +689,43 @@ impl App {
 }
 impl eframe::App for App {
     fn ui(&mut self,ui:&mut Ui,_frame:&mut eframe::Frame){
+        if self.pending_restore {
+            self.pending_restore=false;
+            if let Some(root)=&self.duo.folder {
+                let data=self.data_root.as_deref().unwrap_or(root);
+                if matches!(saves::profile(data),Ok(saves::Profile::Coop|saves::Profile::Interrupted)) {
+                    self.prepared=Some(false);
+                    self.guest_seen=true;
+                    self.duo.notice=Some((WARN(),"Найден гостевой профиль. Возврат после закрытия игры.".into()));
+                }
+            }
+        }
         self.poll_updates(ui);
         if self.last.elapsed()>=Duration::from_secs(1){
             self.last=Instant::now();
+            if self.prepared==Some(false) {
+                if senchmp_launcher::game_running(){self.guest_seen=true;self.absent=0;}
+                else if self.guest_seen {
+                    self.absent+=1;
+                    if self.absent>=5 {
+                        self.prepared=None;
+                        if let Some(root)=&self.duo.folder {
+                            let data=self.data_root.as_deref().unwrap_or(root);
+                            self.duo.notice=Some(match saves::restore_personal(root,data) {
+                                Ok(())=>(GOOD(),"Личный сейв возвращён. Для соло отключи моды.".into()),
+                                Err(e)=>(BAD(),format!("Не удалось вернуть личный сейв. Открой VODKA. {e}")),
+                            });
+                        }
+                    }
+                }
+            }
             if let Some(code)=self.server.as_mut().and_then(|s|s.exited()){
-                self.server=None;
+                self.server=None;self.prepared=None;
                 self.duo.notice=Some((BAD(),format!("Сервер остановлен, код {code}. Проверь журнал.")));
                 self.duo.result.clear();
             }
         }
-        if self.server.is_some(){ui.ctx().request_repaint_after(Duration::from_secs(1));}
+        if self.server.is_some() || self.prepared==Some(false){ui.ctx().request_repaint_after(Duration::from_secs(1));}
 
         egui::Panel::left("rail").resizable(false).frame(egui::Frame::NONE.fill(CARD()).inner_margin(Margin::same(16))).show(ui,|ui|{
             ui.set_width(178.);
