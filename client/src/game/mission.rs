@@ -30,6 +30,7 @@ pub fn crew_size()->usize { SIZE.load(std::sync::atomic::Ordering::Relaxed) }
 pub fn reset(){
     SIZE.store(3,std::sync::atomic::Ordering::Relaxed);
     let _=take();
+    if let Ok(mut state)=BANK.lock(){*state=None;}
     if let Ok(mut state)=SYNC.lock(){*state=None;}
     if let Ok(mut log)=STORY.lock(){*log=None;}
     if let Ok(mut point)=RALLY.lock(){*point=None;}
@@ -220,4 +221,20 @@ fn crew_sync_bounds() {
     for bad in ["7 3 0 1 1","7 0 0 0 2","7 1 1 1","7 0 0 1 4","7 0 0 0 0 1"] {
         assert!(parse_sync(&format!("Crew sync: {bad}")).is_none());
     }
+}
+
+static BANK:Mutex<Option<[u64;4]>>=Mutex::new(None);
+pub fn bank()->Option<[u64;4]> { *BANK.lock().ok()? }
+pub fn receive_bank(text:&str)->Option<String> {
+    let mut fields=text.strip_prefix("Crew bank: ")?.split_ascii_whitespace();
+    let mut state=[0u64;4];
+    for x in &mut state {*x=fields.next()?.parse().ok()?;}
+    let [balance,epoch,votes,size]=state;
+    if fields.next().is_some() || !(2..=3).contains(&size) || votes>=size {return None;}
+    let mut slot=BANK.lock().ok()?;
+    if slot.is_some_and(|s|s[1]>epoch || s==state){return None;}
+    let old=slot.replace(state)?;
+    if balance>old[0] {Some(format!("Награда SenchMP +{} · Баланс {balance}",balance-old[0]))}
+    else if votes>0 {Some(format!("Сон на 8 часов · {votes}/{size} · Ответь в F8"))}
+    else {None}
 }

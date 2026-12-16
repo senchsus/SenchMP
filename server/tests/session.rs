@@ -1303,3 +1303,30 @@ fn trio_retry_keeps_stage_until_every_new_confirmation() {
     send(&mut w,2,format!("/story confirm 1 {second}"));
     for i in 0..3 {assert_eq!(latest(&w,i,"Story log:"),"Story log: 1 2 0");}
 }
+
+#[test]
+fn duo_sleep_advances_once_only_after_both_agree() {
+    let mut w=World::new(Config::default());
+    w.server.enable_duo();
+    let run=|w:&mut World| for _ in 0..15 {w.step(|_,_|Some(PlayerState{health:100,..Default::default()}));};
+    for name in ["Alice","Bob"] { w.add(cfg(name,"")); run(&mut w); }
+    let epoch=|w:&World|chat(&w.clients[0]).into_iter().rev()
+        .find(|(id,t)|*id==0 && t.starts_with("Crew bank:")).unwrap().1
+        .split_whitespace().nth(3).unwrap().to_string();
+    let mut token=epoch(&w);
+    let send=|w:&mut World,i:usize,cmd:&str,t:&str| {
+        w.clients[i].link.send_event(Event::Chat{id:0,text:format!("{cmd} {t}")});
+        run(w);
+    };
+    let base=w.server.clock_minutes(0);
+    send(&mut w,0,"/sleep",&token);
+    send(&mut w,1,"/awake",&token);
+    send(&mut w,1,"/sleep",&token);
+    assert_eq!(w.server.clock_minutes(0),base);
+    token=epoch(&w);
+    send(&mut w,1,"/sleep",&token);
+    assert_eq!(w.server.clock_minutes(0),base);
+    send(&mut w,0,"/sleep",&token);
+    send(&mut w,1,"/sleep",&token);
+    assert_eq!(w.server.clock_minutes(0),(base+480)%1440);
+}

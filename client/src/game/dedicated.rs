@@ -7860,7 +7860,7 @@ impl World {
                 Some((old, at, rate)) if old != v => {
                     let gone = ((v & 0xffff) as f64 - (old & 0xffff) as f64).rem_euclid(1440.0);
                     let secs = at.elapsed().as_secs_f64();
-                    let rate = if gone >= 1.0 && secs > 5.0 { (secs / gone).clamp(0.05, 600.0) } else { rate };
+                    let rate = if gone >= 1.0 && gone < 480.0 && secs > 5.0 { (secs / gone).clamp(0.05, 600.0) } else { rate };
                     *base = Some((v, Instant::now(), rate));
                 }
                 None => *base = Some((v, Instant::now(), 2.0)),

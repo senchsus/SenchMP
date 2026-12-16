@@ -528,6 +528,7 @@ enum Op {
     IntoCar(u8),
     WaypointTo(u8),
     Objective(f32,f32),
+    Rest(bool,u64),
     Crew(&'static str,u64),
     StoryLog,
     StoryConfirm(u32,Option<u64>),
@@ -1204,6 +1205,11 @@ impl Menu {
                 self.ui.letters = letter_keys().map(|(vk, _)| key(vk)).to_vec();
                 Some("Введи X, Y, Z и нажми Enter".into())
             }
+            Op::Rest(yes,epoch) => {
+                let cmd=if yes {"/sleep"} else {"/awake"};
+                self.actions.push(Action::Chat(format!("{cmd} {epoch}")));
+                Some("Запрос отправлен".into())
+            }
             Op::Crew(action,epoch) => {
                 self.actions.push(Action::Chat(format!("/story {action} {epoch}")));
                 Some("Запрос отправлен".into())
@@ -1474,6 +1480,12 @@ impl Menu {
                 use crate::game::mission;
                 let mut rows=Vec::new();
                 let size=mission::crew_size();
+                if let Some([balance,epoch,votes,total])=mission::bank() {
+                    rows.push(row("Мой баланс SenchMP",Kind::Info,balance.to_string(),"Отдельно от сюжетных денег. За новый этап или задание +100.",Op::None));
+                    rows.push(row(if votes==0 {"Предложить сон"} else {"Согласиться на сон"},Kind::Act,format!("{votes}/{total}"),
+                        "Перевести часы на 8 часов. У всех 30 секунд на ответ.",Op::Rest(true,epoch)));
+                    if votes>0 {rows.push(row("Отменить сон",Kind::Act,"","Время не изменится.",Op::Rest(false,epoch)));}
+                }
                 let views=mission::views();
                 let watching=views.iter().filter(|(_,v)|v.scene).count();
                 if watching>0 {

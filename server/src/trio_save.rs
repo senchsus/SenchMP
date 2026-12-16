@@ -56,6 +56,12 @@ impl Server {
                 v.extend(n.to_le_bytes());
             }
         }
+        if w.sleep_minutes!=0 || !w.wallets.is_empty() {
+            v.extend_from_slice(b"BNK1");
+            v.extend(w.sleep_minutes.to_le_bytes());
+            v.push(w.wallets.len() as u8);
+            for (key,n) in &w.wallets {v.extend_from_slice(key);v.extend(n.to_le_bytes());}
+        }
         let digest=sha256(&v);
         v.extend(digest);
         Ok(v)
@@ -93,7 +99,7 @@ impl Server {
             Some(c.position()?)
         };
         let mut progress=std::collections::BTreeMap::new();
-        if !c.0.is_empty() {
+        if c.0.starts_with(b"LOG1") {
             if c.take::<4>()? != *b"LOG1" {return Err(invalid());}
             let count=c.take::<1>()?[0];
             if !(1..=128).contains(&count) {return Err(invalid());}
@@ -103,8 +109,23 @@ impl Server {
                 if n==0 || progress.insert(key,n).is_some() {return Err(invalid());}
             }
         }
+        let mut wallets=std::collections::BTreeMap::new();
+        let mut sleep_minutes=0;
+        if c.0.starts_with(b"BNK1") {
+            c.take::<4>()?;
+            sleep_minutes=u16::from_le_bytes(c.take()?);
+            let count=c.take::<1>()?[0];
+            if sleep_minutes>=1440 || count>128 {return Err(invalid());}
+            for _ in 0..count {
+                let key=c.take::<32>()?;
+                if wallets.insert(key,c.num()?).is_some(){return Err(invalid());}
+            }
+        }
         if !c.0.is_empty(){return Err(invalid());}
         let w=self.trio.as_mut().ok_or_else(invalid)?;
+        w.wallets=wallets;
+        w.sleep_minutes=sleep_minutes;
+        w.rest.cancel();
         w.progress=progress;
         w.clear_votes();
         w.checkpoint=checkpoint;
@@ -204,6 +225,8 @@ mod tests {
             let key=super::super::profile("name");
             let w=s.trio.as_mut().unwrap();
             w.progress.insert(key,5);
+            w.pay(key);
+            w.sleep_minutes=480;
             w.votes.insert(1);
             w.checkpoint=point;
             let data=s.encode_world(0).unwrap();
@@ -211,6 +234,8 @@ mod tests {
             fresh.decode_world(&data,0).unwrap();
             let loaded=fresh.trio.unwrap();
             assert_eq!(loaded.progress[&key],5);
+            assert_eq!(loaded.wallets[&key],100);
+            assert_eq!(loaded.sleep_minutes,480);
             assert!(loaded.votes.is_empty());
             assert_eq!(loaded.checkpoint,point);
         }

@@ -204,7 +204,7 @@ impl Server {
     /// Game-clock minutes since midnight at server time `now_us`.
     pub fn clock_minutes(&self, now_us: u64) -> u16 {
         let mins = self.cfg.clock_start as f64 + now_us as f64 / 1e6 / self.cfg.seconds_per_minute.max(0.001);
-        (mins as u64 % 1440) as u16
+        ((mins as u64 % 1440) as u16 + self.trio.as_ref().map_or(0,|w|w.sleep_minutes))%1440
     }
 
     fn refuse(&mut self, from: SocketAddr, reason: RefuseReason, text: String) -> (Packet, SocketAddr) {
@@ -268,6 +268,10 @@ impl Server {
                             w.colors.insert(id,value);
                             self.broadcast(Event::Chat{id:0,text:format!("Tag {id} {value:06X}")},None);
                         }
+                        continue;
+                    }
+                    if self.trio.is_some() && (text.starts_with("/sleep ") || text.starts_with("/awake ")) {
+                        self.rest_command(id,&text,now_us);
                         continue;
                     }
                     if self.trio.is_some() && (text=="/story" || text.starts_with("/story ")) {
