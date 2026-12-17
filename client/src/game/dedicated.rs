@@ -740,6 +740,8 @@ struct World {
     spot_cleared: u64,
     /// A101: vehicles the local player has been in (never cleared as "our own parked cars").
     local_cars: Vec<usize>,
+    boarding: Option<usize>,
+    claimed_traffic: BTreeMap<u16, Instant>,
     /// A80 receiver, peds (SENCHMP_AMBIENT_PEDS=1, off by default: no outfit on the wire yet): by key
     /// (ped, pool generation, newest state, when last relayed, last nav order).
     amb_peds: BTreeMap<u16, (Actor, senchmp_proto::AmbientEntity, Instant, Option<Instant>)>,
@@ -1080,7 +1082,7 @@ impl World {
         // that car arrived is given up once the body sits in the shared one.
         if v.seat != 0 && v.seat != 0xff {
             let speed = v.vel[0].hypot(v.vel[1]).min(70.0);
-            let reach = 4.0 + speed * 0.6;
+            let reach = if driver!=0 {80.0} else {4.0 + speed * 0.6};
             let mine = unsafe { engine::ped_vehicle(engine::local_ped()) };
             let shared = self
                 .cars
@@ -1104,13 +1106,20 @@ impl World {
                         PASSENGER_CARS_DROPPED.fetch_add(1, Relaxed);
                     }
                 }
-                if !self.cars.contains_key(&id) {
+                if super::trio() || !self.cars.contains_key(&id) {
                     PASSENGERS_SHARED.store(1, Relaxed);
                     return;
                 }
+            } else if super::trio() {
+                // A former driver now rides with another player. Never move
+                // the previous car towards the passenger's new position.
+                if let Some(old)=self.cars.remove(&id) {
+                    self.parked.push(old);
+                    self.warp_guard.remove(&id);
+                }
+                return;
             } else if !self.cars.contains_key(&id) {
                 // Wait for the driver instead of spawning a passenger's duplicate.
-                if super::trio() {return;}
                 // Their driver's car isn't here yet: 3 s before they get one of their own.
                 let since = *self.entry_wait.entry(id).or_insert_with(Instant::now);
                 if since.elapsed() < Duration::from_secs(3) {
@@ -1150,14 +1159,22 @@ impl World {
                 let found = engine::Pool::Vehicles
                     .live()
                     .into_iter()
-                    .filter(|c| Some(*c) != mine && !ours.contains(c))
+                    .filter(|c| Some(*c) != mine && self.boarding!=Some(*c) && !ours.contains(c))
                     .filter(|c| unsafe { engine::model_of(*c) } as u32 == v.model)
                     .map(|c| (unsafe { engine::position(c) }.distance(at), c))
                     .filter(|(d, _)| *d < 3.5)
                     .min_by(|a, b| a.0.total_cmp(&b.0));
                 if let Some((_, ptr)) = found {
                     // A101: if that was the host's parked car here, it's this player's car from now on.
-                    self.amb_parked.retain(|_, (c, _, _)| c.ptr != ptr);
+                    if let Some(key)=self.amb_cars.iter().chain(self.amb_parked.iter())
+                        .find(|(_, (c,_,_))|c.ptr==ptr).map(|(&key,_)|key) {
+                        if let Some((car,_,_))=self.amb_cars.remove(&key).or_else(||self.amb_parked.remove(&key)) {
+                            self.claimed_traffic.insert(key,Instant::now());
+                            self.cars.insert(id,car);
+                            self.entry_wait.remove(&id);
+                            return;
+                        }
+                    }
                     // Parked cars' physics sleep: wake it like a spawned one (awake=false), so the
                     // velocity we set takes (a70-08: stop-start movement).
                     self.cars.insert(id, Car { slot: engine::Pool::Vehicles.slot_of(ptr), settled: None, finished: false, ptr, model: v.model, params: None, born: Instant::now(), awake: false, seated: false, adopted: true, started: false, last_heading: None });
@@ -1174,7 +1191,7 @@ impl World {
                     return;
                 }
             }
-            if let Some(i) = self.parked.iter().position(|c| (v.model == 0 || c.model == v.model) && unsafe { engine::position(c.ptr) }.distance(at) < 4.0) {
+            if let Some(i) = self.parked.iter().position(|c| self.boarding!=Some(c.ptr) && !local_rider_protected(c.ptr) && (v.model == 0 || c.model == v.model) && unsafe { engine::position(c.ptr) }.distance(at) < 4.0) {
                 let car = self.parked.swap_remove(i);
                 self.cars.insert(id, car);
                 return;
@@ -1433,8 +1450,12 @@ impl World {
             // SAFETY: a live human ped (checked above); both sites validated in install.
             let (h, max) = unsafe { engine::health_and_max(local) };
             let dead = unsafe { engine::death_state(local) } >= g::death_state::DYING || h <= 0.0;
+            self.boarding = None;
             if !dead && car_guard_on() {
                 self.car_guard(local);
+            }
+            if super::trio() {
+                self.claim_local_vehicle(local);
             }
             self.weather_sync();
             self.scare_npcs(local);
@@ -1534,6 +1555,8 @@ impl World {
                 let prev = std::mem::replace(&mut self.amb_host_prev, host);
                 self.veh_look_sent.clear();
                 self.amb_swap.clear();
+                self.claimed_traffic.clear();
+                self.amb_ped_in.clear();
                 let followed = prev & 0xff != 0 && prev & 0x100 == 0;
                 if prev & 0x100 != 0 && host & 0xff != 0 && host & 0x100 == 0 && handover_on() {
                     self.claim_until = Some(Instant::now() + Duration::from_millis(CLAIM_MS));
@@ -3362,6 +3385,7 @@ impl World {
         let active = (suppress || self.test_ambient_echo) && !TEST_AMBIENT_OFF.load(Relaxed);
         let now = Instant::now();
         let incoming = std::mem::take(&mut self.amb_ped_in);
+        let mut attempts=0;
         if active {
             for e in incoming {
                 if let Some(slot) = self.amb_peds.get_mut(&e.key) {
@@ -3438,11 +3462,14 @@ impl World {
                         }
                     }
                 }
+                if attempts>=3 || (!is_driver && self.amb_peds.values().any(|(_,other,_,_)|
+                    Vec3::new(other.pos[0] as f32,other.pos[1] as f32,other.pos[2] as f32).distance(at0)<0.9)) {continue;}
                 let req_id = 150 + (e.key % 40) as u8;
                 let Some(full) = self.models.resolve(e.model) else { continue };
                 let Some(hash) = self.models.ready(full, req_id) else { continue };
                 let Some(model) = engine::lookup_model(hash) else { continue };
                 let at = Vec3::new(e.pos[0] as f32, e.pos[1] as f32, e.pos[2] as f32);
+                attempts+=1;
                 let ptr = engine::create_ped(model.id, at, ped_yaw(&e));
                 self.models.done(req_id);
                 if let Some(generation) = engine::Pool::Peds.slot_of(ptr).filter(|_| ptr != engine::local_ped()) {
@@ -3654,7 +3681,7 @@ impl World {
         let driven_cars: Vec<(usize, Vec3)> = self
             .amb_cars
             .values()
-            .filter(|(c, e, _)| c.live() && e.flags & senchmp_proto::ambient_flags::DRIVEN != 0)
+            .filter(|(c, e, _)| c.live() && self.boarding!=Some(c.ptr) && !local_rider_protected(c.ptr) && e.flags & senchmp_proto::ambient_flags::DRIVEN != 0)
             .map(|(c, e, _)| (c.ptr, Vec3::new(e.pos[0] as f32, e.pos[1] as f32, e.pos[2] as f32)))
             .collect();
         let mut seated_now = 0u64;
@@ -4143,9 +4170,6 @@ impl World {
     /// out, we put it back every tick, and both get thrown about): the attempt is stopped, and the player
     /// is sent to the front passenger seat when that one is free.
     fn car_guard(&mut self, local: usize) {
-        if self.cars.is_empty() {
-            return;
-        }
         let me = Handle(unsafe { engine::script_handle(local) });
         let (Some(n_entering), Some(n_seat_try), Some(n_seat_of), Some(n_clear)) = (
             self.native(N_GET_VEHICLE_PED_IS_ENTERING),
@@ -4159,10 +4183,15 @@ impl World {
         if target.is_none() {
             return;
         }
-        let Some((id, car)) = self.cars.iter().find(|(_, c)| c.live() && unsafe { engine::script_handle(c.ptr) }[0] == target.0[0]).map(|(id, c)| (*id, c.ptr)) else {
+        // Resolve the complete handle once. An unrelated vehicle must never
+        // trigger the task cancellation used to protect a driver's seat.
+        let matches_target = |ptr:usize| (unsafe {engine::script_handle(ptr)}) == target.0;
+        self.boarding = self.cars.values().chain(self.amb_cars.values().chain(self.amb_parked.values()).map(|v|&v.0))
+            .find(|c|c.live() && matches_target(c.ptr)).map(|c|c.ptr);
+        let Some((id, car)) = self.cars.iter().find(|(_, c)| c.live() && Some(c.ptr)==self.boarding).map(|(id,c)| (*id,c.ptr)) else {
             return;
         };
-        let Some(body) = self.actors.get(&id).map(|a| a.ptr) else { return };
+        let Some(body) = self.actors.get(&id).filter(|a|a.live()).map(|a| a.ptr) else { return };
         if unsafe { engine::ped_vehicle(body) } != Some(car) {
             return;
         }
@@ -5484,6 +5513,19 @@ let full = ped_has_health(ped);
 
     /// A80: delete up to `max` of our own moving/driven traffic cars within 150 m (and the peds in them),
     /// never the player's car or anything SenchMP made.
+    fn claim_local_vehicle(&mut self, local:usize) {
+        let Some(ptr) = (unsafe {engine::ped_vehicle(local)}) else {return;};
+        let key = self.amb_cars.iter().chain(self.amb_parked.iter())
+            .find(|(_, (car,_,_))|car.ptr==ptr && car.live()).map(|(&key,_)|key);
+        let Some(key)=key else {return;};
+        if let Some((mut car,_,_))=self.amb_cars.remove(&key).or_else(||self.amb_parked.remove(&key)) {
+            // Preserve creation parameters and give control back to the game.
+            car.adopted=true;
+            self.parked.push(car);
+            self.claimed_traffic.insert(key,Instant::now());
+        }
+    }
+
     fn clear_local_traffic(&mut self, local: usize, max: usize) {
         let me = unsafe { engine::position(local) };
         let mine = unsafe { engine::ped_vehicle(local) };
@@ -5501,10 +5543,10 @@ let full = ped_has_health(ped);
         let peds = engine::Pool::Peds.live();
         let mut done = 0;
         for car in engine::Pool::Vehicles.live() {
-            if done >= max || ours.contains(&car) {
+            if done >= max || ours.contains(&car) || self.boarding==Some(car) {
                 continue;
             }
-            if unsafe { engine::position(car) }.distance(me) > 150.0 {
+            if !(6.0..=150.0).contains(&unsafe { engine::position(car) }.distance(me)) {
                 continue;
             }
             let inside: Vec<usize> = peds.iter().copied().filter(|p| unsafe { engine::ped_vehicle(*p) } == Some(car)).collect();
@@ -5615,6 +5657,7 @@ let full = ped_has_health(ped);
                 if on_someone {
                     continue;
                 }
+                if traffic_blocked(at,None) {continue;}
                 let req_id = 200 + (e.key % 50) as u8;
                 let Some(model_id) = self.models.vehicle(e.model, req_id, at) else { continue };
                 if let Some((ptr, params)) = veh_room().then(|| engine::create_vehicle(model_id, at, quat_heading(e.rot))).flatten() {
@@ -5630,7 +5673,7 @@ let full = ped_has_health(ped);
         let stale: Vec<u16> = self
             .amb_parked
             .iter()
-            .filter(|(_, (c, _, seen))| !c.live() || (c.old_enough() && (!active || seen.elapsed() > Duration::from_secs(9))))
+            .filter(|(_, (c, _, seen))| !c.live() || (self.boarding!=Some(c.ptr) && c.old_enough() && (!active || seen.elapsed() > Duration::from_secs(9))))
             .map(|(k, _)| *k)
             .collect();
         for k in stale {
@@ -5684,11 +5727,11 @@ let full = ped_has_health(ped);
         let peds = engine::Pool::Peds.live();
         let mut done = 0;
         for car in engine::Pool::Vehicles.live() {
-            if done >= max || ours.contains(&car) {
+            if done >= max || ours.contains(&car) || self.boarding==Some(car) {
                 continue;
             }
             let at = unsafe { engine::position(car) };
-            if at.distance(me) > cover {
+            if at.distance(me) < 6.0 || at.distance(me) > cover {
                 continue;
             }
             let v = unsafe { engine::velocity(car) }.unwrap_or(Vec3::new(0.0, 0.0, 0.0));
@@ -5711,6 +5754,20 @@ let full = ped_has_health(ped);
     fn ambient_cars_tick(&mut self, suppress: bool) {
         use senchmp_proto::AmbientKind;
         let mut incoming: Vec<senchmp_proto::AmbientEntity> = AMBIENT_IN.lock().map(|mut q| q.drain(..).collect()).unwrap_or_default();
+        // Collapse queued frames by entity, keeping the newest position.
+        let mut keys=BTreeSet::new();
+        incoming.reverse();
+        self.claimed_traffic.retain(|_,at|at.elapsed()<Duration::from_secs(5));
+        incoming.retain(|e|{
+            if e.kind==AmbientKind::Vehicle {
+                if let Some(seen)=self.claimed_traffic.get_mut(&e.key) {
+                    *seen=Instant::now();
+                    return false;
+                }
+            }
+            keys.insert((e.kind as u8,e.key))
+        });
+        incoming.reverse();
         // A114: a vehicle's preset rides in the two quaternion slots a yaw never uses; taken out here so the
         // rest sees a plain yaw quaternion.
         for e in incoming.iter_mut().filter(|e| e.kind == AmbientKind::Vehicle) {
@@ -5776,6 +5833,7 @@ let full = ped_has_health(ped);
                 if self.amb_made_last.is_some_and(|t| t.elapsed() < Duration::from_millis(300)) {
                     continue;
                 }
+                if traffic_blocked(at,None) {continue;}
                 let req_id = 200 + (e.key % 50) as u8;
                 let Some(model_id) = self.models.vehicle(e.model, req_id, at) else { continue };
                 if let Some((ptr, params)) = veh_room().then(|| engine::create_vehicle(model_id, at, quat_heading(e.rot))).flatten() {
@@ -5798,7 +5856,7 @@ let full = ped_has_health(ped);
         let stale: Vec<u16> = self
             .amb_cars
             .iter()
-            .filter(|(_, (c, _, seen))| !c.live() || (c.old_enough() && (!active || parts_off & 2 != 0 || seen.elapsed() > Duration::from_millis(3000))))
+            .filter(|(_, (c, _, seen))| !c.live() || (self.boarding!=Some(c.ptr) && c.old_enough() && (!active || parts_off & 2 != 0 || seen.elapsed() > Duration::from_millis(3000))))
             .map(|(k, _)| *k)
             .collect();
         for k in stale {
@@ -5821,7 +5879,7 @@ let full = ped_has_health(ped);
         };
         for (car, e, _) in self.amb_cars.values_mut() {
             car.params_cleanup();
-            if no_steer {
+            if no_steer || !car.live() || self.boarding==Some(car.ptr) || local_rider_protected(car.ptr) {
                 continue;
             }
             unsafe {
@@ -5863,6 +5921,7 @@ let full = ped_has_health(ped);
                 // Far off, or under/over the host's spot by more than 3 m (it hit something): warp, rather than
                 // ramming it there at speed (tester, 2026-12-07: "cars flying everywhere through buildings").
                 if err > 12.0 || (at.z - cur.z).abs() > 3.0 {
+                    if traffic_blocked(at,Some(car.ptr)) {continue;}
                     engine::set_entity_position(car.ptr, at, true);
                     engine::set_entity_heading(car.ptr, heading);
                     engine::set_velocity(car.ptr, Vec3::new(e.vel[0], e.vel[1], 0.0));
@@ -6831,6 +6890,10 @@ pub(super) fn world_tables_line() -> String {
         ),
         None => "pending[?]".into(),
     }
+}
+fn traffic_blocked(at:Vec3, ignore:Option<usize>)->bool {
+    engine::Pool::Vehicles.live().into_iter().any(|ptr|
+        Some(ptr)!=ignore && (unsafe {engine::position(ptr)}).distance(at)<2.6)
 }
 /// Room to create one more vehicle without running the title's pending set towards its end (see
 /// `world_tables`): never past 60 of 100, whatever else goes wrong.
@@ -8202,7 +8265,10 @@ pub fn ambient_apply(entities: &[senchmp_proto::AmbientEntity]) {
 }
 
 pub fn set_ambient_host(host: u8, is_me: bool) {
-    AMBIENT_HOST.store(host as u32 | if is_me { 0x100 } else { 0 }, Relaxed);
+    let next=host as u32 | if is_me {0x100} else {0};
+    if AMBIENT_HOST.swap(next,Relaxed)!=next {
+        if let Ok(mut queue)=AMBIENT_IN.lock(){queue.clear();}
+    }
     if let Some(mut w) = WORLD.get().and_then(|m| m.try_lock().ok()) {
         w.amb_outfit_sent.clear();
         w.amb_outfit_state.clear();

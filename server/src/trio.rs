@@ -190,7 +190,9 @@ pub(super) fn align(states:&mut [(u8,u64,PlayerState)],now:u64) {
             let delta=(car.pos[0]-v.pos[0]).hypot(car.pos[1]-v.pos[1]);
             let speed=car.vel[0].hypot(car.vel[1]).min(70.) as f64;
             let reach=3.0+speed*(0.15+stamp.abs_diff(t) as f64/1e6).min(0.55);
-            (delta<reach && (car.pos[2]-v.pos[2]).abs()<4.).then_some((delta,car,*id))
+            let dz=(car.pos[2]-v.pos[2]).abs();
+            let close=if p.driver()==*id {delta<80. && dz<12.} else {delta<reach && dz<4.};
+            close.then_some((delta,car,*id))
         }).min_by(|a,b|a.0.total_cmp(&b.0));
         if let Some((_,mut car,driver))=best {
             let used=&mut seats[driver as usize];
@@ -216,6 +218,20 @@ mod tests {
         p.pos=[x,0.,0.];
         p.set_vehicle(Some(VehicleState{model:7,seat,pos:p.pos,vel:[25.,0.,0.],..Default::default()}));
         (id,100_000,p)
+    }
+    #[test]
+    fn delayed_passenger_sticks_to_confirmed_driver_only(){
+        let mut s=[rider(1,0,31.),rider(2,2,1.),rider(3,0,1.1)];
+        s[1].2.bind_driver(1);
+        align(&mut s,200_000);
+        assert_eq!(s.map(|r|r.2.pos[0]),[31.,31.,1.1]);
+        assert_eq!(s.map(|r|r.2.driver()),[0,1,0]);
+    }
+    #[test]
+    fn separate_drivers_never_merge(){
+        let mut s=[rider(1,0,1.),rider(2,0,2.)];
+        align(&mut s,200_000);
+        assert_eq!(s.map(|r|r.2.pos[0]),[1.,2.]);
     }
     #[test]
     fn same_model_adjacent_cars_keep_correct_driver(){
