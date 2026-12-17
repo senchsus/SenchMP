@@ -760,6 +760,8 @@ struct World {
     parked_of: BTreeMap<u8, usize>,
     /// 0.0.85: a standing player's car copy: the smallest gap to its spot so far and since when (blocked = no
     /// closer for 1.5 s).
+    // One entry per remote driver, scoped to this vehicle and continuous updates.
+    warp_guard: BTreeMap<u8, WarpGuard>,
     car_stuck: BTreeMap<usize, (f32, Instant)>,
     veh_status_sent: BTreeMap<u16, ([u8; 6], Instant)>,
     veh_status_want: BTreeMap<(u8, u16), [u8; 6]>,
@@ -1118,6 +1120,7 @@ impl World {
         }
         let stale = self.cars.get(&id).is_some_and(|c| !c.live() || (v.model != 0 && c.model != v.model));
         if stale {
+            self.warp_guard.remove(&id);
             if let Some(car) = self.cars.remove(&id) {
                 car.remove();
             }
@@ -1171,7 +1174,7 @@ impl World {
                     return;
                 }
             }
-            if let Some(i) = self.parked.iter().position(|c| unsafe { engine::position(c.ptr) }.distance(at) < 4.0) {
+            if let Some(i) = self.parked.iter().position(|c| (v.model == 0 || c.model == v.model) && unsafe { engine::position(c.ptr) }.distance(at) < 4.0) {
                 let car = self.parked.swap_remove(i);
                 self.cars.insert(id, car);
                 return;
@@ -1280,12 +1283,13 @@ impl World {
                 engine::position(body).distance(now),
                 car.born.elapsed().as_secs_f32()
             );
-            // Far off (spawn, teleport, > 20 m): warp (a warp can throw the occupant out, so only then).
+            // A single late snapshot can cross 20 m and recover within a few ticks.
             let err = now.distance(at);
             if err > err_max {
                 err_max = err;
             }
-            if err > 20.0 {
+            if !err.is_finite() { return; }
+            if self.warp_guard.entry(id).or_default().needs_warp(car.ptr, err, Instant::now()) {
                 if local_rider_protected(car.ptr) {
                     self.rider_warps_blocked += 1;
                     return;
@@ -1345,9 +1349,11 @@ impl World {
                         return;
                     }
                 }
+                // Limit the correction independently of the driver's actual velocity.
+                let gain = 2.0_f32.min(12.0 / err.max(0.01));
                 let mut vel = Vec3::new(
-                    base[0] + (at.x - now.x) * 2.0,
-                    base[1] + (at.y - now.y) * 2.0,
+                    base[0] + (at.x - now.x) * gain,
+                    base[1] + (at.y - now.y) * gain,
                     base[2] + (at.z - now.z).clamp(-2.0, 2.0),
                 );
                 // 0.0.85: their car stands: the copy creeps to its spot (at most 2 m/s), never a shove.
@@ -1988,6 +1994,8 @@ impl World {
         self.test_cars.iter_mut().for_each(Car::params_cleanup);
         let gone: Vec<u8> = self.cars.keys().copied().filter(|id| !peers.iter().any(|p| p.id == *id)).collect();
         for id in gone {
+            self.warp_guard.remove(&id);
+            self.leaving.remove(&id);
             if let Some(car) = self.cars.remove(&id) {
                 car.remove();
             }
@@ -2308,6 +2316,11 @@ impl World {
                     continue;
                 }
                 if let Some(v) = p.vehicle {
+                    // Ignore a short vehicle echo while the exit animation is running.
+                    if let Some((_, since)) = self.leaving.get(&p.id) {
+                        if since.elapsed() < Duration::from_millis(250) { continue; }
+                        self.leaving.remove(&p.id);
+                    }
                     // Each local script keeps its own driver's seat. Mirror the
                     // network actor there without asking the engine for an extra seat.
                     if let (Some(ptr),Some(native))=(shared_cockpit,ghost_pair) {
@@ -2364,12 +2377,14 @@ impl World {
                     && unsafe {engine::ped_vehicle(actor.ptr)}.is_some() {
                     // A passenger borrows the driver's car. Exit without parking or deleting it.
                     if let Some(ptr)=unsafe {engine::ped_vehicle(actor.ptr)} {
+                        self.exits += 1;
                         unsafe {leave_vehicle(actor.ptr,ptr,false)};
                         self.leaving.insert(p.id,(ptr,Instant::now()));
                     }
                 } else if let Some(car) = { self.entry_wait.remove(&p.id); self.cars.remove(&p.id) } {
                     // Out of the vehicle: the game's own exit (animation), and the car stays parked where
                     // they left it, as it does on their PC. Still inside after 2.5 s: warped out.
+                    self.warp_guard.remove(&p.id);
                     self.exits += 1;
                     if car.live() {
                         unsafe { leave_vehicle(actor.ptr, car.ptr, false) };
@@ -2388,6 +2403,7 @@ impl World {
                         if since.elapsed() >= Duration::from_secs(4) {
                             self.leaving.remove(&p.id);
                         }
+                        continue; // wait for actual detachment before moving the body on foot
                     } else {
                         continue; // let the exit animation play before walking them on
                     }
@@ -7866,6 +7882,46 @@ pub(super) static UNSETTLED_TICKS: AtomicU64 = AtomicU64::new(0);
 pub(super) static GRAVE_LEFT: AtomicU64 = AtomicU64::new(0);
 pub(super) static GRAVE_DELETED: AtomicU64 = AtomicU64::new(0);
 static RIDER_REMOVALS_BLOCKED: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Default)]
+struct WarpGuard {
+    sample: Option<(usize, Instant, Instant)>,
+}
+
+impl WarpGuard {
+    fn needs_warp(&mut self, vehicle: usize, error: f32, now: Instant) -> bool {
+        if error <= 20.0 || error >= 60.0 || !error.is_finite() {
+            self.sample = None;
+            return error.is_finite() && error >= 60.0;
+        }
+        let since = match self.sample {
+            Some((ptr, start, last)) if ptr == vehicle && now.duration_since(last) < Duration::from_millis(250) => start,
+            _ => now,
+        };
+        if now.duration_since(since) >= Duration::from_millis(450) {
+            self.sample = None;
+            return true;
+        }
+        self.sample = Some((vehicle, since, now));
+        false
+    }
+}
+
+#[test]
+fn short_vehicle_error_does_not_eject_riders() {
+    let mut guard = WarpGuard::default();
+    let start = Instant::now();
+    let at = |ms| start + Duration::from_millis(ms);
+    assert!(!guard.needs_warp(1, 20.55, start));
+    assert!(!guard.needs_warp(1, 13.1, at(100)));
+    for ms in [200, 400, 600] {
+        assert!(!guard.needs_warp(1, 25.0, at(ms)));
+    }
+    assert!(guard.needs_warp(1, 25.0, at(650)));
+    assert!(!guard.needs_warp(1, 25.0, at(700)));
+    assert!(!guard.needs_warp(1, 25.0, at(1200)));
+    assert!(guard.needs_warp(2, 80.0, at(1300)));
+}
 
 fn rider_correction_allowed(error: f32) -> bool {
     (0.0..=20.0).contains(&error)
