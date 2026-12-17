@@ -639,6 +639,8 @@ struct World {
     seated: u64,
     unseated: u64,
     car_warps: u64,
+    frozen_rides: u64,
+    rider_warps_blocked: u64,
     /// Bodies the game reports out of the car after an exit (A70).
     exits_clean: u64,
     /// Players getting out: (their car, since).
@@ -1062,6 +1064,8 @@ impl World {
     fn drive_car(&mut self, id: u8, driver:u8, v: &senchmp_proto::VehicleState, body: usize, vel_hint: [f32; 3]) {
         let at = Vec3::new(v.pos[0] as f32, v.pos[1] as f32, v.pos[2] as f32);
         let heading = quat_heading(v.rot);
+        // An unknown seat during entry must not claim the driver slot.
+        if super::trio() && v.seat == 0xff { return; }
         if let Some(c) = v.colours {
             self.car_preset_want.insert(id, u32::from_le_bytes(c));
         }
@@ -1238,6 +1242,19 @@ impl World {
             if car.born.elapsed() < Duration::from_millis(500) {
                 return;
             }
+            if super::trio() && local_rider_protected(car.ptr) {
+                let error = engine::position(car.ptr).distance(at);
+                if !rider_correction_allowed(error) {
+                    self.rider_warps_blocked += 1;
+                    car.last_heading = None;
+                    return;
+                }
+                let local = engine::local_ped();
+                if engine::Pool::Peds.slot_of(local).is_none()
+                    || super::vehicle::seat_of(super::mem::base(),car.ptr,local).is_none_or(|seat|seat==0 || seat==0xff) {
+                    return;
+                }
+            }
             // Occupancy as the game reports it, every tick (not the seat call's own answer).
             let inside = engine::ped_vehicle(body) == Some(car.ptr);
             if inside && !car.seated {
@@ -1269,6 +1286,10 @@ impl World {
                 err_max = err;
             }
             if err > 20.0 {
+                if local_rider_protected(car.ptr) {
+                    self.rider_warps_blocked += 1;
+                    return;
+                }
                 engine::set_entity_position(car.ptr, at, true);
                 engine::set_entity_heading(car.ptr, heading);
                 self.car_warps += 1;
@@ -2277,6 +2298,13 @@ impl World {
                     let head = [pos.x as f64, pos.y as f64, pos.z as f64 + 0.3];
                     p.dist = cam.map_or(f32::NAN, |c| c.distance(head) as f32);
                     p.tag = cam.and_then(|c| c.project(head));
+                    continue;
+                }
+                // A frozen interpolation sample is a last known pose. Wait for
+                // fresh data before boarding or leaving.
+                if super::trio() && p.lost && (p.vehicle.is_some() || self.cars.contains_key(&p.id)
+                    || (actor.live() && unsafe { engine::ped_vehicle(actor.ptr) }.is_some())) {
+                    self.frozen_rides += 1;
                     continue;
                 }
                 if let Some(v) = p.vehicle {
@@ -5867,8 +5895,8 @@ pub fn report() -> String {
     let (err_max, snaps) = (std::mem::take(&mut w.car_err_max), std::mem::take(&mut w.heading_snaps));
     let amb_err = std::mem::take(&mut w.amb_err_max);
     let blips = w.blips.report();
-    format!("dedicated: home={} calls={} ticks={} skip_thread={} skip_world={} skip_desired={} bodies={} created={} dressed={} drives={} removed={} tags={} shown={} alerts={} freed={} max_travel={:.2}m deaths={} respawns={} remote_models={} local_model={:#x} weapons_drawn={} weapons_unknown={} shots_sent={} shots_played={} shots_bullet={} aim_faced={} shots_fired_real={} remote_ammo={} car_err_max={:.2}m heading_snaps={} local_weapon={:#x} cars={} cars_made={} cars_adopted={} passenger_cars_dropped={} passengers_shared={} seated={} unseated={} seat_attempts={} exits={} exits_clean={} parked={} car_warps={} fallback={:?} near=[{}] [{}] own_outfits={} local_outfit={} death_state={:?} life={:#06x} time_kept={} time_blocked={} dead_ticks={} dead_secs={:.1} dead_scale_min={:.2} viewport={:?} deaths_announced={} last_death={:?} hits_sent={} hits_ignored={} hits_taken={} damage_taken={} ambient_reports={} ambient_reported={} ambient=[{}] suppress_ticks={} traffic_cleared={} walkers_cleared={} amb_cars={} amb_peds={} amb_drivers={} drivers=[{}] amb_peds_made={} amb_dressed={} amb_outfits_sent={} amb_outfits=[{}] amb_made={} amb_gone={} amb_warps={} amb_err_max={:.1}m {} {}",
-        HOME.load(Relaxed), CALLS.load(Relaxed), TICKS.load(Relaxed), SKIP_THREAD.load(Relaxed), SKIP_WORLD.load(Relaxed), SKIP_DESIRED.load(Relaxed), w.actors.len(), w.created, dressed, w.drives, w.removed, w.tags, w.labels.len(), w.alerts_shown, w.retired, w.furthest, w.deaths, w.respawns, w.remote_models, super::LOCAL_MODEL.load(Relaxed), w.weapons_drawn, w.weapons_unknown, w.shots_sent, w.shots_played, w.shots_bullet, w.aim_faced, w.shots_fired_real, w.gunner_ammo, err_max, snaps, super::LOCAL_WEAPON.load(Relaxed) & 0x1_ffff_ffff, w.cars.len(), w.cars_made, w.cars_adopted, PASSENGER_CARS_DROPPED.load(Relaxed), PASSENGERS_SHARED.load(Relaxed), w.seated, w.unseated, w.seat_attempts, w.exits, w.exits_clean, w.parked.len(), w.car_warps, w.models.fallback_name, w.near_cars, w.car_probe, w.own_outfits, super::LOCAL_OUTFIT.lock().map_or(0, |o| o.len()), w.last_death_state, super::LOCAL_LIFE.load(Relaxed), w.time_kept, w.time_blocked, w.dead_ticks, w.dead_secs, w.dead_scale_min, w.extent, w.deaths_announced, w.last_death_msg, w.hits_sent, w.hits_ignored, w.hits_taken, w.damage_taken, w.ambient_reports, w.ambient_reported, w.ambient_seen, w.suppress_ticks, w.traffic_cleared, w.walkers_cleared, w.amb_cars.len(), w.amb_peds.len(), w.amb_drivers, w.amb_driver_note, w.amb_peds_made, w.amb_outfits_dressed, w.amb_outfit_sent.len(), w.amb_outfit_note, w.amb_made, w.amb_gone, w.amb_warps, amb_err, w.detail, WEAPON_NOTE.lock().map(|n| n.clone()).unwrap_or_default()) + &format!(
+    format!("dedicated: home={} calls={} ticks={} skip_thread={} skip_world={} skip_desired={} bodies={} created={} dressed={} drives={} removed={} tags={} shown={} alerts={} freed={} max_travel={:.2}m deaths={} respawns={} remote_models={} local_model={:#x} weapons_drawn={} weapons_unknown={} shots_sent={} shots_played={} shots_bullet={} aim_faced={} shots_fired_real={} remote_ammo={} car_err_max={:.2}m heading_snaps={} local_weapon={:#x} cars={} cars_made={} cars_adopted={} passenger_cars_dropped={} passengers_shared={} seated={} unseated={} seat_attempts={} exits={} exits_clean={} parked={} car_warps={} frozen_rides={} rider_warps_blocked={} rider_removals_blocked={} fallback={:?} near=[{}] [{}] own_outfits={} local_outfit={} death_state={:?} life={:#06x} time_kept={} time_blocked={} dead_ticks={} dead_secs={:.1} dead_scale_min={:.2} viewport={:?} deaths_announced={} last_death={:?} hits_sent={} hits_ignored={} hits_taken={} damage_taken={} ambient_reports={} ambient_reported={} ambient=[{}] suppress_ticks={} traffic_cleared={} walkers_cleared={} amb_cars={} amb_peds={} amb_drivers={} drivers=[{}] amb_peds_made={} amb_dressed={} amb_outfits_sent={} amb_outfits=[{}] amb_made={} amb_gone={} amb_warps={} amb_err_max={:.1}m {} {}",
+        HOME.load(Relaxed), CALLS.load(Relaxed), TICKS.load(Relaxed), SKIP_THREAD.load(Relaxed), SKIP_WORLD.load(Relaxed), SKIP_DESIRED.load(Relaxed), w.actors.len(), w.created, dressed, w.drives, w.removed, w.tags, w.labels.len(), w.alerts_shown, w.retired, w.furthest, w.deaths, w.respawns, w.remote_models, super::LOCAL_MODEL.load(Relaxed), w.weapons_drawn, w.weapons_unknown, w.shots_sent, w.shots_played, w.shots_bullet, w.aim_faced, w.shots_fired_real, w.gunner_ammo, err_max, snaps, super::LOCAL_WEAPON.load(Relaxed) & 0x1_ffff_ffff, w.cars.len(), w.cars_made, w.cars_adopted, PASSENGER_CARS_DROPPED.load(Relaxed), PASSENGERS_SHARED.load(Relaxed), w.seated, w.unseated, w.seat_attempts, w.exits, w.exits_clean, w.parked.len(), w.car_warps, w.frozen_rides, w.rider_warps_blocked, RIDER_REMOVALS_BLOCKED.load(Relaxed), w.models.fallback_name, w.near_cars, w.car_probe, w.own_outfits, super::LOCAL_OUTFIT.lock().map_or(0, |o| o.len()), w.last_death_state, super::LOCAL_LIFE.load(Relaxed), w.time_kept, w.time_blocked, w.dead_ticks, w.dead_secs, w.dead_scale_min, w.extent, w.deaths_announced, w.last_death_msg, w.hits_sent, w.hits_ignored, w.hits_taken, w.damage_taken, w.ambient_reports, w.ambient_reported, w.ambient_seen, w.suppress_ticks, w.traffic_cleared, w.walkers_cleared, w.amb_cars.len(), w.amb_peds.len(), w.amb_drivers, w.amb_driver_note, w.amb_peds_made, w.amb_outfits_dressed, w.amb_outfit_sent.len(), w.amb_outfit_note, w.amb_made, w.amb_gone, w.amb_warps, amb_err, w.detail, WEAPON_NOTE.lock().map(|n| n.clone()).unwrap_or_default()) + &format!(
             " shadows_made={} shadows_back={} shadows_now={} shadows_strayed={} rob_asked={} confronts={} rogue_copies={} threats_sent={} threats_in={} threats_applied={} threats_no_body={} threats_already={} slowmo_reset={} slowmo_min={:.3} own_hidden={} key_reused={} walkers_undeletable={} undeletable_now={} staff_claimed={} staff_hidden={} hidden_now={} car_rest_ticks={} car_blocked_ticks={} passenger_seat_moved={} passenger_no_seat={} passenger_last=[{}]",
             SHADOWS_MADE.load(Relaxed),
             SHADOWS_BACK.load(Relaxed),
@@ -6256,7 +6284,11 @@ impl Car {
     }
     fn remove(mut self) {
         if self.live() && !self.adopted {
-            if self.old_enough() {
+            if local_rider_protected(self.ptr) {
+                // Relinquish this copy to the game. Do not lift it into the
+                // deletion queue or delete it underneath a local passenger.
+                RIDER_REMOVALS_BLOCKED.fetch_add(1,Relaxed);
+            } else if self.old_enough() {
                 unsafe { release_and_delete(self.ptr) };
             } else if let (Some(slot), Ok(mut g)) = (engine::Pool::Vehicles.slot_of(self.ptr), CAR_GRAVE.lock()) {
                 // Too young to delete safely: the tick deletes it once it is old enough (if that slot still
@@ -7833,6 +7865,26 @@ static CAR_GRAVE: Mutex<Vec<(usize, u32, Instant, Option<Instant>)>> = Mutex::ne
 pub(super) static UNSETTLED_TICKS: AtomicU64 = AtomicU64::new(0);
 pub(super) static GRAVE_LEFT: AtomicU64 = AtomicU64::new(0);
 pub(super) static GRAVE_DELETED: AtomicU64 = AtomicU64::new(0);
+static RIDER_REMOVALS_BLOCKED: AtomicU64 = AtomicU64::new(0);
+
+fn rider_correction_allowed(error: f32) -> bool {
+    (0.0..=20.0).contains(&error)
+}
+
+#[test]
+fn passenger_must_never_take_a_warp_after_latency_spike() {
+    assert!(rider_correction_allowed(20.0));
+    assert!(!rider_correction_allowed(20.1));
+    assert!(!rider_correction_allowed(f32::NAN));
+    assert!(!rider_correction_allowed(f32::INFINITY));
+}
+
+fn local_rider_protected(vehicle: usize) -> bool {
+    let local = engine::local_ped();
+    local == 0 || engine::Pool::Peds.slot_of(local).is_none()
+        || unsafe { engine::ped_vehicle(local) } == Some(vehicle)
+}
+
 fn bury_cars() {
     let Ok(mut g) = CAR_GRAVE.lock() else { return };
     g.retain_mut(|(ptr, slot, born, settled)| {
@@ -7855,6 +7907,10 @@ fn bury_cars() {
         let ready = settled.is_some_and(|t| t.elapsed() >= Duration::from_millis(2000));
         if !ready || born.elapsed() < Duration::from_millis(g::vehicle_params::KEEP_MS + 2000) {
             return true;
+        }
+        if local_rider_protected(*ptr) {
+            RIDER_REMOVALS_BLOCKED.fetch_add(1,Relaxed);
+            return false;
         }
         unsafe { release_and_delete(*ptr) };
         GRAVE_DELETED.fetch_add(1, Relaxed);
