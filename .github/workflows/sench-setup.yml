@@ -16,13 +16,13 @@ permissions:
   contents: write
 jobs:
   setup:
-    if: github.repository == 'senchsus/SenchMP' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Sench MP 4.1.0 installer')
+    if: github.repository == 'senchsus/SenchMP' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Sench MP 4.2.0 installer')
     runs-on: windows-2022
     timeout-minutes: 12
     env:
       GH_REPO: senchsus/SenchMP
-      BUILD: ${{ inputs.build || '49846265977' }}
-      VERSION: ${{ inputs.version || '4.1.0' }}
+      BUILD: ${{ inputs.build || '50299755408' }}
+      VERSION: ${{ inputs.version || '4.2.0' }}
     steps:
       - name: Fetch tested Windows binaries
         env:
@@ -152,6 +152,8 @@ jobs:
 
           Закройте игру и лаунчер, запустите EXE и подтвердите папку VODKA. При обновлении установленной версии настройки сохранятся. Если раньше пользовались ZIP, сохраните папку server со своими мирами. ZIP оставлен для ручной установки.
 
+          - В 4.2.0 изменены посадка пассажиров и движение при задержках сети. Обновлены оба компонента, поэтому установите одну версию у ведущего и гостей.
+          - Клиент отбрасывает запоздавшие снимки окружения. Сервер по очереди передаёт дальние припаркованные машины. Исправлена смена модели NPC при повторном использовании сетевого номера.
           - В разделе «Подключиться» видны серверы локальной сети, пинг и занятые места. Выберите сервер, введите пароль и нажмите «Настроить клиент». Если сеть не передаёт широковещательные запросы на UDP 7777, введите адрес вручную.
           - Лаунчер проверяет GitHub при запуске. Для новой версии появятся кнопки «Обновиться» и «Позже». Ручная проверка находится в настройках. Перед запуском установщика проверяется SHA-256.
           - Ведущему нужно запустить сервер. При первой настройке это создаст файл настроек сети.
