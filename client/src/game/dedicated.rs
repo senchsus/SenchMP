@@ -779,6 +779,8 @@ struct World {
     /// A111: the local player's last position (jolt meter) and the last jolt counted.
     jolt_last: Option<(Vec3, Instant)>,
     jolt_at: Option<Instant>,
+    movement_sample: Option<Instant>,
+    traffic_errors: BTreeMap<u16, TrafficError>,
     /// A110 (host): kills and knock-outs waiting for the ped to have the component they need.
     amb_kill_wait: Vec<(u16, u8, Instant)>,
     /// A119 (host): hits applied and to be checked: key, health before, damage, when.
@@ -1498,7 +1500,8 @@ impl World {
                 }
                 // Moved without being thrown: a standing player sliding along at walking pace (c93-42: 8-11 m in
                 // 10 s with no jolt counted). Counted per tick with what was nearest.
-                if v.x.hypot(v.y) > 0.4 {
+                if v.x.hypot(v.y) > 0.4 && self.movement_sample.is_none_or(|t|t.elapsed()>=Duration::from_millis(250)) {
+                    self.movement_sample=Some(Instant::now());
                     let near = |it: &mut dyn Iterator<Item = usize>| it.map(|p| unsafe { engine::position(p) }.distance(here)).fold(f32::INFINITY, f32::min);
                     let car = near(&mut self.amb_cars.values().map(|(c, _, _)| c.ptr).chain(self.amb_parked.values().map(|(c, _, _)| c.ptr)).chain(self.cars.values().map(|c| c.ptr)));
                     let ped = near(&mut self.amb_peds.values().map(|(a, _, _, _)| a.ptr).chain(self.actors.values().map(|a| a.ptr)));
@@ -1877,6 +1880,19 @@ impl World {
             }
             live
         });
+        // Keep network peers and map markers, but stream physical copies only
+        // inside the local area. Never retire a vehicle carrying the local player.
+        let mut distant=BTreeSet::new();
+        if local_ok && super::trio() && !self.mission_probe.protect() {
+            let here=unsafe {engine::position(local)};
+            for p in peers.iter() {
+                let pinned=self.cars.get(&p.id).is_some_and(|c|c.live() &&
+                    (self.boarding==Some(c.ptr) || local_rider_protected(c.ptr)));
+                if !pinned && outside_stream(here.distance(p.at),self.actors.contains_key(&p.id)) {
+                    distant.insert(p.id);
+                }
+            }
+        }
         let respawned = &mut self.respawns;
         self.actors.retain(|id, a| {
             let peer = peers.iter().find(|p| p.id == *id);
@@ -1885,7 +1901,7 @@ impl World {
             if back {
                 *respawned += 1;
             }
-            if peer.is_some() && a.live() && !back {
+            if peer.is_some() && !distant.contains(id) && a.live() && !back {
                 return true;
             }
             a.release_outfit();
@@ -2017,8 +2033,10 @@ impl World {
         self.parked.iter_mut().for_each(Car::params_cleanup);
         self.test_cars.retain(|c| c.live());
         self.test_cars.iter_mut().for_each(Car::params_cleanup);
-        let gone: Vec<u8> = self.cars.keys().copied().filter(|id| !peers.iter().any(|p| p.id == *id)).collect();
+        let gone: Vec<u8> = self.cars.keys().copied().filter(|id| distant.contains(id) || !peers.iter().any(|p| p.id == *id)).collect();
         for id in gone {
+            self.seat_retry.remove(&id);
+            self.entry_wait.remove(&id);
             self.warp_guard.remove(&id);
             self.leaving.remove(&id);
             if let Some(car) = self.cars.remove(&id) {
@@ -2057,6 +2075,10 @@ impl World {
         let (n_jump, n_climb, n_duck) = (self.native(N_TASK_JUMP), self.native(N_TASK_CLIMB), self.native(N_TASK_DUCK));
         for p in peers.iter_mut() {
             p.tag = None;
+            if distant.contains(&p.id) {
+                p.dist=unsafe {engine::position(local)}.distance(p.at);
+                continue;
+            }
             if !local_ok {
                 continue;
             }
@@ -5579,7 +5601,12 @@ let full = ped_has_health(ped);
             .chain(mine)
             .collect();
         let bodies: Vec<usize> = self.actors.values().map(|a| a.ptr).collect();
-        let peds = engine::Pool::Peds.live();
+        let mut occupants:BTreeMap<usize,Vec<usize>>=BTreeMap::new();
+        for ped in engine::Pool::Peds.live() {
+            if let Some(car)=unsafe {engine::ped_vehicle(ped)} {
+                occupants.entry(car).or_default().push(ped);
+            }
+        }
         let mut done = 0;
         for car in engine::Pool::Vehicles.live() {
             if done >= max || ours.contains(&car) || self.boarding==Some(car) {
@@ -5588,7 +5615,7 @@ let full = ped_has_health(ped);
             if !(6.0..=150.0).contains(&unsafe { engine::position(car) }.distance(me)) {
                 continue;
             }
-            let inside: Vec<usize> = peds.iter().copied().filter(|p| unsafe { engine::ped_vehicle(*p) } == Some(car)).collect();
+            let inside=occupants.remove(&car).unwrap_or_default();
             if inside.iter().any(|p| *p == local || bodies.contains(p)) {
                 continue;
             }
@@ -5912,7 +5939,8 @@ let full = ped_has_health(ped);
             let ok = engine::Pool::Peds.slot_of(local).is_some() && unsafe { engine::ped_vehicle(local).is_none() && engine::death_state(local) < g::death_state::DYING };
             ok.then(|| unsafe { engine::position(local) })
         };
-        for (car, e, _) in self.amb_cars.values_mut() {
+        self.traffic_errors.retain(|key,_|self.amb_cars.contains_key(key));
+        for (&key,(car,e,seen)) in self.amb_cars.iter_mut() {
             car.params_cleanup();
             if no_steer || !car.live() || self.boarding==Some(car.ptr) || local_rider_protected(car.ptr) {
                 continue;
@@ -5955,7 +5983,11 @@ let full = ped_has_health(ped);
                 }
                 // Far off, or under/over the host's spot by more than 3 m (it hit something): warp, rather than
                 // ramming it there at speed (tester, 2026-12-07: "cars flying everywhere through buildings").
-                if err > 12.0 || (at.z - cur.z).abs() > 3.0 {
+                let vertical=(at.z-cur.z).abs()>3.0;
+                let bad=vertical || err>12.0;
+                if !err.is_finite() || seen.elapsed()>Duration::from_millis(350) {continue;}
+                let ready=self.traffic_errors.entry(key).or_default().update(car.ptr,*seen,bad);
+                if bad && ready {
                     if traffic_blocked(at,Some(car.ptr)) {continue;}
                     engine::set_entity_position(car.ptr, at, true);
                     engine::set_entity_heading(car.ptr, heading);
@@ -5963,6 +5995,7 @@ let full = ped_has_health(ped);
                     self.amb_warps += 1;
                     continue;
                 }
+                if vertical || err>30.0 {continue;}
                 let (cx, cy) = (((at.x - cur.x) * 2.0).clamp(-6.0, 6.0), ((at.y - cur.y) * 2.0).clamp(-6.0, 6.0));
                 engine::set_velocity(car.ptr, Vec3::new(e.vel[0] + cx, e.vel[1] + cy, e.vel[2] + (at.z - cur.z).clamp(-2.0, 2.0)));
                 let mut herr = heading - engine::heading(car.ptr);
@@ -8042,6 +8075,48 @@ fn short_vehicle_error_does_not_eject_riders() {
     assert!(!guard.needs_warp(1, 25.0, at(1200)));
     assert!(!guard.needs_warp(2, 80.0, at(1300)));
     assert!(guard.needs_warp(2, 80.0, at(1450)));
+}
+
+fn outside_stream(distance:f32,loaded:bool)->bool {
+    !distance.is_finite() || distance > if loaded {360.0} else {280.0}
+}
+
+#[derive(Default)]
+struct TrafficError(Option<(usize,Instant,Instant)>);
+impl TrafficError {
+    fn update(&mut self,ptr:usize,seen:Instant,bad:bool)->bool {
+        if !bad {self.0=None;return false;}
+        let start=match self.0 {
+            Some((car,start,last)) if car==ptr && seen.saturating_duration_since(last)<=Duration::from_millis(350)=>start,
+            _=>seen,
+        };
+        let ready=seen.saturating_duration_since(start)>=Duration::from_millis(300);
+        self.0=Some((ptr,if ready {seen}else{start},seen));
+        ready
+    }
+}
+
+#[test]
+fn distant_bodies_stream_with_hysteresis(){
+    assert!(outside_stream(3900.,true));
+    assert!(outside_stream(310.,false));
+    assert!(!outside_stream(310.,true));
+    assert!(!outside_stream(150.,false));
+}
+
+#[test]
+fn traffic_requires_persistent_error_across_reports(){
+    let t=Instant::now();
+    let mut g=TrafficError::default();
+    let at=|ms|t+Duration::from_millis(ms);
+    assert!(!g.update(1,t,true));
+    assert!(!g.update(1,t,true));
+    assert!(!g.update(1,at(200),false));
+    assert!(!g.update(1,at(300),true));
+    assert!(g.update(1,at(600),true));
+    assert!(!g.update(1,at(600),true));
+    assert!(!g.update(2,at(900),true));
+    assert!(!g.update(2,at(1500),true));
 }
 
 fn rider_correction_allowed(error: f32) -> bool {
