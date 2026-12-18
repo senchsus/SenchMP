@@ -129,7 +129,7 @@ impl Server {
         let changed=count!=world.watching;
         let interrupted=count>0 && !world.votes.is_empty();
         let expired=world.vote_start.is_some_and(|t|now.saturating_sub(t)>=120_000_000);
-        if interrupted || expired {world.clear_votes();}
+        if interrupted || expired {world.clear_votes();world.sync.invalidate_ballot();}
         let refresh=std::mem::take(&mut world.roster_changed) || expired || interrupted;
         let size=world.size();
         let sync_changed = world.sync.tick(count,size,now);
@@ -437,6 +437,7 @@ impl Server {
             }
         }
         if text=="/story cancel" || w.vote_start.is_some_and(|t|now.saturating_sub(t)>=120_000_000) {
+            if w.vote_start.is_some(){w.sync.invalidate_ballot();}
             w.clear_votes();
             notify=true;
         }

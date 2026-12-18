@@ -22,6 +22,10 @@ impl Coordination {
         *self = Self { epoch: self.epoch.wrapping_add(1), ..Self::default() };
     }
 
+    pub(super) fn invalidate_ballot(&mut self) {
+        self.epoch=self.epoch.wrapping_add(1);
+    }
+
     pub(super) fn legacy_vote(&self) -> bool { self.phase == Phase::Waiting }
 
     pub(super) fn can_finish(&self) -> bool {
@@ -62,6 +66,7 @@ impl Coordination {
             "skip" if self.all_watching && viewers == size => return self.skip.insert(id),
             "withdraw" if self.ready.remove(&id) => {
                 self.choices.remove(&id);
+                self.invalidate_ballot();
                 if self.ready.is_empty() { self.since = None; }
             }
             _ => return false,
@@ -73,7 +78,7 @@ impl Coordination {
         if self.epoch!=epoch || self.phase==Phase::Playing || self.all_watching ||
             !crew.contains(&id) || !crew.contains(&candidate) || !(1..=3).contains(&candidate) ||
             self.choices.get(&id)==Some(&candidate) {return false;}
-        if self.choices.is_empty(){self.ready.clear();}
+        if self.choices.is_empty(){self.ready.clear();self.since=None;}
         self.since.get_or_insert(now);
         self.tied=false;
         self.choices.insert(id,candidate);
@@ -164,4 +169,30 @@ fn driver_revote_after_tie_and_failure() {
     c.tick(3,3,8);
     c.tick(0,3,9);
     assert_eq!(c.driver,3);
+}
+
+#[test]
+fn withdrawal_invalidates_old_packets_and_keeps_other_votes(){
+    let mut c=Coordination::default();
+    let crew=&[1,2,3];
+    assert!(c.pick(1,2,0,crew,10));
+    assert!(c.pick(2,2,0,crew,20));
+    assert!(c.act(2,"withdraw",0,3,0,30));
+    assert!(!c.pick(2,2,0,crew,40));
+    assert!(c.pick(2,1,1,crew,50));
+    assert!(c.pick(3,2,1,crew,60));
+    assert_eq!(c.driver,2);
+    c.invalidate_ballot();
+    assert_eq!(c.driver,2);
+    assert!(!c.act(1,"fail",2,3,0,70));
+}
+
+#[test]
+fn new_driver_ballot_has_its_own_timeout(){
+    let mut c=Coordination::default();
+    assert!(c.act(1,"ready",0,2,0,0));
+    assert!(c.pick(1,2,0,&[1,2],119_000_000));
+    assert!(!c.tick(0,2,121_000_000));
+    assert!(c.pick(2,2,0,&[1,2],122_000_000));
+    assert_eq!(c.driver,2);
 }

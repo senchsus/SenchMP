@@ -1202,8 +1202,20 @@ impl World {
                     return;
                 }
             }
-            if let Some(i) = self.parked.iter().position(|c| self.boarding!=Some(c.ptr) && !local_rider_protected(c.ptr) && (v.model == 0 || c.model == v.model) && unsafe { engine::position(c.ptr) }.distance(at) < 4.0) {
-                let car = self.parked.swap_remove(i);
+            if let Some(i) = self.parked.iter().enumerate()
+                .filter(|(_,c)|self.boarding!=Some(c.ptr) && !local_rider_protected(c.ptr) && v.model!=0 && c.model==v.model)
+                .map(|(i,c)|(i,unsafe {engine::position(c.ptr)}.distance(at)))
+                .filter(|(_,d)|*d<4.0)
+                .min_by(|a,b|a.1.total_cmp(&b.1)).map(|(i,_)|i) {
+                let mut car = self.parked.swap_remove(i);
+                car.seated=false;
+                car.last_heading=None;
+                self.parked_of.retain(|_,ptr|*ptr!=car.ptr);
+                self.driver_status.remove(&id);
+                self.veh_status_want.remove(&(id,0));
+                self.seat_retry.remove(&id);
+                self.seat_gap.remove(&id);
+                self.entry_wait.remove(&id);
                 self.cars.insert(id, car);
                 return;
             }
@@ -2068,6 +2080,9 @@ impl World {
             self.seat_gap.remove(&id);
             self.exit_gap.remove(&id);
             self.exit_retry.remove(&id);
+            self.driver_status.remove(&id);
+            self.veh_status_want.remove(&(id,0));
+            self.parked_of.remove(&id);
             self.entry_wait.remove(&id);
             self.warp_guard.remove(&id);
             self.leaving.remove(&id);
@@ -4336,6 +4351,16 @@ impl World {
         if let Some(car) = driving {
             self.veh_last_mine = engine::Pool::Vehicles.slot_of(car).map(|s| (car, s));
         }
+        // Once another player takes over, never resume transmitting the old
+        // parked vehicle's health even if its new driver later steps out.
+        if self.veh_last_mine.is_some_and(|(ptr,slot)| {
+            engine::Pool::Vehicles.slot_of(ptr)!=Some(slot) ||
+            (mine.is_none() && self.cars.values().any(|c|c.ptr==ptr && c.live()))
+        }) {self.veh_last_mine=None;}
+        self.parked_of.retain(|_,ptr| {
+            Some(*ptr)!=driving && !self.cars.values().any(|c|c.ptr==*ptr && c.live())
+                && self.parked.iter().any(|c|c.ptr==*ptr && c.live())
+        });
         // Out of it: the car we left, while it is still that car and we are near it (trunk, doors, a shot-out tyre).
         let left = self.veh_last_mine.filter(|(c, s)| {
             mine.is_none() && engine::Pool::Vehicles.slot_of(*c) == Some(*s) && unsafe { engine::position(*c).distance(engine::position(local)) } <= 30.0
@@ -4436,7 +4461,7 @@ impl World {
                 self.amb_cars.get(&key).or_else(|| self.amb_parked.get(&key)).filter(|(c, _, _)| c.live() && (c.settled.is_some() || c.adopted)).map(|(c, _, _)| c.ptr)
             };
             let Some(car) = car else { continue };
-            if driving==Some(car) || (mine==Some(car) && id==0) {continue;}
+            if driving==Some(car) || (mine==Some(car) && id==0) || (id==0 && self.cars.values().any(|c|c.ptr==car && c.live())) {continue;}
             let mut have = self.veh_status_have.get(&car).copied().unwrap_or(VEH_PRISTINE);
             if id!=0 {
                 let Some(&(ptr,slot,at))=self.driver_status.get(&id) else {continue};
