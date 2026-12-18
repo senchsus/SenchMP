@@ -636,6 +636,11 @@ struct World {
     /// When each player's vehicle entry was first seen (before a spawn we wait for theirs to stream).
     entry_wait: BTreeMap<u8, Instant>,
     seat_retry: BTreeMap<u8, SeatRetry>,
+    seat_gap: BTreeMap<u8, RideGap>,
+    exit_gap: BTreeMap<u8, RideGap>,
+    ride_link: RideGap,
+    ride_driver: u8,
+    exit_retry: BTreeMap<u8,SeatRetry>,
     /// Occupancy transitions observed (ped_vehicle == the car), and seat calls made (A70).
     seated: u64,
     unseated: u64,
@@ -1280,14 +1285,22 @@ impl World {
                 }
             }
             // Occupancy as the game reports it, every tick (not the seat call's own answer).
-            let inside = engine::ped_vehicle(body) == Some(car.ptr);
+            let current=engine::ped_vehicle(body);
+            let inside=current==Some(car.ptr) || (current.is_none() && car.seated &&
+                super::vehicle::seat_of(super::mem::base(),car.ptr,body)==Some(v.seat));
+            let transient = if !inside && car.seated && current.is_none() {
+                self.seat_gap.entry(id).or_default().wait(car.ptr,Instant::now(),220)
+            } else {
+                self.seat_gap.remove(&id);
+                false
+            };
             if inside && !car.seated {
                 self.seated += 1;
-            } else if !inside && car.seated {
+            } else if !inside && car.seated && !transient {
                 self.unseated += 1;
             }
-            car.seated = inside;
-            if !inside && self.seat_retry.entry(id).or_default().allow(car.ptr,Instant::now()) {
+            car.seated = inside || transient;
+            if !car.seated && self.seat_retry.entry(id).or_default().allow(car.ptr,Instant::now()) {
                 if v.seat == 0 || v.seat == 0xff {
                     engine::seat_ped(body, car.ptr, 0);
                 } else {
@@ -1440,7 +1453,7 @@ impl World {
         if local_ok {
             if super::trio() {
                 self.observe_mission();
-                let ride=unsafe {engine::ped_vehicle(local)}.and_then(|ptr| {
+                let mut ride=unsafe {engine::ped_vehicle(local)}.and_then(|ptr| {
                     self.cars.iter().find_map(|(&id,c)| {
                         if c.ptr!=ptr || !c.live() {return None;}
                         let actor=self.actors.get(&id)?;
@@ -1449,6 +1462,20 @@ impl World {
                         } else {None}
                     })
                 });
+                // A missing driver lookup for a few frames must not detach a
+                // passenger or let another nearby car claim the binding.
+                if let Some((_,id))=ride {
+                    self.ride_driver=id;
+                    self.ride_link=RideGap::default();
+                } else if let Some(ptr)=unsafe {engine::ped_vehicle(local)} {
+                    let id=self.ride_driver;
+                    if id!=0 && self.cars.get(&id).is_some_and(|c|c.ptr==ptr && c.live())
+                        && peers.iter().any(|p|p.id==id && !p.dead && p.vehicle.is_some_and(|v|v.seat==0))
+                        && super::vehicle::seat_of(super::mem::base(),ptr,local).is_some_and(|s|(1..=16).contains(&s))
+                        && self.ride_link.wait(ptr,Instant::now(),450) {
+                        ride=Some((ptr,id));
+                    } else {self.ride_driver=0;}
+                } else {self.ride_driver=0;}
                 if let Ok(mut link)=super::RIDING_WITH.lock(){*link=ride.unwrap_or_default();}
             }
             // SAFETY: a live human ped (checked above); both sites validated in install.
@@ -2036,6 +2063,9 @@ impl World {
         let gone: Vec<u8> = self.cars.keys().copied().filter(|id| distant.contains(id) || !peers.iter().any(|p| p.id == *id)).collect();
         for id in gone {
             self.seat_retry.remove(&id);
+            self.seat_gap.remove(&id);
+            self.exit_gap.remove(&id);
+            self.exit_retry.remove(&id);
             self.entry_wait.remove(&id);
             self.warp_guard.remove(&id);
             self.leaving.remove(&id);
@@ -2246,6 +2276,13 @@ impl World {
                 }
                 // Dressing runs in and out of vehicles.
                 actor.dress();
+                if super::trio() && !p.dead && actor.live() && p.vehicle.is_none() && !self.leaving.contains_key(&p.id) {
+                    if let Some(ptr)=unsafe {engine::ped_vehicle(actor.ptr)} {
+                        if p.lost || self.exit_gap.entry(p.id).or_default().wait(ptr,Instant::now(),180) {
+                            continue;
+                        }
+                    } else {self.exit_gap.remove(&p.id);}
+                } else {self.exit_gap.remove(&p.id);}
                 if actor.live() && actor.dressed && p.vehicle.is_none() {
                     crumb("body-arm");
                     match unsafe { arm(actor, p.weapon) } {
@@ -2433,7 +2470,7 @@ impl World {
                     // they left it, as it does on their PC. Still inside after 2.5 s: warped out.
                     self.warp_guard.remove(&p.id);
                     self.exits += 1;
-                    if car.live() {
+                    if car.live() && unsafe {engine::ped_vehicle(actor.ptr)}==Some(car.ptr) {
                         unsafe { leave_vehicle(actor.ptr, car.ptr, false) };
                     }
                     self.leaving.insert(p.id, (car.ptr, Instant::now()));
@@ -2446,7 +2483,9 @@ impl World {
                         self.leaving.remove(&p.id);
                         self.exits_clean += 1;
                     } else if since.elapsed() >= Duration::from_millis(2500) {
-                        unsafe { leave_vehicle(actor.ptr, veh, true) };
+                        if self.exit_retry.entry(p.id).or_default().allow(veh,Instant::now()) {
+                            unsafe { leave_vehicle(actor.ptr, veh, true) };
+                        }
                         if since.elapsed() >= Duration::from_secs(4) {
                             self.leaving.remove(&p.id);
                         }
@@ -8075,6 +8114,30 @@ fn short_vehicle_error_does_not_eject_riders() {
     assert!(!guard.needs_warp(1, 25.0, at(1200)));
     assert!(!guard.needs_warp(2, 80.0, at(1300)));
     assert!(guard.needs_warp(2, 80.0, at(1450)));
+}
+
+#[derive(Default)]
+struct RideGap(Option<(usize,Instant)>);
+
+impl RideGap {
+    fn wait(&mut self,car:usize,now:Instant,ms:u64)->bool {
+        let start=match self.0 {
+            Some((ptr,t)) if ptr==car=>t,
+            _=>{self.0=Some((car,now)); now}
+        };
+        now.saturating_duration_since(start)<Duration::from_millis(ms)
+    }
+}
+
+#[test]
+fn ride_gap_expires_once_and_restarts_on_vehicle_change(){
+    let mut gap=RideGap::default();
+    let at=Instant::now();
+    assert!(gap.wait(1,at,220));
+    assert!(gap.wait(1,at+Duration::from_millis(219),220));
+    assert!(!gap.wait(1,at+Duration::from_millis(220),220));
+    assert!(!gap.wait(1,at+Duration::from_millis(500),220));
+    assert!(gap.wait(2,at+Duration::from_millis(501),220));
 }
 
 fn outside_stream(distance:f32,loaded:bool)->bool {
