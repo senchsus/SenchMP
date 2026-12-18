@@ -73,7 +73,7 @@ pub enum ToNet {
 pub const AMBIENT_REPORT_EVERY_US: u64 = 100_000;
 pub const MAX_AMBIENT_REPORT: usize = 128;
 /// B99: relay messages kept for the game between two ticks (36 entities per relay = 3 messages).
-const MAX_AMBIENT_INBOX: usize = 12;
+const MAX_AMBIENT_INBOX: usize = 36; // 3 relay ticks at 144 entities per tick
 /// B111: ped outfits kept for the game between two ticks, and most taken from the game per tick as host.
 const MAX_AMBIENT_OUTFIT_INBOX: usize = 128;
 const MAX_AMBIENT_OUTFITS_PER_TICK: usize = 8;

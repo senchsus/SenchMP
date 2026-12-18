@@ -473,9 +473,11 @@ impl Ambient {
         let mut v: Vec<(f64, AmbientEntity)> = area
             .entities
             .values()
-            .map(|(_, e, _)| {
+            .map(|(received, raw, _)| {
+                let age=self.last_relay_us.unwrap_or(*received).saturating_sub(*received);
+                let e=relay_pose(*raw,age);
                 let d = [e.pos[0] - pos[0], e.pos[1] - pos[1], e.pos[2] - pos[2]];
-                (d[0] * d[0] + d[1] * d[1] + d[2] * d[2], *e)
+                (d[0] * d[0] + d[1] * d[1] + d[2] * d[2], e)
             })
             .filter(|(d2, _)| *d2 <= r2)
             .collect();
@@ -593,8 +595,22 @@ impl Ambient {
     }
 }
 
+fn relay_pose(mut e:AmbientEntity,age:u64)->AmbientEntity {
+    // Predict from the original sample, never from a previous prediction.
+    // Avoid advancing parked cars or bodies with no live walking motion.
+    if is_parked(&e) || (e.kind==AmbientKind::Ped && e.flags & ambient_flags::DEAD!=0) {
+        return e;
+    }
+    let speed=e.vel[0].hypot(e.vel[1]) as f64;
+    let limit=if e.kind==AmbientKind::Vehicle || e.rot[0]==-1.0 {5.0} else {1.5};
+    let dt=(age.min(150_000) as f64/1e6).min(limit/speed.max(0.01));
+    for i in 0..2 {e.pos[i]+=f64::from(e.vel[i])*dt;}
+    if age>=250_000 {e.vel=[0.;3];}
+    e
+}
+
 fn is_parked(e: &AmbientEntity) -> bool {
-    e.flags & ambient_flags::PARKED != 0
+    e.kind==AmbientKind::Vehicle && e.flags & ambient_flags::PARKED != 0
 }
 
 #[cfg(test)]
@@ -607,6 +623,29 @@ mod tests {
 
     fn ped(key: u16, x: f64) -> AmbientEntity {
         AmbientEntity { kind: AmbientKind::Ped, ..car(key, x) }
+    }
+
+    #[test]
+    fn stale_traffic_stops_without_accumulating_prediction(){
+        let mut a=Ambient::default();
+        a.offer(1,true);
+        a.offer(2,true);
+        let mut moving=car(1,0.);
+        moving.vel=[20.,0.,0.];
+        a.report(1,&[moving],1,100_000);
+        for (now,x) in [(200_000,2.),(400_000,3.),(600_000,3.)] {
+            assert!(a.relay_due(now));
+            let out=a.near(2,[0.;3]);
+            assert_eq!(out[0].pos[0],x);
+            if now>=400_000 {assert_eq!(out[0].vel,[0.;3]);}
+        }
+        moving.flags=ambient_flags::PARKED;
+        assert_eq!(relay_pose(moving,500_000).pos,moving.pos);
+        let mut walker=ped(2,0.);
+        walker.vel=[100.,0.,0.];
+        assert!(relay_pose(walker,150_000).pos[0]<=1.5);
+        walker.flags=ambient_flags::DEAD;
+        assert_eq!(relay_pose(walker,150_000).pos,walker.pos);
     }
 
     #[test]

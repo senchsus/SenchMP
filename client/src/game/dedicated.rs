@@ -2987,12 +2987,12 @@ impl World {
             if let Some(car) = in_car {
                 // One ped per car (its driver, as far as we can tell): reported at the car's spot so the
                 // receiver seats its copy in the nearest driven car copy. Passengers stay out.
-                if driven.contains(&car) || ours.contains(&car) {
+                if driven.contains(&car) || ours.contains(&car) || super::vehicle::seat_of(super::mem::base(),car,ped).is_some_and(|seat|seat!=0) {
                     continue;
                 }
                 driven.push(car);
             }
-            let at = unsafe { engine::position(ped) };
+            let at = unsafe { engine::position(in_car.unwrap_or(ped)) };
             let d = near(at);
             if d.is_nan() || d > radius {
                 continue;
@@ -3003,7 +3003,7 @@ impl World {
                 continue;
             }
             ped_by_key.push(((unsafe { engine::entity_id(ped) } & 0xffff) as u16, ped));
-            let vel = unsafe { engine::velocity(ped) }.unwrap_or(Vec3::new(0.0, 0.0, 0.0));
+            let vel = unsafe { engine::velocity(in_car.unwrap_or(ped)) }.unwrap_or(Vec3::new(0.0, 0.0, 0.0));
             let dead = unsafe { engine::death_state(ped) } >= g::death_state::DYING;
             // Traffic first (cars and their drivers), then walkers: 48 entries go to the most visible.
             // The ambient packet has limited slots. Keep nearby objective actors
@@ -3022,7 +3022,9 @@ impl World {
                         // A109: what the ped is doing rides in the two quaternion slots a yaw never uses
                         // (see `ped_act`), as whole numbers so the server's finite check passes.
                         let q = yaw_quat(unsafe { engine::heading(ped) });
-                        let (a, b) = if in_car.is_some() || dead { (0.0, 0.0) } else { self.ped_act_of(ped) };
+                        let (a,b)=if dead {(0.,0.)} else if let Some(car)=in_car {
+                            driver_marker(unsafe {engine::entity_id(car)} as u16)
+                        } else {self.ped_act_of(ped)};
                         [a, b, q[2], q[3]]
                     },
                     vel: [vel.x, vel.y, vel.z],
@@ -3494,10 +3496,11 @@ impl World {
                 // Walkers up to 16; drivers (reported at a driven car copy's spot) always get a copy, up
                 // to 16 more, so cars aren't left empty (a80-11: 1-3 of ~8 driven cars had one).
                 let at0 = Vec3::new(e.pos[0] as f32, e.pos[1] as f32, e.pos[2] as f32);
-                let is_driver = self
-                    .amb_cars
-                    .values()
-                    .any(|(_, c, _)| c.flags & senchmp_proto::ambient_flags::DRIVEN != 0 && Vec3::new(c.pos[0] as f32, c.pos[1] as f32, c.pos[2] as f32).distance(at0) < 3.0);
+                let is_driver=driver_key(&e).is_some();
+                if let Some(key)=driver_key(&e) {
+                    if !self.amb_cars.get(&key).is_some_and(|(car,report,_)|car.live()
+                        && report.flags & senchmp_proto::ambient_flags::DRIVEN!=0) {continue;}
+                }
                 // 0.0.58: 40 walkers (was 16) and up to 64 with drivers (was 32): the tester saw NPCs on the
                 // host's screen that the other players did not have; the server now relays up to 60 per player.
                 // 0.0.63: 60 walkers and up to 88 with drivers (40 and 64 before): with the server no longer
@@ -3788,15 +3791,15 @@ impl World {
         for (actor, report, _, _) in self.amb_peds.values() {
             if !actor.live() || report.flags & senchmp_proto::ambient_flags::DEAD != 0 {continue;}
             let pos = Vec3::new(report.pos[0] as f32,report.pos[1] as f32,report.pos[2] as f32);
-            let current = unsafe {engine::ped_vehicle(actor.ptr)};
-            if let Some((car,d)) = driven_cars.iter()
-                .map(|(car,at)| (*car,at.distance(pos)))
-                .filter(|(car,d)| *d<3.0 && current.is_none_or(|v|v==*car))
-                .min_by(|a,b|a.1.total_cmp(&b.1)) {
-                let score = if current==Some(car) {-1.0} else {d};
-                let best = drivers.entry(car).or_insert((actor.ptr,score));
-                if score<best.1 {*best=(actor.ptr,score);}
-            }
+            let Some(key)=driver_key(report) else {continue};
+            let Some((vehicle,_,_))=self.amb_cars.get(&key) else {continue};
+            let Some(&(car,at))=driven_cars.iter().find(|(ptr,_)|*ptr==vehicle.ptr) else {continue};
+            let current=unsafe {engine::ped_vehicle(actor.ptr)};
+            let d=at.distance(pos);
+            if current.is_some_and(|v|v!=car) || d>12.0 {continue;}
+            let score=if current==Some(car) {-1.0} else {d};
+            let best=drivers.entry(car).or_insert((actor.ptr,score));
+            if score<best.1 {*best=(actor.ptr,score);}
         }
         let mut seated_now = 0u64;
         let (mut candidates, mut seat_refused) = (0u64, 0u64);
@@ -4035,6 +4038,17 @@ impl World {
                     }
                 }
                 continue;
+            }
+            if let Some(key)=driver_key(e) {
+                if e.flags & senchmp_proto::ambient_flags::DEAD==0 {
+                    if let Some(prev)=unsafe {engine::ped_vehicle(*p)} {
+                        if self.amb_cars.get(&key).is_some_and(|(car,_,_)|car.live() && car.ptr!=prev)
+                            && self.amb_cars.values().any(|(car,_,_)|car.live() && car.ptr==prev) {
+                            unsafe {leave_vehicle(*p,prev,true)};
+                        }
+                    }
+                    continue;
+                }
             }
             unsafe {
                 if e.flags & senchmp_proto::ambient_flags::DEAD != 0 {
@@ -7150,6 +7164,30 @@ pub(super) mod act {
 }
 /// A135: task types seen on staff telling a player off (c93-106; 18 left out: it runs on most peds).
 const TASK_TYPES_CONFRONT: [u16; 4] = [338, 343, 398, 402];
+// Ped actions use nonnegative words. Drivers have no walking action;
+// a negative marker binds the driver to its host vehicle without changing yaw.
+fn driver_marker(key:u16)->(f32,f32){(-1.,key as f32)}
+fn driver_key(e:&senchmp_proto::AmbientEntity)->Option<u16>{
+    let k=e.rot[1];
+    (e.kind==senchmp_proto::AmbientKind::Ped && e.rot[0]==-1. &&
+        (0.0..=65535.).contains(&k) && k.fract()==0.).then_some(k as u16)
+}
+
+#[test]
+fn driver_marker_is_distinct_from_walking_and_preserves_every_key(){
+    use senchmp_proto::{AmbientEntity,AmbientKind};
+    let mut e=AmbientEntity{kind:AmbientKind::Ped,..Default::default()};
+    assert_eq!(driver_key(&e),None);
+    for key in [0,1,77,65535] {
+        let (a,b)=driver_marker(key);
+        e.rot=[a,b,0.,1.];
+        assert_eq!(driver_key(&e),Some(key));
+        assert_eq!(ped_act(&e).scenario,0);
+    }
+    e.rot[1]=0.5;
+    assert_eq!(driver_key(&e),None);
+}
+
 pub(super) fn ped_act(e: &senchmp_proto::AmbientEntity) -> PedAct {
     let ok = |v: f32| v.is_finite() && (0.0..16_777_216.0).contains(&v) && v.fract() == 0.0;
     if !ok(e.rot[0]) || !ok(e.rot[1]) {
@@ -8540,16 +8578,21 @@ impl AmbientInbox {
     }
 
     fn push(&mut self,time:u64,entities:&[senchmp_proto::AmbientEntity]){
-        if time!=0 && time<self.latest {return;}
+        const WINDOW:u64=250_000;
+        if time!=0 && self.latest.saturating_sub(time)>WINDOW {return;}
         if time>self.latest {
             self.latest=time;
-            self.stamps.clear();
+            self.stamps.retain(|_,stamp|time.saturating_sub(*stamp)<=WINDOW);
         }
         // One server tick spans multiple packets. Keep disjoint chunks,
         // ignoring retransmissions without confusing a ped with a vehicle.
         for e in entities {
             let key=(e.kind as u8,e.key);
-            if !e.is_finite() || (time!=0 && self.stamps.insert(key,time).is_some()){continue;}
+            if !e.is_finite(){continue;}
+            if time!=0 {
+                if self.stamps.get(&key).is_some_and(|stamp|*stamp>=time){continue;}
+                self.stamps.insert(key,time);
+            }
             if let Some(old)=self.pending.iter_mut().find(|x|(x.kind as u8,x.key)==key) {
                 *old=*e;
             } else {
@@ -8578,6 +8621,24 @@ fn ambient_inbox_orders_split_snapshots_and_resets_on_host_change(){
     q.clear();
     q.push(1,&[car]);
     assert_eq!(q.pending.len(),1);
+}
+
+#[test]
+fn late_chunks_fill_missing_actors_without_rewinding_traffic(){
+    use senchmp_proto::{AmbientEntity,AmbientKind};
+    let car=AmbientEntity{kind:AmbientKind::Vehicle,key:7,model:10,..Default::default()};
+    let ped=AmbientEntity{kind:AmbientKind::Ped,..car};
+    let mut q=AmbientInbox::default();
+    q.push(500_000,&[car]);
+    q.push(400_000,&[ped,AmbientEntity{model:8,..car}]);
+    q.push(450_000,&[AmbientEntity{model:9,..car}]);
+    assert_eq!(q.pending.len(),2);
+    assert_eq!(q.pending[0].model,10);
+    q.pending.clear();
+    q.push(200_000,&[AmbientEntity{key:8,..ped}]);
+    assert!(q.pending.is_empty());
+    q.push(900_000,&[car]);
+    assert_eq!(q.stamps.len(),1);
 }
 
 static AMBIENT_IN: std::sync::LazyLock<Mutex<AmbientInbox>> =
