@@ -635,6 +635,7 @@ struct World {
     cars_adopted: u64,
     /// When each player's vehicle entry was first seen (before a spawn we wait for theirs to stream).
     entry_wait: BTreeMap<u8, Instant>,
+    seat_retry: BTreeMap<u8, SeatRetry>,
     /// Occupancy transitions observed (ped_vehicle == the car), and seat calls made (A70).
     seated: u64,
     unseated: u64,
@@ -1058,7 +1059,8 @@ impl World {
     /// `seat` itself: a front passenger went to slot 2, a back seat or no seat at all in a two-seat car, and the
     /// game closed a second later (tester 2026-12-09, split screen: game 2 closed when game 1 got into his car).
     /// The seat has to exist and be free (we may be sitting in it); else the first free passenger seat; else none.
-    fn seat_passenger(&mut self, body: usize, car: usize, seat: u8) -> bool {
+    fn seat_passenger(&mut self, id:u8, body: usize, car: usize, seat: u8) -> bool {
+        if !self.seat_retry.entry(id).or_default().allow(car,Instant::now()) {return false;}
         let natives = (self.native(N_IS_VEHICLE_SEAT_FREE), self.native(N_SET_PED_INTO_VEHICLE));
         seat_passenger_with(natives, body, car, seat)
     }
@@ -1097,7 +1099,7 @@ impl World {
             if let Some((_, ptr)) = shared {
                 self.entry_wait.remove(&id);
                 if unsafe { engine::ped_vehicle(body) } != Some(ptr) {
-                    self.seat_passenger(body, ptr, v.seat);
+                    self.seat_passenger(id,body, ptr, v.seat);
                 }
                 // Its own car goes only once the body is out of it (deleting a car can take its occupant).
                 if self.cars.get(&id).is_some_and(|c| c.ptr != ptr) && unsafe { engine::ped_vehicle(body) } == Some(ptr) {
@@ -1144,7 +1146,7 @@ impl World {
                     if v.seat == 0 {
                         unsafe { engine::seat_ped(body, ptr, 0) };
                     } else {
-                        self.seat_passenger(body, ptr, v.seat);
+                        self.seat_passenger(id,body, ptr, v.seat);
                     }
                 }
                 return;
@@ -1283,7 +1285,7 @@ impl World {
                 self.unseated += 1;
             }
             car.seated = inside;
-            if !inside {
+            if !inside && self.seat_retry.entry(id).or_default().allow(car.ptr,Instant::now()) {
                 if v.seat == 0 || v.seat == 0xff {
                     engine::seat_ped(body, car.ptr, 0);
                 } else {
@@ -3684,6 +3686,22 @@ impl World {
             .filter(|(c, e, _)| c.live() && self.boarding!=Some(c.ptr) && !local_rider_protected(c.ptr) && e.flags & senchmp_proto::ambient_flags::DRIVEN != 0)
             .map(|(c, e, _)| (c.ptr, Vec3::new(e.pos[0] as f32, e.pos[1] as f32, e.pos[2] as f32)))
             .collect();
+        // Reserve each driver slot for the nearest live report, preferring
+        // an existing occupant even if another pedestrian walks past.
+        let mut drivers = BTreeMap::new();
+        for (actor, report, _, _) in self.amb_peds.values() {
+            if !actor.live() || report.flags & senchmp_proto::ambient_flags::DEAD != 0 {continue;}
+            let pos = Vec3::new(report.pos[0] as f32,report.pos[1] as f32,report.pos[2] as f32);
+            let current = unsafe {engine::ped_vehicle(actor.ptr)};
+            if let Some((car,d)) = driven_cars.iter()
+                .map(|(car,at)| (*car,at.distance(pos)))
+                .filter(|(car,d)| *d<3.0 && current.is_none_or(|v|v==*car))
+                .min_by(|a,b|a.1.total_cmp(&b.1)) {
+                let score = if current==Some(car) {-1.0} else {d};
+                let best = drivers.entry(car).or_insert((actor.ptr,score));
+                if score<best.1 {*best=(actor.ptr,score);}
+            }
+        }
         let mut seated_now = 0u64;
         let (mut candidates, mut seat_refused) = (0u64, 0u64);
         // Diagnostic: the nearest ped entity to each driven car copy (is the host's driver report there?).
@@ -3909,7 +3927,7 @@ impl World {
                 }
             }
             // A driver: the host reported it at its car's spot. Keep it in the driven copy there.
-            if let Some((car, _)) = driven_cars.iter().filter(|(_, c)| c.distance(at) < 3.0).min_by(|x, y| x.1.distance(at).total_cmp(&y.1.distance(at))) {
+            if let Some((car, _)) = drivers.iter().find(|(_, candidate)|candidate.0==*p) {
                 candidates += 1;
                 unsafe {
                     if engine::ped_vehicle(*p) != Some(*car) {
@@ -4205,8 +4223,9 @@ impl World {
             JACKS_BLOCKED.fetch_add(1, Relaxed);
             if let (Some(n_free), Some(n_enter)) = (self.native(N_IS_VEHICLE_SEAT_FREE), self.native(N_TASK_ENTER_VEHICLE)) {
                 let h = Handle(engine::script_handle(car));
-                // The first free seat that is not theirs (front passenger first).
-                if let Some(seat) = [0, 1, 2, -1].into_iter().filter(|s| *s != theirs).find(|s| cmd::invoke(n_free, Args::new().handle(h).i32(*s), 1).bool()) {
+                // A motorcycle may have just one passenger slot.
+                let max = cmd::call(&g::GET_VEHICLE_MAX_PASSENGERS, Args::new().handle(h), 1).i32().clamp(0,15);
+                if let Some(seat) = (0..max).filter(|s| *s != theirs).find(|s| cmd::invoke(n_free, Args::new().handle(h).i32(*s), 1).bool()) {
                     cmd::invoke(n_enter, Args::new().handle(me).handle(h).i32(-1).i32(seat).f32(1.0).i32(1), 0);
                 }
             }
@@ -7237,8 +7256,30 @@ pub(super) static BODY_EXTRAS_APPLIED: AtomicU64 = AtomicU64::new(0);
 pub(super) static OUTFIT_CAPTURES_SKIPPED: AtomicU64 = AtomicU64::new(0);
 /// A125: a passenger's own car given up once its body sat in the driver's car.
 pub(super) static PASSENGER_CARS_DROPPED: AtomicU64 = AtomicU64::new(0);
-/// A125: 1 once a passenger has ridden in another player's car (or ours) here.
-/// See `seat_passenger` (natives looked up by the caller).
+/// Avoid reissuing a seat task every frame while the engine is still boarding.
+#[derive(Default)]
+struct SeatRetry(Option<(usize,Instant)>);
+
+impl SeatRetry {
+    fn allow(&mut self, car:usize, now:Instant)->bool {
+        if self.0.is_some_and(|(last,t)|last==car && now.duration_since(t)<Duration::from_millis(350)) {
+            return false;
+        }
+        self.0=Some((car,now));
+        true
+    }
+}
+
+#[test]
+fn seat_retry_limits_repeated_native_calls(){
+    let mut retry=SeatRetry::default();
+    let t=Instant::now();
+    assert!(retry.allow(1,t));
+    assert!(!retry.allow(1,t+Duration::from_millis(349)));
+    assert!(retry.allow(1,t+Duration::from_millis(350)));
+    assert!(retry.allow(2,t+Duration::from_millis(351)));
+}
+
 fn seat_passenger_with(natives: (Option<usize>, Option<usize>), body: usize, car: usize, seat: u8) -> bool {
     let (Some(n_free), Some(n_into)) = natives else {
         return false;
@@ -7953,15 +7994,15 @@ struct WarpGuard {
 
 impl WarpGuard {
     fn needs_warp(&mut self, vehicle: usize, error: f32, now: Instant) -> bool {
-        if error <= 20.0 || error >= 60.0 || !error.is_finite() {
+        if error <= 20.0 || error >= 200.0 || !error.is_finite() {
             self.sample = None;
-            return error.is_finite() && error >= 60.0;
+            return error.is_finite() && error >= 200.0;
         }
         let since = match self.sample {
             Some((ptr, start, last)) if ptr == vehicle && now.duration_since(last) < Duration::from_millis(250) => start,
             _ => now,
         };
-        if now.duration_since(since) >= Duration::from_millis(450) {
+        if now.duration_since(since) >= Duration::from_millis(if error>=60.0 {150} else {450}) {
             self.sample = None;
             return true;
         }
@@ -7983,7 +8024,8 @@ fn short_vehicle_error_does_not_eject_riders() {
     assert!(guard.needs_warp(1, 25.0, at(650)));
     assert!(!guard.needs_warp(1, 25.0, at(700)));
     assert!(!guard.needs_warp(1, 25.0, at(1200)));
-    assert!(guard.needs_warp(2, 80.0, at(1300)));
+    assert!(!guard.needs_warp(2, 80.0, at(1300)));
+    assert!(guard.needs_warp(2, 80.0, at(1450)));
 }
 
 fn rider_correction_allowed(error: f32) -> bool {
