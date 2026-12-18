@@ -209,10 +209,15 @@ unsafe extern "system" fn main_thread(_: *mut c_void) -> u32 {
     }
     // B92: frame mode (session tick from the look_pull hook) is the default; SENCHMP_TICK_ON_FRAME=0 or
     // SENCHMP_GAME_THREAD=0 keeps the tick on senchmp-main (see core::tick::hook_modes).
-    let (game_thread, tick_on_frame) = super::tick::hook_modes(
+    let independent = dedicated && crate::game::trio();
+    let (game_thread, tick_on_frame) = super::tick::session_hooks(
+        independent,
         std::env::var("SENCHMP_TICK_ON_FRAME").ok().as_deref(),
         std::env::var("SENCHMP_GAME_THREAD").ok().as_deref(),
     );
+    if independent && !game_thread {
+        log.line("SenchMP: camera input untouched (no look_pull hook), session on senchmp-main");
+    }
     let mut frame_hooked = false;
     if game_thread {
         match super::frame::install(base) {

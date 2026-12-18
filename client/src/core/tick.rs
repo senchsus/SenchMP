@@ -32,6 +32,23 @@ pub fn hook_modes(tick_on_frame: Option<&str>, game_thread: Option<&str>) -> (bo
     (tick || on(game_thread), tick)
 }
 
+/// Dedicated co-op already owns a separate game hook for entity writes.
+/// Leave the camera path to the runtime unless explicitly requested.
+pub fn session_hooks(dedicated_coop:bool,frame:Option<&str>,game:Option<&str>)->(bool,bool){
+    if dedicated_coop && ![frame,game].iter().any(|v|v.is_some_and(|s|s.trim()=="1")) {
+        return (false,false);
+    }
+    hook_modes(frame,game)
+}
+
+#[test]
+fn coop_leaves_camera_input_alone_by_default(){
+    assert_eq!(session_hooks(true,None,None),(false,false));
+    assert_eq!(session_hooks(true,Some("1"),None),(true,true));
+    assert_eq!(session_hooks(true,Some("1"),Some("0")),(false,false));
+    assert_eq!(session_hooks(false,None,None),hook_modes(None,None));
+}
+
 /// The main thread takes over when the frame hook hasn't ticked for this long.
 pub const FRAME_STALE_US: u64 = 500_000;
 
