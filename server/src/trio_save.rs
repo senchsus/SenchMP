@@ -152,6 +152,24 @@ impl Server {
         Ok(true)
     }
 
+    /// Restore a missing primary only. Never replace an existing world or
+    /// treat an invalid backup as permission to begin an empty session.
+    pub fn resume_world(&mut self,path:&Path,now:u64)->io::Result<Option<bool>> {
+        if self.load_world(path,now)? {return Ok(Some(false));}
+        let backup=path.with_extension("world.bak");
+        if !self.load_world(&backup,now)? {return Ok(None);}
+        let data=self.encode_world(now)?;
+        let stage=path.with_extension(format!("{}.recover.tmp",std::process::id()));
+        let mut f=OpenOptions::new().write(true).create_new(true).open(&stage)?;
+        let written=f.write_all(&data).and_then(|_|f.sync_all());
+        drop(f);
+        // Link instead of replacing a primary created concurrently.
+        let result=written.and_then(|_|std::fs::hard_link(&stage,path));
+        let _=std::fs::remove_file(stage);
+        result?;
+        Ok(Some(true))
+    }
+
     pub fn world_stamp(&self)->(u64,u32,u32,bool,Option<[u32;3]>,u64){
         self.trio.as_ref().map(|w|(self.objects_seq,w.loot,w.completed,w.job.is_some(),w.checkpoint.map(|p|p.map(f32::to_bits)),w.revision)).unwrap_or_default()
     }
@@ -314,8 +332,20 @@ mod disk_tests {
         std::fs::write(&path,b"broken").unwrap();
         assert!(previous.save_world(&path,0).is_err());
         assert_eq!(std::fs::read(&backup).unwrap(),before);
+        assert!(open().resume_world(&path,0).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(),b"broken");
+        std::fs::remove_file(&path).unwrap();
+        let mut recovered=open();
+        assert_eq!(recovered.resume_world(&path,10).unwrap(),Some(true));
+        assert_eq!(open().resume_world(&path,20).unwrap(),Some(false));
+        assert_eq!(std::fs::read(&backup).unwrap(),before);
+        assert_eq!(recovered.trio.unwrap().loot,1);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::write(&backup,b"broken").unwrap();
+        assert!(open().resume_world(&path,30).is_err());
+        assert!(!path.exists());
         std::fs::remove_file(backup).unwrap();
-        std::fs::remove_file(path).unwrap();
+        assert_eq!(open().resume_world(&path,40).unwrap(),None);
         std::fs::remove_dir(dir).unwrap();
     }
 }

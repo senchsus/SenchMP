@@ -126,9 +126,10 @@ fn main() -> ExitCode {
     let mut server = Server::new(cfg, version());
     if trio {
         if duo {server.enable_duo();} else {server.enable_trio();}
-        match server.load_world(&world_path,now_us()) {
-            Ok(true)=>log(format!("resumed {}",world_path.display())),
-            Ok(false)=>log(format!("new world {}",world_path.display())),
+        match server.resume_world(&world_path,now_us()) {
+            Ok(Some(true))=>log(format!("restored missing {} from verified backup",world_path.display())),
+            Ok(Some(false))=>log(format!("resumed {}",world_path.display())),
+            Ok(None)=>log(format!("new world {}",world_path.display())),
             Err(e)=>{
                 eprintln!("Cannot read {}: {e}. Original left intact.",world_path.display());
                 return ExitCode::from(1);

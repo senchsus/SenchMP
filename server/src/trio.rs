@@ -18,6 +18,7 @@ pub(super) struct World {
     pub(super) sleep_minutes:u16,
     sync: coordination::Coordination,
     roster_changed: bool,
+    rest_interrupted: bool,
     progress: std::collections::BTreeMap<[u8;32],u32>,
     revision: u64,
     votes: std::collections::BTreeSet<u8>,
@@ -52,6 +53,7 @@ impl World {
     pub(super) fn roster_changed(&mut self){
         self.clear_votes();
         self.sync.reset();
+        self.rest_interrupted |= self.rest.start.is_some();
         self.rest.cancel();
         self.gathering=None;
         self.roster_changed=true;
@@ -123,11 +125,13 @@ impl Server {
     pub(super) fn mission_tick(&mut self,states:&[(u8,u64,PlayerState)],now:u64){
         let Some(world)=self.trio.as_mut() else {return;};
         let allowed=world.rest_allowed(states,now);
+        let roster_cancelled=std::mem::take(&mut world.rest_interrupted);
         let cancelled=world.rest.poll(allowed,now);
         let completed=world.completed;
         let count=world.viewers(now);
         let changed=count!=world.watching;
-        let interrupted=count>0 && !world.votes.is_empty();
+        let interrupted=!world.votes.is_empty() && (count>0 || states.len()!=world.size()
+            || states.iter().any(|(_,t,_)|now.saturating_sub(*t)>=2_000_000));
         let expired=world.vote_start.is_some_and(|t|now.saturating_sub(t)>=120_000_000);
         if interrupted || expired {world.clear_votes();world.sync.invalidate_ballot();}
         let refresh=std::mem::take(&mut world.roster_changed) || expired || interrupted;
@@ -140,7 +144,13 @@ impl Server {
                 else {format!("Crew scene: {count}/{size} watching - crew timer paused")};
             self.broadcast(super::Event::Chat{id:0,text},None);
         }
-        if cancelled {self.crew_status();}
+        if cancelled || roster_cancelled {
+            let reason=if roster_cancelled {"Сон отменён: состав группы изменился"}
+                else if allowed {"Сон отменён: истекли 30 секунд ожидания"}
+                else {"Сон отменён: группа больше не может отдыхать"};
+            self.broadcast(super::Event::Chat{id:0,text:reason.into()},None);
+            self.crew_status();
+        }
         if refresh || sync_changed {
             self.story_command(0,"/story",now);
             let colors=self.trio.as_ref().unwrap().colors.clone();
@@ -396,7 +406,10 @@ impl World {
         if self.stage(crew).and_then(|n|n.checked_add(1))!=Some(next)
             || !crew.iter().any(|(i,_)|*i==id) {return false;}
         let missing=crew.iter().filter(|(_,key)|!self.progress.contains_key(key)).count();
-        if self.progress.len()+missing>128 {return false;}
+        let new_accounts=crew.iter().filter(|(_,key)|self.progress.get(key).copied().unwrap_or(0)<next
+            && !self.wallets.contains_key(key)).count();
+        // Never advance story progress if any earned reward cannot be stored.
+        if self.progress.len()+missing>128 || self.wallets.len()+new_accounts>128 {return false;}
         self.vote_start.get_or_insert(now);
         self.votes.insert(id);
         if !crew.iter().all(|(i,_)|self.votes.contains(i)) {return false;}
@@ -449,7 +462,16 @@ impl Server {
             }
         }) {
             let old=w.votes.len();
-            if w.sync.can_finish() && w.vote(&crew,id,n,now) {
+            let fresh=crew.len()==size && self.players.values().all(|p|
+                p.state.is_some_and(|(t,_)|now.saturating_sub(t)<2_000_000));
+            if !fresh {
+                w.clear_votes();
+                w.sync.invalidate_ballot();
+                notify=true;
+                if let Some(p)=self.players.get_mut(&id) {
+                    p.conn.send_event(super::Event::Chat{id:0,text:"Ждём подключения всей группы для зачёта задания".into()});
+                }
+            } else if w.sync.can_finish() && w.vote(&crew,id,n,now) {
                 w.sync.reset();
                 notify=true;
             }
@@ -636,4 +658,34 @@ fn sleep_requires_unanimity_and_expires() {
         for id in 1..=size as u8 {assert_eq!(r.vote(id,size,1,32_000_000),id==size as u8);}
         assert!(!r.vote(1,size,1,33_000_000));
     }
+}
+
+#[test]
+fn roster_change_invalidates_sleep_and_pending_reward(){
+    let mut w=World{duo:true,..Default::default()};
+    let party=[(1,profile("one")),(2,profile("two"))];
+    assert!(!w.rest.vote(1,2,0,0));
+    w.roster_changed();
+    assert!(w.rest_interrupted);
+    assert!(!w.rest.vote(2,2,0,10));
+    assert!(w.rest.votes.is_empty());
+    assert!(!w.vote(&party,1,1,20));
+    w.roster_changed();
+    assert!(!w.vote(&party,2,1,30));
+    assert!(w.wallets.is_empty());
+    assert!(w.vote(&party,1,1,40));
+    assert!(!w.vote(&party,1,1,50));
+    assert_eq!(w.wallets[&party[0].1],100);
+    assert_eq!(w.wallets[&party[1].1],100);
+}
+
+#[test]
+fn insufficient_wallet_room_never_commits_partial_reward(){
+    let mut w=World{duo:true,..Default::default()};
+    let party=[(1,profile("one")),(2,profile("two"))];
+    for i in 0..127u8 {w.wallets.insert([i;32],50);}
+    assert!(!w.vote(&party,1,1,10));
+    assert!(!w.vote(&party,2,1,20));
+    assert!(w.progress.is_empty() && w.votes.is_empty());
+    assert_eq!(w.wallets.len(),127);
 }
