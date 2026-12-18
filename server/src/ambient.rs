@@ -481,6 +481,15 @@ impl Ambient {
             .collect();
         v.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.key.cmp(&b.1.key)).then((a.1.kind as u8).cmp(&(b.1.kind as u8))));
         let (parked, moving): (Vec<_>, Vec<_>) = v.into_iter().map(|(_, e)| e).partition(is_parked);
+        // Keep nearby parking stable, rotate the remaining slots so a
+        // crowded street cannot permanently hide the far end of the block.
+        let mut parked = parked;
+        if parked.len()>MAX_PARKED_PER_PLAYER {
+            let tail=&mut parked[MAX_PARKED_PER_PLAYER-16..];
+            let tick=self.last_relay_us.unwrap_or(0)/RELAY_EVERY_US;
+            let offset=(tick as usize*16)%tail.len();
+            tail.rotate_left(offset);
+        }
         let out: Vec<AmbientEntity> =
             moving.into_iter().take(MAX_PER_PLAYER).chain(parked.into_iter().take(MAX_PARKED_PER_PLAYER)).collect();
         self.stats.entities_out += out.len() as u64;
@@ -962,6 +971,26 @@ mod tests {
         let crowd: Vec<_> = (0..100).map(|i| car(1000 + i, 1.0)).collect();
         a.report(1, &crowd, 2_300_000, 2_300_000);
         assert_eq!(a.near(2, [0.0, 0.0, 0.0]).len(), MAX_PER_PLAYER);
+    }
+
+    #[test]
+    fn crowded_parking_reaches_the_follower_without_starving_nearby_cars(){
+        let mut a=Ambient::default();
+        a.offer(1,true);
+        a.offer(2,true);
+        let cars:Vec<_>=(0..120).map(|key|AmbientEntity{
+            flags:ambient_flags::PARKED,..car(key,key as f64*0.5)
+        }).collect();
+        a.report(1,&cars,1,1);
+        let mut seen=std::collections::BTreeSet::new();
+        for tick in 1..=6 {
+            assert!(a.relay_due(tick*RELAY_EVERY_US));
+            let batch=a.near(2,[0.;3]);
+            assert_eq!(batch.len(),MAX_PARKED_PER_PLAYER);
+            assert_eq!(batch[0].key,0);
+            seen.extend(batch.iter().map(|e|e.key));
+        }
+        assert_eq!(seen.len(),120);
     }
 
     #[test]

@@ -1649,7 +1649,7 @@ impl World {
                     e.pos[0] += (h.cos() * 6.0) as f64;
                     e.pos[1] += (h.sin() * 6.0) as f64;
                 }
-                ambient_apply(&echo);
+                ambient_apply(0,&echo);
                 // The echo is its own host: its captured outfits arrive as if relayed (B111's path).
                 if let (Ok(mut out), Ok(mut inn)) = (super::AMBIENT_OUTFITS_OUT.lock(), super::AMBIENT_OUTFITS_IN.lock()) {
                     for (k, items) in out.drain(..) {
@@ -3390,6 +3390,24 @@ impl World {
         let mut attempts=0;
         if active {
             for e in incoming {
+                // Pool keys are recycled. Do not animate an old model or
+                // carry the previous NPC's death and outfit into its replacement.
+                if model_changed(self.amb_peds.get(&e.key).map(|v|v.1.model),e.model) {
+                    if let Some((mut old,_,_,_))=self.amb_peds.remove(&e.key) {
+                        old.release_outfit();
+                        if old.live() && old.ptr!=engine::local_ped() {
+                            unsafe {engine::delete_ped(old.ptr)};
+                        }
+                    }
+                    self.amb_ped_scn.remove(&e.key);
+                    self.amb_ped_kill_sent.remove(&e.key);
+                    self.amb_ped_down_sent.remove(&e.key);
+                    self.amb_ped_ko.remove(&e.key);
+                    self.amb_ped_cower.remove(&e.key);
+                    self.amb_ped_intim_miss.remove(&e.key);
+                    self.amb_outfit_worn.remove(&e.key);
+                    self.amb_preset.remove(&e.key);
+                }
                 if let Some(slot) = self.amb_peds.get_mut(&e.key) {
                     slot.1 = e;
                     slot.2 = now;
@@ -5250,9 +5268,11 @@ let full = ped_has_health(ped);
         self.veh_status_want.retain(|(id, key), _| *id != 0 || *key == 0);
         self.veh_look_want.retain(|(id, _), _| *id != 0);
         self.veh_preset_want.clear();
-        if let Ok(mut q) = AMBIENT_IN.lock() {
-            q.clear();
-        }
+        // set_ambient_host already reset the queue before new packets arrived.
+        self.amb_ped_cower.clear();
+        self.amb_ped_intim_miss.clear();
+        self.amb_outfit_worn.clear();
+        self.amb_preset.clear();
     }
 
     /// A118: the copies we took over. Another player hosts here again: they go (that host's NPCs arrive as
@@ -5772,10 +5792,7 @@ let full = ped_has_health(ped);
     /// host stops sending it. Only while another player hosts (or the echo test runs).
     fn ambient_cars_tick(&mut self, suppress: bool) {
         use senchmp_proto::AmbientKind;
-        let mut incoming: Vec<senchmp_proto::AmbientEntity> = AMBIENT_IN.lock().map(|mut q| q.drain(..).collect()).unwrap_or_default();
-        // Collapse queued frames by entity, keeping the newest position.
-        let mut keys=BTreeSet::new();
-        incoming.reverse();
+        let mut incoming: Vec<senchmp_proto::AmbientEntity> = AMBIENT_IN.lock().map(|mut q| std::mem::take(&mut q.pending)).unwrap_or_default();
         self.claimed_traffic.retain(|_,at|at.elapsed()<Duration::from_secs(5));
         incoming.retain(|e|{
             if e.kind==AmbientKind::Vehicle {
@@ -5784,9 +5801,8 @@ let full = ped_has_health(ped);
                     return false;
                 }
             }
-            keys.insert((e.kind as u8,e.key))
+            true
         });
-        incoming.reverse();
         // A114: a vehicle's preset rides in the two quaternion slots a yaw never uses; taken out here so the
         // rest sees a plain yaw quaternion.
         for e in incoming.iter_mut().filter(|e| e.kind == AmbientKind::Vehicle) {
@@ -8296,14 +8312,66 @@ const N_SET_VEHICLE_DENSITY_MULTIPLIER: u64 = 0x03D8_4ECC_9F9C_8B14;
 static AMBIENT_HOST: AtomicU32 = AtomicU32::new(0);
 
 /// A80: relayed ambient entities waiting for the game tick (filled by `RealGame::ambient_apply`).
-static AMBIENT_IN: Mutex<Vec<senchmp_proto::AmbientEntity>> = Mutex::new(Vec::new());
+#[derive(Default)]
+struct AmbientInbox {
+    pending: Vec<senchmp_proto::AmbientEntity>,
+    stamps: BTreeMap<(u8,u16),u64>,
+    latest: u64,
+}
 
-pub fn ambient_apply(entities: &[senchmp_proto::AmbientEntity]) {
-    if let Ok(mut q) = AMBIENT_IN.lock() {
-        if q.len() < 256 {
-            q.extend_from_slice(entities);
+impl AmbientInbox {
+    fn clear(&mut self) {
+        self.pending.clear();
+        self.stamps.clear();
+        self.latest=0;
+    }
+
+    fn push(&mut self,time:u64,entities:&[senchmp_proto::AmbientEntity]){
+        if time!=0 && time<self.latest {return;}
+        if time>self.latest {
+            self.latest=time;
+            self.stamps.clear();
+        }
+        // One server tick spans multiple packets. Keep disjoint chunks,
+        // ignoring retransmissions without confusing a ped with a vehicle.
+        for e in entities {
+            let key=(e.kind as u8,e.key);
+            if !e.is_finite() || (time!=0 && self.stamps.insert(key,time).is_some()){continue;}
+            if let Some(old)=self.pending.iter_mut().find(|x|(x.kind as u8,x.key)==key) {
+                *old=*e;
+            } else {
+                if self.pending.len()>=512 {self.pending.remove(0);}
+                self.pending.push(*e);
+            }
         }
     }
+}
+
+#[test]
+fn ambient_inbox_orders_split_snapshots_and_resets_on_host_change(){
+    use senchmp_proto::{AmbientEntity,AmbientKind};
+    let mut q=AmbientInbox::default();
+    let car=AmbientEntity{kind:AmbientKind::Vehicle,key:4,model:5,..Default::default()};
+    let ped=AmbientEntity{kind:AmbientKind::Ped,..car};
+    q.push(10,&[car]);
+    q.push(10,&[ped,car]);
+    q.push(11,&[AmbientEntity{model:9,..car}]);
+    q.push(10,&[car]);
+    assert_eq!(q.pending.len(),2);
+    assert_eq!(q.pending[0].model,9);
+    q.pending.clear();
+    q.push(11,&[car]);
+    assert!(q.pending.is_empty());
+    q.clear();
+    q.push(1,&[car]);
+    assert_eq!(q.pending.len(),1);
+}
+
+static AMBIENT_IN: std::sync::LazyLock<Mutex<AmbientInbox>> =
+    std::sync::LazyLock::new(||Mutex::new(AmbientInbox::default()));
+
+pub fn ambient_apply(time:u64,entities:&[senchmp_proto::AmbientEntity]){
+    if let Ok(mut q)=AMBIENT_IN.lock(){q.push(time,entities);}
 }
 
 pub fn set_ambient_host(host: u8, is_me: bool) {

@@ -307,7 +307,7 @@ impl GameApi for RealGame {
     /// A80 receiver: queue the host's entities for the game tick.
     #[cfg(windows)]
     fn ambient_apply(&mut self, _server_time_us: u64, entities: &[super::AmbientEntity]) {
-        super::dedicated::ambient_apply(entities);
+        super::dedicated::ambient_apply(_server_time_us, entities);
     }
 
     /// A80 host side: the dedicated world's scan (our own bodies and cars left out).
