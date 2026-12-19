@@ -1305,7 +1305,11 @@ impl World {
             }
             // Occupancy as the game reports it, every tick (not the seat call's own answer).
             let current=engine::ped_vehicle(body);
-            let inside=current==Some(car.ptr) || (current.is_none() && car.seated &&
+            // A passenger promoted to driver is already inside, but may
+            // still occupy a passenger seat until the engine moves them.
+            let wrong_seat=super::trio() && v.seat==0 && current==Some(car.ptr)
+                && super::vehicle::seat_of(super::mem::base(),car.ptr,body).is_some_and(|s|s!=0);
+            let inside=(current==Some(car.ptr) && !wrong_seat) || (current.is_none() && car.seated &&
                 super::vehicle::seat_of(super::mem::base(),car.ptr,body)==Some(v.seat));
             let transient = if !inside && car.seated && current.is_none() {
                 self.seat_gap.entry(id).or_default().wait(car.ptr,Instant::now(),220)
@@ -1321,7 +1325,10 @@ impl World {
             car.seated = inside || transient;
             if !car.seated && self.seat_retry.entry(id).or_default().allow(car.ptr,Instant::now()) {
                 if v.seat == 0 || v.seat == 0xff {
-                    engine::seat_ped(body, car.ptr, 0);
+                    let free = !wrong_seat || seat_natives.0.is_some_and(|native| {
+                        cmd::invoke(native,Args::new().handle(Handle(engine::script_handle(car.ptr))).i32(-1),1).bool()
+                    });
+                    if free { engine::seat_ped(body, car.ptr, 0); }
                 } else {
                     seat_passenger_with(seat_natives, body, car.ptr, v.seat);
                 }
@@ -2136,6 +2143,45 @@ impl World {
                             cmd::invoke(native,Args::new().handle(one).handle(two).bool(true),0);
                         }
                     }
+                }
+            }
+        }
+        // Resolve swaps before either peer is processed, independent of player ID.
+        if super::trio() && local_ok && !self.mission_probe.protect() {
+            for old in peers.iter() {
+                if old.driver==0 || old.driver==old.id || old.dead || old.lost || distant.contains(&old.id) {continue;}
+                let Some(next)=peers.iter().find(|p|p.id==old.driver && !p.dead && !p.lost && !distant.contains(&p.id)) else {continue};
+                let (Some(a),Some(b))=(old.vehicle,next.vehicle) else {continue};
+                if self.cars.contains_key(&next.id) {continue;}
+                let Some(car)=self.cars.get(&old.id).filter(|c|c.live() && c.model==a.model) else {continue};
+                let ptr=car.ptr;
+                let Some(new_body)=self.actors.get(&next.id).filter(|x|x.live()).map(|x|x.ptr) else {continue};
+                // SAFETY: both pool generations were checked above on the game thread.
+                if unsafe {engine::ped_vehicle(new_body)}!=Some(ptr) {continue;}
+                let seat=super::vehicle::seat_of(super::mem::base(),ptr,new_body);
+                if !confirmed_swap(&a,&b,seat) {continue;}
+                if let Some(old_body)=self.actors.get(&old.id).filter(|x|x.live()).map(|x|x.ptr) {
+                    if unsafe {engine::ped_vehicle(old_body)}==Some(ptr)
+                        && super::vehicle::seat_of(super::mem::base(),ptr,old_body)==Some(0) {
+                        // Only the remote copy vacates the wheel. The local passenger stays seated.
+                        unsafe {leave_vehicle(old_body,ptr,true)};
+                        self.leaving.insert(old.id,(ptr,Instant::now()));
+                    }
+                }
+                if let Some(mut car)=self.cars.remove(&old.id) {
+                    car.seated=seat==Some(0);
+                    self.cars.insert(next.id,car);
+                    for id in [old.id,next.id] {
+                        self.seat_retry.remove(&id);
+                        self.seat_gap.remove(&id);
+                        self.entry_wait.remove(&id);
+                        self.warp_guard.remove(&id);
+                        self.parked_of.remove(&id);
+                        self.driver_status.remove(&id);
+                        self.veh_status_want.remove(&(id,0));
+                        self.veh_look_want.remove(&(id,0));
+                    }
+                    self.leaving.remove(&next.id);
                 }
             }
         }
@@ -8755,4 +8801,24 @@ fn street_reports_cover_crowds_with_identical_ped_and_car_keys() {
     assert_eq!(history.len(),400);
     select_street(Vec::new(),128,&mut history,&mut round);
     assert!(history.is_empty());
+}
+
+fn confirmed_swap(old:&senchmp_proto::VehicleState,new:&senchmp_proto::VehicleState,seat:Option<u8>)->bool {
+    (1..=16).contains(&old.seat) && new.seat==0 && old.model!=0 && old.model==new.model
+        && matches!(seat,Some(0..=16))
+        && (old.pos[0]-new.pos[0]).hypot(old.pos[1]-new.pos[1]).hypot(old.pos[2]-new.pos[2])<0.25
+}
+
+#[test]
+fn driver_swap_requires_matching_car_and_verified_occupant() {
+    use senchmp_proto::VehicleState;
+    let old=VehicleState{model:42,seat:2,..Default::default()};
+    let new=VehicleState{seat:0,..old};
+    assert!(confirmed_swap(&old,&new,Some(2)));
+    assert!(confirmed_swap(&old,&new,Some(0)));
+    assert!(!confirmed_swap(&old,&new,None));
+    assert!(!confirmed_swap(&old,&new,Some(255)));
+    assert!(!confirmed_swap(&old,&VehicleState{model:43,..new},Some(2)));
+    assert!(!confirmed_swap(&old,&VehicleState{pos:[0.,0.,3.],..new},Some(2)));
+    assert!(!confirmed_swap(&old,&old,Some(2)));
 }

@@ -969,17 +969,17 @@ impl Server {
                 .filter(|(id, _, _)| *id != p.id)
                 .map(|(id, t, s)| SnapshotEntry {
                     id: *id,
-                    age_ms: (now_us.saturating_sub(*t) / 1000).min(u16::MAX as u64) as u16,
+                    age_ms: snapshot_age(now_us,*t),
                     state: *s,
                 })
                 .collect();
             // Seven entries always fit, even with vehicle state. Preserve a heartbeat
             // when no peer has published state yet.
             if players.is_empty() {
-                out.push((p.conn.build(Message::Snapshot { server_time_us: now_us, players }), p.addr));
+                out.push((p.conn.build(Message::Snapshot { server_time_us: now_us / 1000 * 1000, players }), p.addr));
             } else {
                 for batch in players.chunks(7) {
-                    let msg = Message::Snapshot { server_time_us: now_us, players: batch.to_vec() };
+                    let msg = Message::Snapshot { server_time_us: now_us / 1000 * 1000, players: batch.to_vec() };
                     out.push((p.conn.build(msg), p.addr));
                 }
             }
@@ -1151,4 +1151,21 @@ fn free_roam_packets_split_and_reunite_without_crossing_area_keys() {
         assert!(back.iter().any(|(id,v)| *id == visitor && v.len()==1 && v[0].model==11));
         assert_eq!(srv.ambient.stored(),1);
     }
+}
+
+// Ages travel in milliseconds. Use one time grid at both ends so copying
+// an old state into a heartbeat cannot turn it into a new motion sample.
+fn snapshot_age(now:u64, stamp:u64) -> u16 {
+    (now/1000).saturating_sub(stamp/1000).min(u16::MAX as u64) as u16
+}
+
+#[test]
+fn irregular_heartbeats_do_not_refresh_unchanged_player_positions() {
+    let stamp=1_023_915;
+    for now in [1_024_002,1_075_900,1_125_456,1_180_999,2_000_001] {
+        let age=snapshot_age(now,stamp);
+        assert_eq!(now/1000*1000-u64::from(age)*1000,1_023_000);
+    }
+    assert_eq!(snapshot_age(42,1001),0);
+    assert_eq!(snapshot_age(100_000_000,0),u16::MAX);
 }
