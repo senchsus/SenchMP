@@ -163,6 +163,7 @@ pub struct Session {
     outfit_sent_us: Option<u64>,
     pub phase: Phase,
     /// A113: when our weather was last sent.
+    object_budget: ObjectBudget,
     weather_sample: Option<(u64,u32,u32,f32)>,
     pub player_id: Option<u8>,
     pub refused: Option<String>,
@@ -212,6 +213,43 @@ fn reset_object_stream() {
     }
 }
 
+// The server accepts 20 changes/s with an 80-event burst. Leave room for
+// reliable events that arrive together after network stalls.
+#[derive(Debug, Clone, Copy, Default)]
+struct ObjectBudget {
+    last: Option<u64>,
+    credit_us: u64,
+}
+
+impl ObjectBudget {
+    fn take(&mut self, now: u64, queued: usize) -> usize {
+        const COST: u64 = 62_500;
+        const CAP: u64 = 32 * COST;
+        let elapsed = self.last.map_or(CAP, |at| now.saturating_sub(at));
+        self.last = Some(now);
+        self.credit_us = self.credit_us.saturating_add(elapsed).min(CAP);
+        let n = queued.min(8).min((self.credit_us / COST) as usize);
+        self.credit_us -= n as u64 * COST;
+        n
+    }
+}
+
+#[test]
+fn destruction_bursts_drain_without_exceeding_server_budget() {
+    let mut budget = ObjectBudget::default();
+    let mut remaining = 512;
+    for tick in 0..=3000u64 {
+        let now = tick * 10_000;
+        let n = budget.take(now, remaining);
+        assert!(n <= 8);
+        remaining -= n;
+        assert!(512 - remaining <= 32 + (now/62_500) as usize);
+    }
+    assert_eq!(remaining,0);
+    assert_eq!(budget.take(30_000_000,8),0);
+    assert_eq!(budget.take(30_062_500,8),1);
+}
+
 fn merge_object(q: &mut Vec<(u32, [f32; 3], u8)>, model: u32, pos: [f32; 3], state: u8) {
     if !pos.iter().all(|v| v.is_finite()) || state & 3 == 0 { return; }
     if let Some((_, _, bits)) = q.iter_mut().find(|(m, at, _)| *m == model && *at == pos) {
@@ -249,6 +287,7 @@ impl Session {
             damage_taken: 0,
             hits_dropped: 0,
             phase: Phase::Connecting,
+            object_budget: ObjectBudget::default(),
             weather_sample: None,
             player_id: None,
             refused: None,
@@ -304,6 +343,7 @@ impl Session {
                 self.join_alerts.clear();
                 self.join_alerts.push(format!("Connected  |  {}/16 players", self.names.len() + 1));
                 // B99: a new session: offer again; the server says who hosts (nobody until it does).
+                self.object_budget = ObjectBudget::default();
                 self.weather_sample = None;
                 self.ambient.offered = false;
                 self.set_ambient_host(0);
@@ -682,7 +722,7 @@ impl Session {
                 out.push(ToNet::Wanted(level));
             }
             if let Ok(mut q) = crate::game::OBJECTS_OUT.lock() {
-                let n = q.len().min(8);
+                let n = self.object_budget.take(now_us, q.len());
                 for (model, pos, state) in q.drain(..n) {
                     out.push(ToNet::WorldObject { model, pos, state });
                 }
