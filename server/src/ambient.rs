@@ -447,8 +447,13 @@ impl Ambient {
                     continue;
                 }
             }
-            if e.kind == AmbientKind::Vehicle && area.entities.get(&id).is_some_and(|(_, prev, _)| prev.model != e.model) {
-                area.damage.remove(&e.key);
+            if area.entities.get(&id).is_some_and(|(_, prev, _)| prev.model != e.model) {
+                if e.kind == AmbientKind::Vehicle {
+                    area.damage.remove(&e.key);
+                    area.looks.remove(&e.key);
+                } else {
+                    area.outfits.remove(&e.key);
+                }
             }
             area.entities.insert(id, (now_us, *e, host_time_us));
         }
@@ -464,9 +469,20 @@ impl Ambient {
         self.last_relay_us = Some(now_us);
         self.relay_round = self.relay_round.wrapping_add(1);
         for area in self.areas.values_mut() {
-            area.entities.retain(|_, (t, e, _)| now_us.saturating_sub(*t) <= if is_parked(e) { PARKED_TTL_US } else { ENTITY_TTL_US });
-            let held = &area.entities;
-            area.damage.retain(|key, _| held.contains_key(&(AmbientKind::Vehicle as u8, *key)));
+            // Metadata can arrive before the first pose. Evict only on actual expiry.
+            let (damage, looks, outfits) = (&mut area.damage, &mut area.looks, &mut area.outfits);
+            area.entities.retain(|_, (t, e, _)| {
+                let keep = now_us.saturating_sub(*t) <= if is_parked(e) { PARKED_TTL_US } else { ENTITY_TTL_US };
+                if !keep {
+                    if e.kind == AmbientKind::Vehicle {
+                        damage.remove(&e.key);
+                        looks.remove(&e.key);
+                    } else {
+                        outfits.remove(&e.key);
+                    }
+                }
+                keep
+            });
         }
         true
     }
@@ -1041,6 +1057,23 @@ mod tests {
         let crowd: Vec<_> = (0..100).map(|i| car(1000 + i, 1.0)).collect();
         a.report(1, &crowd, 2_300_000, 2_300_000);
         assert_eq!(a.near(2, [0.0, 0.0, 0.0]).len(), MAX_PER_PLAYER);
+    }
+
+    #[test]
+    fn reused_keys_do_not_inherit_the_previous_traffic_or_ped() {
+        let mut a = Ambient::default();
+        a.offer(1,true);
+        a.report(1,&[car(9,0.),ped(9,0.)],1,1);
+        assert!(a.look(1,9,&[10]));
+        assert!(a.outfit(1,9,&[[1,2]]));
+        a.report(1,&[AmbientEntity { model: 2, ..car(9,0.) }],2,2);
+        assert!(a.looks_for_joiner(1).is_empty());
+        assert_eq!(a.outfits_for_joiner(1).len(),1);
+        a.look(1,9,&[20]);
+        a.relay_due(ENTITY_TTL_US + 3);
+        a.report(1,&[car(9,0.),ped(9,0.)],4,ENTITY_TTL_US + 4);
+        assert!(a.looks_for_joiner(1).is_empty());
+        assert!(a.outfits_for_joiner(1).is_empty());
     }
 
     #[test]
