@@ -561,6 +561,9 @@ impl Server {
         if let Some(&id) = self.by_addr.get(&from) {
             if self.players[&id].name == name || name.is_empty() {
                 if self.players[&id].conn.heard_from_peer() {
+                    if self.trio.is_some() {
+                        self.reset_street_peer(id);
+                    }
                     let session = self.new_session();
                     let mut conn = Connection::new(session);
                     self.queue_environment(&mut conn, id, now_us);
@@ -580,7 +583,7 @@ impl Server {
                         for (t,ev) in world.signals.values() {
                             if now_us.saturating_sub(*t)<4_000_000 {pl.conn.send_event(ev.clone());}
                         }
-                        world.wanted.remove(&id);
+
                         world.clear_since=None;
                         for text in world.status().into_iter().chain(world.rally_status()) {
                             pl.conn.send_event(Event::Chat{id:0,text});
@@ -819,11 +822,30 @@ impl Server {
         }
     }
 
+    // A restarted game keeps the network slot but has a new entity pool.
+    // Wait for a fresh offer before it can become a traffic authority again.
+    fn reset_street_peer(&mut self, id: u8) {
+        self.clear_peer_wanted(id);
+        if self.cfg.ambient && !self.ambient.story.contains(&id) {
+            let changes = self.ambient.remove(id);
+            self.tell_sources(&changes);
+            let changes = self.ambient.join(id);
+            self.tell_sources(&changes);
+        }
+    }
+
+    fn clear_peer_wanted(&mut self, id: u8) {
+        if self.trio.as_mut().and_then(|w| w.wanted.remove(&id)).is_some_and(|(level,_)| level > 0) {
+            self.broadcast(Event::Wanted { id, level: 0 }, Some(id));
+        }
+    }
+
     fn remove(&mut self, id: u8, why: &'static str, now_us: u64) {
         if let Some(p) = self.players.remove(&id) {
+            self.clear_peer_wanted(id);
             if let Some(world)=&mut self.trio {
                 world.roster_changed(); world.colors.remove(&id); world.signals.remove(&id);
-                world.wanted.remove(&id);
+
                 world.clear_since=None;
             }
             self.by_addr.remove(&p.addr);
@@ -1044,4 +1066,26 @@ fn returning_to_a_block_replays_loot_once_and_prioritizes_nearby_objects() {
     }
     area.refresh([0.;3],2_000_000,&objects,&mut queue);
     assert_eq!(queue.len(),2);
+}
+
+#[test]
+fn restarting_a_wanted_host_releases_traffic_in_duo_and_trio() {
+    for duo in [true,false] {
+        let mut server = Server::new(Config::default(),[0,0,1]);
+        if duo { server.enable_duo(); } else { server.enable_trio(); }
+        server.ambient.offer(1,true);
+        server.ambient.offer(2,true);
+        server.ambient.set_wanted(1,4);
+        server.trio.as_mut().unwrap().wanted.insert(1,(4,1));
+        assert!(server.ambient.report(1,&[senchmp_net::proto::AmbientEntity {
+            key: 12, model: 3, ..Default::default()
+        }],1,1));
+        assert_eq!(server.ambient.stored(),1);
+        server.reset_street_peer(1);
+        assert!(server.trio.as_ref().unwrap().wanted.is_empty());
+        assert_eq!(server.ambient.stored(),0);
+        assert_eq!(server.ambient.source_of(1),2);
+        assert!(server.ambient.is_host(2));
+        assert!(!server.ambient.report(1,&[],2,2));
+    }
 }
