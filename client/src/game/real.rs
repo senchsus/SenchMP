@@ -51,6 +51,7 @@ const RUN_BELOW: f32 = 5.5;
 pub struct RealGame {
     last: Cell<Option<((usize, Option<usize>), [f64; 3], Instant)>>,
     vel: Cell<[f32; 3]>,
+    passenger: PassengerSeat,
     /// A68: borrowing peds is allowed (`puppets` switch). Off: the puppet calls do nothing.
     puppets_on: bool,
     puppets: std::collections::BTreeMap<u32, Borrowed>,
@@ -208,7 +209,14 @@ impl GameApi for RealGame {
             return None;
         }
         if !pos.iter().all(|v|v.is_finite()) { return None; }
-        let vehicle = super::vehicle::vehicle_sample(mem::base(),ped);
+        let mut vehicle = super::vehicle::vehicle_sample(mem::base(),ped);
+        if super::trio() {
+            if let Some((ptr,car)) = vehicle.as_mut() {
+                car.seat = self.passenger.resolve((ped,*ptr,car.model),car.seat,Instant::now());
+            } else {
+                self.passenger.0.set(None);
+            }
+        }
         let source = (ped,vehicle.map(|(ptr,_)|ptr));
         let vel = self.track_velocity(source,vehicle.map_or(pos,|(_,v)|v.pos),Instant::now());
         let mut s = PlayerState {
@@ -400,4 +408,44 @@ fn ride_speed_resets_on_entry_exit_vehicle_change_and_stalls() {
     assert_eq!(sample(330,None,11.),[0.;3]);
     assert_eq!(sample(800,None,15.),[0.;3]);
     assert_eq!(sample(900,None,900.),[0.;3]);
+}
+
+// A seat-manager lookup may fail between frames while the vehicle itself
+// remains known. Never infer a driver, or refresh the timeout on a miss.
+#[derive(Default)]
+struct PassengerSeat(Cell<Option<((usize,usize,u32),u8,Instant)>>);
+
+impl PassengerSeat {
+    fn resolve(&self, key:(usize,usize,u32), reported:u8, now:Instant) -> u8 {
+        if reported == 0xff && key.2 != 0 {
+            if let Some((last,seat,at))=self.0.get() {
+                if last==key && now.saturating_duration_since(at)<std::time::Duration::from_millis(180) {
+                    return seat;
+                }
+            }
+        }
+        self.0.set((key.2!=0 && (1..=16).contains(&reported)).then_some((key,reported,now)));
+        reported
+    }
+}
+
+#[test]
+fn passenger_lookup_gap_is_bounded_and_never_grants_the_wheel() {
+    let seat=PassengerSeat::default();
+    let start=Instant::now();
+    let at=|ms|start+std::time::Duration::from_millis(ms);
+    let key=(1,2,3);
+    assert_eq!(seat.resolve(key,255,at(0)),255);
+    assert_eq!(seat.resolve(key,2,at(10)),2);
+    assert_eq!(seat.resolve(key,255,at(60)),2);
+    assert_eq!(seat.resolve(key,255,at(189)),2);
+    assert_eq!(seat.resolve(key,255,at(190)),255);
+    seat.resolve(key,3,at(200));
+    assert_eq!(seat.resolve(key,0,at(210)),0);
+    assert_eq!(seat.resolve(key,255,at(220)),255);
+    for other in [(9,2,3),(1,9,3),(1,2,9)] {
+        seat.resolve(key,2,at(300));
+        assert_eq!(seat.resolve(other,255,at(310)),255);
+        assert_eq!(seat.resolve(key,255,at(320)),255);
+    }
 }

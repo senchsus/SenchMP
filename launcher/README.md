@@ -1,6 +1,6 @@
-# Sench MP 4.0 для VODKA
+# Sench MP 4.3.0 для VODKA
 
-[Скачать ZIP для Windows](https://github.com/senchsus/SenchMP/releases/download/launcher-4.0.0/SenchMP-Windows-x64.zip)
+[Скачать ZIP для Windows](https://github.com/senchsus/SenchMP/releases/latest/download/SenchMP-Windows-x64.zip)
 
 Закройте игру и распакуйте весь архив на каждом ПК. При обновлении сохраните папку server с миром и резервную копию настроек. Запустите SenchMP-Launcher.exe. Сервер, мод и лаунчер уже в комплекте.
 
