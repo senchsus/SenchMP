@@ -1002,7 +1002,7 @@ impl Surroundings {
         self.inside.retain(|key| objects.contains_key(key));
         let mut entering = Vec::new();
         for (&key, &(pos, state, _)) in objects {
-            let distance = dist(player, pos.map(f64::from));
+            let distance = combat::dist(player, pos.map(f64::from));
             if distance > 64.0 {
                 self.inside.remove(&key);
             } else if distance <= 42.0 && state != 0 && self.inside.insert(key) {
