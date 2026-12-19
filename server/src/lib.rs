@@ -84,6 +84,7 @@ struct Player {
     /// A137: the Sench MP version this player's Hello gave (events newer than it are not sent to it).
     version: [u16; 3],
     /// A137: the PvP state of each player as last sent to this one (id -> (flags, team)).
+    surroundings: Surroundings,
     pvp_known: BTreeMap<u8, (u8, u8)>,
 }
 
@@ -572,6 +573,7 @@ impl Server {
                     pl.roster = roster;
                     pl.backlog = backlog;
                     pl.pvp_known.clear();
+                    pl.surroundings = Surroundings::default();
                     if let Some(world)=self.trio.as_mut() {
                         pl.state=None;
                         world.roster_changed(); world.colors.remove(&id); world.signals.remove(&id);
@@ -637,7 +639,7 @@ impl Server {
         self.broadcast(Event::Join { id, name: name.clone() }, None);
         let roster = self.roster_for(id);
         if let Some(w)=&mut self.trio {w.roster_changed();}
-        self.players.insert(id, Player { id, name: name.clone(), addr: from, conn, salt: joined_salt, last_heard_us: now_us, state: None, shots: combat::Bucket::new(combat::SHOT_BURST), hits: combat::Bucket::new(combat::HIT_BURST), outfit: None, roster, backlog, ambient_combat: combat::Bucket::new(combat::AMBIENT_COMBAT_BURST), wanted: combat::Bucket::new(combat::WANTED_BURST), objects: combat::Bucket::new(combat::OBJECT_BURST), version, pvp_known: BTreeMap::new() });
+        self.players.insert(id, Player { id, name: name.clone(), addr: from, conn, salt: joined_salt, last_heard_us: now_us, state: None, shots: combat::Bucket::new(combat::SHOT_BURST), hits: combat::Bucket::new(combat::HIT_BURST), outfit: None, roster, backlog, ambient_combat: combat::Bucket::new(combat::AMBIENT_COMBAT_BURST), wanted: combat::Bucket::new(combat::WANTED_BURST), objects: combat::Bucket::new(combat::OBJECT_BURST), version, surroundings: Surroundings::default(), pvp_known: BTreeMap::new() });
         self.by_addr.insert(from, id);
         if let Some(world)=&self.trio {
             for (t,ev) in world.signals.values() {
@@ -918,6 +920,11 @@ impl Server {
             }
         }
         for p in self.players.values_mut() {
+            if self.trio.is_some() {
+                if let Some((_, state)) = p.state {
+                    p.surroundings.refresh(state.pos, now_us, &self.objects, &mut p.backlog);
+                }
+            }
             // B121: the join backlog, a few events at a time.
             while p.conn.unacked_events() < BACKLOG_IN_FLIGHT {
                 let Some(ev) = p.backlog.pop_front() else { break };
@@ -975,4 +982,66 @@ fn clean_name(name: &str) -> String {
         s.pop();
     }
     s
+}
+
+type ObjectKey = (u32, [u32; 3]);
+type ObjectMap = BTreeMap<ObjectKey, ([f32; 3], u8, u64)>;
+
+#[derive(Default)]
+struct Surroundings {
+    next_us: u64,
+    inside: std::collections::BTreeSet<ObjectKey>,
+}
+
+impl Surroundings {
+    // Preload before the client's 22 m scan. A wider exit radius prevents
+    // repeated sends when a player stands on the streaming boundary.
+    fn refresh(&mut self, player: [f64; 3], now: u64, objects: &ObjectMap, queue: &mut VecDeque<Event>) {
+        if now < self.next_us { return; }
+        self.next_us = now.saturating_add(500_000);
+        self.inside.retain(|key| objects.contains_key(key));
+        let mut entering = Vec::new();
+        for (&key, &(pos, state, _)) in objects {
+            let distance = dist(player, pos.map(f64::from));
+            if distance > 64.0 {
+                self.inside.remove(&key);
+            } else if distance <= 42.0 && state != 0 && self.inside.insert(key) {
+                entering.push((distance, key, pos, state));
+            }
+        }
+        if entering.is_empty() { return; }
+        // Replace older pending entries, keeping unrelated join data intact.
+        let keys: std::collections::BTreeSet<_> = entering.iter().map(|e| e.1).collect();
+        queue.retain(|event| match event {
+            Event::WorldObject { model, pos, .. } => objects.contains_key(&(*model, pos.map(f32::to_bits)))
+                && !keys.contains(&(*model, pos.map(f32::to_bits))),
+            _ => true,
+        });
+        entering.sort_by(|a,b| b.0.total_cmp(&a.0));
+        for (_, (model, _), pos, state) in entering {
+            queue.push_front(Event::WorldObject { id: 0, model, pos, state });
+        }
+    }
+}
+
+#[test]
+fn returning_to_a_block_replays_loot_once_and_prioritizes_nearby_objects() {
+    let mut area = Surroundings::default();
+    let mut objects = ObjectMap::new();
+    let mut queue = VecDeque::new();
+    for model in 1..=2 {
+        let pos = [model as f32,0.,0.];
+        objects.insert((model,pos.map(f32::to_bits)),(pos,3,1));
+    }
+    queue.push_back(Event::WorldObject { id: 0, model: 1, pos: [1.,0.,0.], state: 1 });
+    area.refresh([0.;3],0,&objects,&mut queue);
+    assert_eq!(queue.len(),2);
+    assert!(matches!(queue.front(),Some(Event::WorldObject { model: 1, state: 3, .. })));
+    queue.clear();
+    for (i,x) in [50.,0.,100.].into_iter().enumerate() {
+        area.refresh([x,0.,0.],(i as u64+1)*500_000,&objects,&mut queue);
+        assert!(queue.is_empty());
+    }
+    area.refresh([0.;3],2_000_000,&objects,&mut queue);
+    assert_eq!(queue.len(),2);
 }
