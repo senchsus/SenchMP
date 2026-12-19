@@ -16,13 +16,13 @@ permissions:
   contents: write
 jobs:
   setup:
-    if: github.repository == 'senchsus/SenchMP' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Sench MP 4.2.0 installer')
+    if: github.repository == 'senchsus/SenchMP' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Sench MP 4.3.0 installer')
     runs-on: windows-2022
     timeout-minutes: 12
     env:
       GH_REPO: senchsus/SenchMP
-      BUILD: ${{ inputs.build || '50299755408' }}
-      VERSION: ${{ inputs.version || '4.2.0' }}
+      BUILD: ${{ inputs.build || '50519450588' }}
+      VERSION: ${{ inputs.version || '4.3.0' }}
     steps:
       - name: Fetch tested Windows binaries
         env:
@@ -147,28 +147,40 @@ jobs:
         run: |
           $exe = 'out/SenchMP-Setup.exe'
           $hash = (Get-FileHash $exe).Hash.ToLower()
+          $zipHash = (Get-FileHash 'SenchMP-Windows-x64.zip').Hash.ToLower()
           @"
           **[Скачать SenchMP-Setup.exe](https://github.com/senchsus/SenchMP/releases/download/$env:TAG/SenchMP-Setup.exe)**
 
           Закройте игру и лаунчер, запустите EXE и подтвердите папку VODKA. При обновлении установленной версии настройки сохранятся. Если раньше пользовались ZIP, сохраните папку server со своими мирами. ZIP оставлен для ручной установки.
 
-          - В 4.2.0 изменены посадка пассажиров и движение при задержках сети. Обновлены оба компонента, поэтому установите одну версию у ведущего и гостей.
-          - Клиент отбрасывает запоздавшие снимки окружения. Сервер по очереди передаёт дальние припаркованные машины. Исправлена смена модели NPC при повторном использовании сетевого номера.
-          - В разделе «Подключиться» видны серверы локальной сети, пинг и занятые места. Выберите сервер, введите пароль и нажмите «Настроить клиент». Если сеть не передаёт широковещательные запросы на UDP 7777, введите адрес вручную.
-          - Лаунчер проверяет GitHub при запуске. Для новой версии появятся кнопки «Обновиться» и «Позже». Ручная проверка находится в настройках. Перед запуском установщика проверяется SHA-256.
-          - Ведущему нужно запустить сервер. При первой настройке это создаст файл настроек сети.
+          **Установите 4.3.0 у ведущего и всех гостей.** Сохраните резервную копию сейвов и папки server перед обновлением.
 
-          Экспериментальная сборка. Проверка игры на двух ПК не завершена.
+          - В Duo и Trio клиент показывает напарников до первой синхронизации часов. После потери связи он делает до трёх попыток повторного подключения.
+          - Улучшена совместная езда при скачках пинга. Машина и пассажиры двигаются согласованнее при торможении, на поворотах и после пропуска пакетов.
+          - При кратком сбое чтения пассажирского места клиент удерживает его до 180 мс. В Trio улучшена передача руля и повторная посадка.
+          - Обновлена синхронизация трафика, повреждений машин и предметов при возвращении в район.
+
+          Сборка экспериментальная. Пройдены автоматические проверки и тесты с ботами. Игра на разных ПК требует проверки.
+
+          [Инструкция для ведущего и гостей](https://github.com/senchsus/SenchMP/blob/$env:TAG/SenchMP/README.md)
 
           SHA-256 EXE $hash
+
+          SHA-256 ZIP $zipHash
           "@ | Set-Content notes.md
           gh release create $env:TAG $exe SenchMP-Windows-x64.zip --draft --target $env:TARGET --title "Sench MP $env:VERSION · VODKA" --notes-file notes.md
           if ($LASTEXITCODE) { throw 'Draft failed' }
           $remote = gh release view $env:TAG --json assets --jq '.assets[] | select(.name=="SenchMP-Setup.exe") | .digest'
           if ($remote -ne "sha256:$hash") { throw 'Release digest mismatch' }
+          $zipRemote = gh release view $env:TAG --json assets --jq '.assets[] | select(.name=="SenchMP-Windows-x64.zip") | .digest'
+          if ($zipRemote -ne "sha256:$zipHash") { throw 'ZIP digest mismatch' }
           gh release edit $env:TAG --draft=false --latest
           if ($LASTEXITCODE) { throw 'Publish failed' }
           $latest = gh api repos/senchsus/SenchMP/releases/latest | ConvertFrom-Json
           $asset = $latest.assets | Where-Object name -eq 'SenchMP-Setup.exe'
           if ($latest.tag_name -ne $env:TAG -or $asset.digest -ne "sha256:$hash" -or $asset.browser_download_url -ne "https://github.com/senchsus/SenchMP/releases/download/$env:TAG/SenchMP-Setup.exe") { throw 'Latest release mismatch' }
+          $archive = $latest.assets | Where-Object name -eq 'SenchMP-Windows-x64.zip'
+          if ($archive.digest -ne "sha256:$zipHash") { throw 'Latest archive mismatch' }
+          Write-Output "Verified EXE $hash ZIP $zipHash"
           $asset.browser_download_url
+          $archive.browser_download_url
