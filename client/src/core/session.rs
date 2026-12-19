@@ -257,6 +257,23 @@ fn destruction_bursts_drain_without_exceeding_server_budget() {
     assert_eq!(budget.take(30_062_500,8),1);
 }
 
+// Independent interpolation can move riders ahead of their vehicle.
+// Use only the server-confirmed driver, preserving the passenger's seat.
+fn align_rendered_ride(p: &mut PlayerState, drivers: &[Option<senchmp_proto::VehicleState>;4]) {
+    let driver = p.driver();
+    let Some(own) = p.vehicle else { return };
+    if driver == 0 || !(1..=16).contains(&own.seat) || own.model == 0 { return; }
+    let Some(mut car) = drivers.get(driver as usize).copied().flatten() else { return };
+    if car.seat != 0 || car.model != own.model { return; }
+    let delta = [car.pos[0]-own.pos[0],car.pos[1]-own.pos[1],car.pos[2]-own.pos[2]];
+    if !(delta[0].hypot(delta[1]) < 80. && delta[2].abs() < 12.) { return; }
+    for (x,d) in p.pos.iter_mut().zip(delta) { *x += d; }
+    car.seat = own.seat;
+    p.vel = car.vel;
+    p.set_vehicle(Some(car));
+    p.bind_driver(driver);
+}
+
 fn merge_object(q: &mut Vec<(u32, [f32; 3], u8)>, model: u32, pos: [f32; 3], state: u8) {
     if !pos.iter().all(|v| v.is_finite()) || state & 3 == 0 { return; }
     if let Some((_, _, bits)) = q.iter_mut().find(|(m, at, _)| *m == model && *at == pos) {
@@ -840,10 +857,32 @@ impl Session {
             }
         }
         self.views.clear();
-        let Some(offset) = self.offset_us else { return out };
-        let server_now = (now_us as i64).saturating_add(offset).max(0) as u64;
+        // A lost initial Pong must not hide peers. Until the clock is ready
+        // use the most recent snapshot time without predicting into the future.
+        let server_now = self.offset_us.map(|off| (now_us as i64).saturating_add(off).max(0) as u64)
+            .or_else(|| self.buffers.values().filter_map(|b| b.newest_time()).max())
+            .unwrap_or(0);
+        let mut drivers = [None;4];
+        if let (Some(id),Some(local)) = (self.player_id,self.local) {
+            if let Some(slot) = drivers.get_mut(id as usize) {
+                *slot = local.vehicle.filter(|v|v.seat==0);
+            }
+        }
+        let mut samples = Vec::with_capacity(self.buffers.len());
         for (&id, buf) in self.buffers.iter_mut() {
-            let Some((state, kind)) = buf.sample(server_now) else { continue };
+            let Some((state,kind)) = buf.sample(server_now) else { continue };
+            let age = server_now.saturating_sub(buf.newest_time().unwrap_or(0));
+            if age <= 750_000 {
+                if let Some(slot) = drivers.get_mut(id as usize) {
+                    *slot = state.vehicle.filter(|v|v.seat==0);
+                }
+            }
+            samples.push((id,state,kind,age));
+        }
+        for (id,mut state,kind,age) in samples {
+            if age <= 750_000 {
+                align_rendered_ride(&mut state,&drivers);
+            }
             let head = [state.pos[0], state.pos[1], state.pos[2] + TAG_HEIGHT];
             let (dist, screen, tag, side) = match &self.camera {
                 Some(c) => (c.distance(state.pos), c.project(state.pos), c.project(head), side_of(c, state.pos)),
@@ -1175,6 +1214,34 @@ mod tests {
         assert!(cam.project([3.0, -20.0, 0.0]).is_none());
         assert!(side_of(&cam, [3.0, -20.0, 0.0]) > 0.5, "behind and to the right");
         assert!(side_of(&cam, [-3.0, -20.0, 0.0]) < 0.5);
+    }
+
+    #[test]
+    fn first_snapshot_visible_without_pong_and_third_driver_aligns_after_jitter() {
+        let mut s = Session::new();
+        let mut g = MockGame::new();
+        s.on_net(FromNet::Joined {player_id:1,players:vec![(2,"rider".into()),(3,"driver".into())]});
+        let mut passenger=at(1.,10.);
+        let mut driver=at(8.,10.);
+        let mut car=senchmp_proto::VehicleState{model:7,seat:2,pos:[0.,10.,0.],..Default::default()};
+        passenger.set_vehicle(Some(car));
+        passenger.bind_driver(3);
+        car.pos[0]=8.;
+        car.seat=0;
+        car.vel=[20.,0.,0.];
+        driver.set_vehicle(Some(car));
+        s.on_net(FromNet::Snapshot(vec![(2,100_000,passenger),(3,200_000,driver)]));
+        s.tick(&mut g,4_000_000);
+        assert_eq!(s.views.len(),2);
+        let rider=s.views.iter().find(|v|v.id==2).unwrap().state;
+        assert_eq!(rider.driver(),3);
+        assert_eq!(rider.vehicle.unwrap().seat,2);
+        assert_eq!(rider.pos[0],9.);
+        s.on_net(FromNet::Clock{offset_us:-3_750_000,rtt_us:40_000});
+        s.tick(&mut g,4_100_000);
+        let vehicles:Vec<_>=s.views.iter().map(|v|v.state.vehicle.unwrap()).collect();
+        assert_eq!(vehicles[0].pos,vehicles[1].pos);
+        assert_eq!(vehicles[0].vel,vehicles[1].vel);
     }
 
     #[test]

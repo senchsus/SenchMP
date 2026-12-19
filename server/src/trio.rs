@@ -202,7 +202,14 @@ pub(super) fn align(states:&mut [(u8,u64,PlayerState)],now:u64) {
             let reach=3.0+speed*(0.15+stamp.abs_diff(t) as f64/1e6).min(0.55);
             let dz=(car.pos[2]-v.pos[2]).abs();
             let close=if p.driver()==*id {delta<80. && dz<12.} else {delta<reach && dz<4.};
-            close.then_some((delta,car,*id))
+            // Compare both observations at the passenger's timestamp. A car
+            // one lane over can be closer to an old sample on a fast road.
+            let dt=((t as f64-*stamp as f64)/1e6).clamp(-0.35,0.35);
+            let error=|axis:usize| car.pos[axis]+dt*car.vel[axis] as f64-v.pos[axis];
+            let separation=error(0).hypot(error(1)).hypot(error(2));
+            let dv=(car.vel[0]-v.vel[0]).hypot(car.vel[1]-v.vel[1]) as f64;
+            let score=separation+0.08*dv.min(50.);
+            close.then_some((score,car,*id))
         }).min_by(|a,b|a.0.total_cmp(&b.0));
         if let Some((_,mut car,driver))=best {
             let used=&mut seats[driver as usize];
@@ -229,6 +236,28 @@ mod tests {
         p.set_vehicle(Some(VehicleState{model:7,seat,pos:p.pos,vel:[25.,0.,0.],..Default::default()}));
         (id,100_000,p)
     }
+    #[test]
+    fn delayed_passenger_prefers_car_on_the_same_trajectory() {
+        let mut s=[rider(1,0,10.),rider(2,2,5.),rider(3,0,5.1)];
+        s[0].1=300_000;
+        s[2].1=300_000;
+        align(&mut s,310_000);
+        assert_eq!(s[1].2.driver(),1);
+        assert_eq!(s[1].2.pos[0],10.);
+    }
+
+    #[test]
+    fn parallel_roads_favor_the_same_floor_and_direction() {
+        let mut s=[rider(1,0,1.),rider(2,2,1.),rider(3,0,1.4)];
+        s[0].2.vehicle.as_mut().unwrap().pos[2]=3.;
+        align(&mut s,120_000);
+        assert_eq!(s[1].2.driver(),3);
+        let mut s=[rider(1,0,1.),rider(2,2,1.),rider(3,0,1.4)];
+        s[0].2.vehicle.as_mut().unwrap().vel[0]=-25.;
+        align(&mut s,120_000);
+        assert_eq!(s[1].2.driver(),3);
+    }
+
     #[test]
     fn delayed_passenger_sticks_to_confirmed_driver_only(){
         let mut s=[rider(1,0,31.),rider(2,2,1.),rider(3,0,1.1)];
