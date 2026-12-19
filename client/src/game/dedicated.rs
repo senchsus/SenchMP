@@ -33,6 +33,7 @@ use viper_rt::{
 
 #[derive(Clone)]
 struct Peer {
+    round: u64,
     driver:u8,
     id: u8,
     name: String,
@@ -109,6 +110,8 @@ pub fn publish(views: &[GhostView], camera: Option<&super::Camera>, interactive:
                     }
                 }
                 dest.push(Peer {
+                    round: crate::core::session::PEER_ROUNDS.get(v.id as usize)
+                        .map_or(0,|r|r.load(std::sync::atomic::Ordering::Acquire)),
                     id: v.id,
                     driver: if super::trio(){v.state.driver()} else {0},
                     name: v.name.clone(),
@@ -565,6 +568,7 @@ fn road_registry_count() -> u32 {
 
 #[derive(Default)]
 struct World {
+    peer_rounds: BTreeMap<u8,u64>,
     admission: super::admission::Gate,
     admission_poll: Option<Instant>,
     mission_probe: mission_map::Probe,
@@ -1925,6 +1929,30 @@ impl World {
         // Keep network peers and map markers, but stream physical copies only
         // inside the local area. Never retire a vehicle carrying the local player.
         let mut distant=BTreeSet::new();
+        // A leave and rejoin can both arrive between rendered frames.
+        // Retire the old body and its driver bindings through normal cleanup.
+        if super::trio() {
+            for peer in peers.iter() {
+                let id = peer.id;
+                if self.peer_rounds.insert(id,peer.round).is_some_and(|last|last!=peer.round) {
+                    self.retry.remove(&id);
+                    self.entry_wait.remove(&id);
+                    self.seat_retry.remove(&id);
+                    self.seat_gap.remove(&id);
+                    self.exit_gap.remove(&id);
+                    self.exit_retry.remove(&id);
+                    self.driver_status.remove(&id);
+                    self.veh_status_want.remove(&(id,0));
+                    self.veh_look_want.remove(&(id,0));
+                    self.parked_of.remove(&id);
+                    self.warp_guard.remove(&id);
+                    self.leaving.remove(&id);
+                    if self.actors.contains_key(&id) || self.cars.contains_key(&id) {
+                        distant.insert(id);
+                    }
+                }
+            }
+        }
         if local_ok && super::trio() && !self.mission_probe.protect() {
             let here=unsafe {engine::position(local)};
             for p in peers.iter() {

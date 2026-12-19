@@ -7,6 +7,10 @@
 //! call `puppet_*` from here.
 
 use std::collections::BTreeMap;
+
+#[cfg(windows)]
+pub(crate) static PEER_ROUNDS: [std::sync::atomic::AtomicU64;4] =
+    [const { std::sync::atomic::AtomicU64::new(0) };4];
 use std::fmt::Write as _;
 
 use senchmp_net::proto::{AmbientEntity, Event, PlayerState, RefuseReason};
@@ -186,6 +190,7 @@ pub struct Session {
     pub chat: Vec<(u8, String)>,
     /// A68: give remote players bodies through `puppet_*` (the `puppets` switch).
     pub puppets_on: bool,
+    departed: std::collections::BTreeSet<u8>,
     retiring: Vec<PuppetId>,
     puppets: BTreeMap<u8, PuppetId>,
     puppet_retry_us: BTreeMap<u8, u64>,
@@ -311,6 +316,7 @@ impl Session {
             snapshots: 0,
             chat: Vec::new(),
             puppets_on: false,
+            departed: Default::default(),
             retiring: Vec::new(),
             puppets: BTreeMap::new(),
             puppet_retry_us: BTreeMap::new(),
@@ -324,7 +330,10 @@ impl Session {
     pub fn on_net(&mut self, m: FromNet) -> Option<String> {
         // A slot may be reused before the next game tick. Retire the old
         // body even if a new snapshot for the same number is already queued.
-        if matches!(&m, FromNet::Joined {..} | FromNet::Reconnecting(_) | FromNet::Closed) {
+        if matches!(&m, FromNet::Joined {..} | FromNet::Closed) {
+            self.departed.clear();
+            #[cfg(windows)]
+            for round in &PEER_ROUNDS { round.fetch_add(1,std::sync::atomic::Ordering::Release); }
             self.retiring.extend(std::mem::take(&mut self.puppets).into_values());
             self.puppet_retry_us.clear();
             self.names.clear();
@@ -376,13 +385,14 @@ impl Session {
                 self.snapshots += 1;
                 self.scenes.retain(|_,at|at.elapsed()<std::time::Duration::from_secs(6));
                 for (id, t, state) in players {
-                    if Some(id) != self.player_id && !self.scenes.contains_key(&id) {
+                    if Some(id) != self.player_id && !self.departed.contains(&id) && !self.scenes.contains_key(&id) {
                         self.buffers.entry(id).or_default().push(t, state);
                     }
                 }
                 None
             }
             FromNet::Event(Event::Join { id, name }) => {
+                self.departed.remove(&id);
                 let line = format!("#{id} {name:?} joined");
                 if Some(id) != self.player_id && self.names.insert(id, name.clone()).is_none() {
                     if self.join_alerts.len() == 16 { self.join_alerts.remove(0); }
@@ -418,6 +428,11 @@ impl Session {
                 Some(format!("hit by #{id} for {damage}"))
             }
             FromNet::Event(Event::Leave { id }) => {
+                self.departed.insert(id);
+                #[cfg(windows)]
+                if let Some(round)=PEER_ROUNDS.get(id as usize) {
+                    round.fetch_add(1,std::sync::atomic::Ordering::Release);
+                }
                 if let Some(body) = self.puppets.remove(&id) { self.retiring.push(body); }
                 self.puppet_retry_us.remove(&id);
                 crate::game::mission::remove(id);
@@ -1208,6 +1223,18 @@ mod tests {
                 assert_eq!(calls.iter().filter(|c|matches!(c,Call::PuppetRemove{..})).count(),1);
             }
         }
+    }
+
+    #[test]
+    fn delayed_snapshot_cannot_resurrect_a_departed_player() {
+        let mut s=Session::new();
+        s.on_net(FromNet::Joined{player_id:1,players:vec![(2,"peer".into())]});
+        s.on_net(FromNet::Event(Event::Leave{id:2}));
+        s.on_net(FromNet::Snapshot(vec![(2,10,at(1.,2.))]));
+        assert!(!s.buffers.contains_key(&2));
+        s.on_net(FromNet::Event(Event::Join{id:2,name:"new".into()}));
+        s.on_net(FromNet::Snapshot(vec![(2,20,at(3.,4.))]));
+        assert!(s.buffers.contains_key(&2));
     }
 
     #[test]
