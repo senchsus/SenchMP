@@ -740,7 +740,8 @@ struct World {
     park_clear_last: Option<Instant>,
     park_made_last: Option<Instant>,
     /// A101 host: where the next report's window of parked cars starts.
-    park_cursor: usize,
+    street_history: BTreeMap<(u8,u16),u64>,
+    street_round: u64,
     amb_made_last: Option<Instant>,
     /// A95: cars removed from the spot where a player's car was about to be made.
     spot_cleared: u64,
@@ -3078,29 +3079,7 @@ impl World {
                 },
             ));
         }
-        // Stickiness: entities in the last report rank 20 m nearer, so the 48 don't flip back and forth at
-        // the edge (a80-08..12: copies made and removed over and over).
-        for (rank, e) in found.iter_mut() {
-            if self.amb_last_keys.contains(&(e.kind as u8, e.key)) {
-                *rank -= if e.flags & AMB_PARKED != 0 { 60.0 } else { 20.0 };
-            }
-        }
-        found.sort_by(|a, b| a.0.total_cmp(&b.0));
-        // A101: parked cars never move, so they don't need every report. Traffic, drivers and walkers take
-        // up to max-16 places; the rest go to parked cars in turn (nearest first, a moving window), so all
-        // of them within 90 m reach the others every second or so instead of only the nearest ~30.
-        {
-            let (parked, mut rest): (Vec<_>, Vec<_>) = found.into_iter().partition(|(_, e)| e.kind == AmbientKind::Vehicle && e.flags & AMB_PARKED != 0);
-            rest.truncate(max.saturating_sub(16));
-            let room = max.saturating_sub(rest.len());
-            if !parked.is_empty() && room > 0 {
-                let start = self.park_cursor % parked.len();
-                let take = room.min(parked.len());
-                rest.extend((0..take).map(|i| parked[(start + i) % parked.len()]));
-                self.park_cursor = (start + take) % parked.len();
-            }
-            found = rest;
-        }
+        found = select_street(found, max, &mut self.street_history, &mut self.street_round);
         self.amb_last_keys = found.iter().take(max).map(|(_, e)| (e.kind as u8, e.key)).collect();
         // A110: copies of our peds that died on another player's screen: the ped dies here too (and is then
         // reported dead to everyone).
@@ -5392,6 +5371,15 @@ let full = ped_has_health(ped);
 
     /// A118: what we kept per key of the host we followed means nothing under another host.
     fn forget_host_keys(&mut self) {
+        self.street_history.clear();
+        self.amb_last_keys.clear();
+        self.amb_kill_wait.clear();
+        self.amb_combat.clear();
+        self.amb_combat_shots.clear();
+        self.npc_combat.clear();
+        self.combat_gone.clear();
+        self.veh_status_sent.retain(|key, _| *key == 0);
+        self.veh_look_sent.retain(|key, _| *key == 0);
         self.amb_ped_scn.clear();
         self.amb_ped_kill_sent.clear();
         self.amb_ped_down_sent.clear();
@@ -8688,4 +8676,55 @@ fn test_bullet_at_me() -> Option<i32> {
 fn bullet_shots() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var("SENCHMP_SHOT_BULLET").map_or(true, |v| v != "0"))
+}
+
+// Keep close traffic continuous. Fill the outer ring by least recent
+// transmission, independent of pool enumeration order and distance jitter.
+fn select_street(
+    mut found: Vec<(f32, senchmp_proto::AmbientEntity)>, max: usize,
+    history: &mut BTreeMap<(u8,u16),u64>, round: &mut u64,
+) -> Vec<(f32, senchmp_proto::AmbientEntity)> {
+    use senchmp_proto::{AmbientKind, AmbientEntity};
+    let key = |e: &AmbientEntity| (e.kind as u8, e.key);
+    *round = round.saturating_add(1);
+    let live: BTreeSet<_> = found.iter().map(|(_,e)| key(e)).collect();
+    history.retain(|k,_| live.contains(k));
+    found.sort_by(|a,b| a.0.total_cmp(&b.0).then(key(&a.1).cmp(&key(&b.1))));
+    let (mut parked, mut moving): (Vec<_>,Vec<_>) = found.into_iter()
+        .partition(|(_,e)| e.kind == AmbientKind::Vehicle && e.flags & AMB_PARKED != 0);
+    let limit = max.saturating_sub(parked.len().min(16)).min(moving.len());
+    let by_age = |(_,e): &(f32,AmbientEntity)| history.get(&key(e)).copied().unwrap_or(0);
+    if moving.len() > limit {
+        moving[limit.saturating_sub(48)..].sort_by_key(by_age);
+        moving.truncate(limit);
+    }
+    parked.sort_by_key(by_age);
+    moving.extend(parked.into_iter().take(max - limit));
+    for (_,e) in &moving { history.insert(key(e), *round); }
+    moving
+}
+
+#[test]
+fn street_reports_cover_crowds_with_identical_ped_and_car_keys() {
+    use senchmp_proto::{AmbientEntity, AmbientKind};
+    let mut history = BTreeMap::new();
+    let mut round = 0;
+    for tick in 0..8 {
+        let mut street = Vec::new();
+        for key in 0..160u16 {
+            for kind in [AmbientKind::Ped, AmbientKind::Vehicle] {
+                street.push((key as f32, AmbientEntity { kind, key, ..Default::default() }));
+            }
+        }
+        for key in 200..280u16 {
+            street.push((1.,AmbientEntity { kind: AmbientKind::Vehicle, key, flags: AMB_PARKED, ..Default::default() }));
+        }
+        if tick % 2 == 0 { street.reverse(); }
+        let batch = select_street(street,128,&mut history,&mut round);
+        assert_eq!(batch.len(),128);
+        assert!(batch.iter().take(64).all(|(_,e)| e.key < 32));
+    }
+    assert_eq!(history.len(),400);
+    select_street(Vec::new(),128,&mut history,&mut round);
+    assert!(history.is_empty());
 }
