@@ -199,6 +199,19 @@ impl Default for Session {
     }
 }
 
+pub(crate) static OBJECT_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn reset_object_stream() {
+    // The game can keep the same local player number across servers.
+    if let Ok(mut incoming) = crate::game::OBJECTS_IN.lock() {
+        if let Ok(mut outgoing) = crate::game::OBJECTS_OUT.lock() {
+            incoming.clear();
+            outgoing.clear();
+            OBJECT_EPOCH.fetch_add(1, std::sync::atomic::Ordering::Release);
+        }
+    }
+}
+
 fn merge_object(q: &mut Vec<(u32, [f32; 3], u8)>, model: u32, pos: [f32; 3], state: u8) {
     if !pos.iter().all(|v| v.is_finite()) || state & 3 == 0 { return; }
     if let Some((_, _, bits)) = q.iter_mut().find(|(m, at, _)| *m == model && *at == pos) {
@@ -269,6 +282,7 @@ impl Session {
     pub fn on_net(&mut self, m: FromNet) -> Option<String> {
         match m {
             FromNet::Joined { player_id, players } => {
+                reset_object_stream();
                 crate::game::mission::reset();
                 self.phase = Phase::Joined;
                 self.send_tag=crate::game::trio();
@@ -538,6 +552,7 @@ impl Session {
                 None
             }
             FromNet::Closed => {
+                reset_object_stream();
                 crate::game::mission::reset();
                 self.phase = Phase::Closed;
                 crate::game::LOCAL_ID.store(0, std::sync::atomic::Ordering::Relaxed);
