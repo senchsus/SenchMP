@@ -199,6 +199,15 @@ impl Default for Session {
     }
 }
 
+fn merge_object(q: &mut Vec<(u32, [f32; 3], u8)>, model: u32, pos: [f32; 3], state: u8) {
+    if !pos.iter().all(|v| v.is_finite()) || state & 3 == 0 { return; }
+    if let Some((_, _, bits)) = q.iter_mut().find(|(m, at, _)| *m == model && *at == pos) {
+        *bits |= state & 3;
+    } else if q.len() < 2048 {
+        q.push((model, pos, state & 3));
+    }
+}
+
 impl Session {
     pub fn new() -> Self {
         Self {
@@ -466,14 +475,13 @@ impl Session {
             }
             FromNet::Event(Event::WorldObject { model, pos, state, .. }) => {
                 if let Ok(mut q) = crate::game::OBJECTS_IN.lock() {
-                    if q.len() < 2048 {
-                        q.push((model, pos, state));
-                    }
+                    merge_object(&mut q, model, pos, state);
                 }
                 None
             }
             FromNet::Event(Event::Wanted { id, level }) => {
                 if let Ok(mut q) = crate::game::WANTED_IN.lock() {
+                    q.retain(|(other, _)| *other != id);
                     if q.len() < 64 {
                         q.push((id, level));
                     }
@@ -527,6 +535,18 @@ impl Session {
     /// Returns messages for the net thread.
     fn set_ambient_host(&mut self, id: u8) {
         if self.ambient.host != id {
+            // Ambient keys are local to the old host. Keep player cars (key 0)
+            // and world objects, whose identities survive a change of area.
+            use crate::game::*;
+            if let Ok(mut q) = AMBIENT_COMBAT_IN.lock() { q.clear(); }
+            if let Ok(mut q) = AMBIENT_COMBAT_OUT.lock() { q.clear(); }
+            if let Ok(mut q) = AMBIENT_KILLS_IN.lock() { q.clear(); }
+            if let Ok(mut q) = AMBIENT_KILLS_OUT.lock() { q.retain(|(_, how)| *how == 4 && id != 0); }
+            if let Ok(mut q) = AMBIENT_OUTFITS_OUT.lock() { q.clear(); }
+            if let Ok(mut q) = VEHICLE_LOOK_IN.lock() { q.retain(|(owner, _, _)| *owner != 0); }
+            if let Ok(mut q) = VEHICLE_STATUS_IN.lock() { q.retain(|(owner, _, _)| *owner != 0); }
+            if let Ok(mut q) = VEHICLE_LOOK_OUT.lock() { q.retain(|(key, _)| *key == 0); }
+            if let Ok(mut q) = VEHICLE_STATUS_OUT.lock() { q.retain(|(key, _)| *key == 0); }
             self.ambient.host = id;
             self.ambient.host_dirty = true;
             self.ambient.inbox.clear();
@@ -1148,6 +1168,15 @@ mod tests {
         assert_eq!(sent(&s.tick(&mut g, 40_000)), 0);
         crate::game::AMBIENT_OUTFITS_OUT.lock().unwrap().clear();
         crate::game::AMBIENT_OUTFITS_IN.lock().unwrap().clear();
+    }
+
+    #[test]
+    fn object_backlog_cannot_undo_live_loot_or_merge_adjacent_cases() {
+        let mut q = Vec::new();
+        for state in [2,1,1] { merge_object(&mut q, 7, [0.;3], state); }
+        merge_object(&mut q, 7, [0.2,0.,0.], 1);
+        merge_object(&mut q, 8, [0.;3], 2);
+        assert_eq!(q, vec![(7,[0.;3],3),(7,[0.2,0.,0.],1),(8,[0.;3],2)]);
     }
 
     #[test]
