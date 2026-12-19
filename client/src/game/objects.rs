@@ -60,6 +60,8 @@ pub(super) unsafe fn obj_state(o: usize) -> u8 {
 
 #[derive(Default)]
 pub(super) struct ObjSync {
+    epoch: u64,
+    confirmed: BTreeMap<(usize,u32),u8>,
     last: Option<Instant>,
     /// (object, pool generation) -> state bits as last seen here.
     seen: BTreeMap<(usize, u32), u8>,
@@ -87,12 +89,15 @@ impl World {
         if !sync_on() || local == 0 || self.objs.last.is_some_and(|t| t.elapsed() < Duration::from_millis(EVERY_MS)) {
             return;
         }
-        self.objs.last = Some(Instant::now());
+
         if let Ok(mut q) = crate::game::OBJECTS_IN.lock() {
+            let epoch = crate::core::session::OBJECT_EPOCH.load(std::sync::atomic::Ordering::Acquire);
+            self.objs.begin_epoch(epoch);
+            self.objs.last = Some(Instant::now());
             for (model, pos, bits) in q.drain(..) {
                 OBJ_IN.fetch_add(1, Relaxed);
                 match self.objs.pending.iter_mut().find(|(m, p, _, _)| *m == model && *p == pos) {
-                    Some(p) => p.2 |= bits,
+                    Some(p) => { p.2 |= bits; p.3 = Instant::now(); },
                     None => self.objs.pending.push((model, pos, bits, Instant::now())),
                 }
             }
@@ -111,8 +116,9 @@ impl World {
             let me = engine::position(local);
             let mut now: BTreeMap<(usize, u32), u8> = BTreeMap::new();
             let mut out: Vec<(u32, [f32; 3], u8)> = Vec::new();
+            let mut candidates = Vec::new();
             for o in engine::Pool::Objects.live() {
-                if now.len() >= 5000 {
+                if candidates.len() >= 5000 {
                     break;
                 }
                 let at = engine::position(o);
@@ -121,26 +127,34 @@ impl World {
                 }
                 let Some(generation) = engine::Pool::Objects.slot_of(o) else { continue };
                 let at = *self.objs.origin.entry((o, generation)).or_insert(at);
+                candidates.push((o, generation, engine::model_of(o) as u32, [at.x,at.y,at.z]));
+            }
+            let matches = match_objects(&candidates, &self.objs.pending);
+            for ((o,generation,model,xyz), matched) in candidates.into_iter().zip(matches) {
+                if engine::Pool::Objects.slot_of(o) != Some(generation) || engine::model_of(o) as u32 != model { continue; }
+                let at = Vec3::new(xyz[0],xyz[1],xyz[2]);
                 let state = obj_state(o);
                 let real = state;
-                let model = engine::model_of(o) as u32;
+
                 // Another player's report for this object: the same state here. The report stays until the
                 // title itself says so (c93-92-dry: a case that had only just loaded took "looted" but not
                 // the fragment damage: its fragments were not there yet, frag=0), asked again every 2 s.
-                if let Some(i) = self.objs.pending.iter().position(|(m, p, _, _)| *m == model && Vec3::new(p[0], p[1], p[2]).distance(at) <= SAME_PLACE_M) {
+                if let Some(i) = matched {
                     let bits = self.objs.pending[i].2;
                     let todo = bits & !state;
                     let key = (o, generation);
                     if todo == 0 {
-                        self.objs.pending.swap_remove(i);
+                        // Retain the report for the next streaming generation.
                         if self.objs.tried.remove(&key).is_some() {
                             OBJ_APPLIED.fetch_add(1, Relaxed);
-                        } else {
+                        } else if self.objs.confirmed.get(&key) != Some(&bits) {
                             OBJ_ALREADY.fetch_add(1, Relaxed);
                         }
+                        self.objs.confirmed.insert(key,bits);
                     } else {
+                        self.objs.confirmed.remove(&key);
                         let t = self.objs.tried.entry(key).or_insert((Instant::now() - Duration::from_secs(10), 0));
-                        if t.0.elapsed() >= Duration::from_secs(2) {
+                        if t.1 < 30 && t.0.elapsed() >= Duration::from_secs(2) {
                             // A handle only for the few objects a report is applied to (see `obj_state`).
                             let ho = Handle(engine::script_handle(o));
                             *t = (Instant::now(), t.1 + 1);
@@ -175,8 +189,7 @@ impl World {
                             }
                             // Given up after a minute of tries: the object does not take it.
                             if t.1 >= 30 {
-                                self.objs.pending.swap_remove(i);
-                                self.objs.tried.remove(&key);
+                                // A new pool generation gets a fresh retry budget.
                                 OBJ_GAVE_UP.fetch_add(1, Relaxed);
                             }
                         }
@@ -196,12 +209,14 @@ impl World {
             }
             OBJ_SCANNED.store(now.len() as u64, Relaxed);
             OBJ_PASS_US_MAX.fetch_max(self.objs.last.map_or(0, |t| t.elapsed().as_micros() as u64), Relaxed);
+            self.objs.confirmed.retain(|k,_| now.contains_key(k));
             self.objs.tried.retain(|k, _| now.contains_key(k));
             self.objs.theirs.retain(|k, _| now.contains_key(k));
             self.objs.origin.retain(|k, _| now.contains_key(k));
             self.objs.seen = now;
             if !out.is_empty() {
                 if let Ok(mut q) = crate::game::OBJECTS_OUT.lock() {
+                    if self.objs.epoch != crate::core::session::OBJECT_EPOCH.load(std::sync::atomic::Ordering::Acquire) { return; }
                     for r in out {
                         if q.len() < 512 {
                             q.push(r);
@@ -212,4 +227,60 @@ impl World {
             }
         }
     }
+}
+
+impl ObjSync {
+    fn begin_epoch(&mut self, epoch: u64) {
+        if self.epoch != epoch {
+            *self = Self { epoch, ..Default::default() };
+        }
+    }
+}
+
+// One server record can affect at most one local object per pass.
+// Index by model and X, then resolve competing matches by 3D distance.
+fn match_objects(local: &[(usize,u32,u32,[f32;3])], records: &[(u32,[f32;3],u8,Instant)]) -> Vec<Option<usize>> {
+    let mut index: BTreeMap<u32,Vec<usize>> = BTreeMap::new();
+    for (i,(model,pos,_,_)) in records.iter().enumerate() {
+        if pos.iter().all(|v| v.is_finite()) { index.entry(*model).or_default().push(i); }
+    }
+    for ids in index.values_mut() {
+        ids.sort_by(|a,b| records[*a].1[0].total_cmp(&records[*b].1[0]));
+    }
+    let mut best = vec![None::<(f32,usize)>;records.len()];
+    for (slot,(_,_,model,p)) in local.iter().enumerate() {
+        let Some(ids) = index.get(model) else { continue };
+        let start = ids.partition_point(|&i| records[i].1[0] < p[0]-SAME_PLACE_M);
+        for &i in &ids[start..] {
+            let at = records[i].1;
+            if at[0] > p[0]+SAME_PLACE_M { break; }
+            let d = (at[0]-p[0]).powi(2)+(at[1]-p[1]).powi(2)+(at[2]-p[2]).powi(2);
+            if d <= SAME_PLACE_M*SAME_PLACE_M && best[i].is_none_or(|(old,_)| d < old) {
+                best[i] = Some((d,slot));
+            }
+        }
+    }
+    let mut chosen = vec![None::<(f32,usize)>;local.len()];
+    for (i,entry) in best.into_iter().enumerate() {
+        if let Some((d,slot)) = entry {
+            if chosen[slot].is_none_or(|(old,_)| d < old) { chosen[slot] = Some((d,i)); }
+        }
+    }
+    chosen.into_iter().map(|e| e.map(|(_,i)| i)).collect()
+}
+
+#[test]
+fn nearby_cases_and_floors_stay_distinct_after_interior_reload() {
+    let mut sync = ObjSync::default();
+    sync.begin_epoch(1);
+    sync.pending.push((7,[0.09,0.,0.],BROKEN,Instant::now()));
+    sync.pending.push((7,[0.21,0.,0.],LOOTED,Instant::now()));
+    let mut local = [(1,1,7,[0.2,0.,0.]),(2,1,7,[0.;3]),(3,1,7,[0.,0.,3.]),(4,1,8,[0.09,0.,0.])];
+    assert_eq!(match_objects(&local,&sync.pending),vec![Some(1),Some(0),None,None]);
+    assert!(match_objects(&[],&sync.pending).is_empty());
+    local[1].1 = 2;
+    sync.begin_epoch(1);
+    assert_eq!(match_objects(&local,&sync.pending)[1],Some(0));
+    sync.begin_epoch(2);
+    assert!(match_objects(&local,&sync.pending).iter().all(Option::is_none));
 }
