@@ -132,6 +132,7 @@ pub struct Ambient {
     /// c93-109: when each player's source last changed, and the server time of the current `place`.
     changed_us: BTreeMap<u8, (u64, u8)>,
     now_us: u64,
+    relay_round: usize,
     last_relay_us: Option<u64>,
     outfit_seq: u64,
     /// B119: per player, (start of the current 1 s window, kills passed on in it).
@@ -457,6 +458,7 @@ impl Ambient {
             return false;
         }
         self.last_relay_us = Some(now_us);
+        self.relay_round = self.relay_round.wrapping_add(1);
         for area in self.areas.values_mut() {
             area.entities.retain(|_, (t, e, _)| now_us.saturating_sub(*t) <= if is_parked(e) { PARKED_TTL_US } else { ENTITY_TTL_US });
         }
@@ -485,11 +487,17 @@ impl Ambient {
         let (parked, moving): (Vec<_>, Vec<_>) = v.into_iter().map(|(_, e)| e).partition(is_parked);
         // Keep nearby parking stable, rotate the remaining slots so a
         // crowded street cannot permanently hide the far end of the block.
+        // Count actual sends so jitter cannot repeatedly skip the same group.
+        let mut moving = moving;
+        if moving.len() > MAX_PER_PLAYER {
+            let tail = &mut moving[MAX_PER_PLAYER - 32..];
+            let offset = self.relay_round.wrapping_mul(32) % tail.len();
+            tail.rotate_left(offset);
+        }
         let mut parked = parked;
         if parked.len()>MAX_PARKED_PER_PLAYER {
             let tail=&mut parked[MAX_PARKED_PER_PLAYER-16..];
-            let tick=self.last_relay_us.unwrap_or(0)/RELAY_EVERY_US;
-            let offset=(tick as usize*16)%tail.len();
+            let offset = self.relay_round.wrapping_mul(16) % tail.len();
             tail.rotate_left(offset);
         }
         let out: Vec<AmbientEntity> =
@@ -1010,6 +1018,29 @@ mod tests {
         let crowd: Vec<_> = (0..100).map(|i| car(1000 + i, 1.0)).collect();
         a.report(1, &crowd, 2_300_000, 2_300_000);
         assert_eq!(a.near(2, [0.0, 0.0, 0.0]).len(), MAX_PER_PLAYER);
+    }
+
+    #[test]
+    fn crowded_street_survives_irregular_ticks_and_reunion() {
+        let mut a = Ambient::default();
+        a.offer(1,true);
+        a.offer(2,true);
+        let crowd: Vec<_> = (0..192u16).map(|k| {
+            let x = k as f64 * 0.25;
+            if k % 2 == 0 { car(k,x) } else { ped(k,x) }
+        }).collect();
+        let mut seen = std::collections::BTreeSet::new();
+        for tick in 1..=4 {
+            let now = tick * 2 * RELAY_EVERY_US;
+            assert!(a.report(1,&crowd,now,now));
+            assert!(a.relay_due(now));
+            assert!(a.near(2,[5000.;3]).is_empty());
+            let batch = a.near(2,[0.;3]);
+            assert_eq!(batch.len(),MAX_PER_PLAYER);
+            assert_eq!(batch[0].key,0);
+            seen.extend(batch.iter().map(|e| e.key));
+        }
+        assert_eq!(seen.len(),crowd.len());
     }
 
     #[test]
