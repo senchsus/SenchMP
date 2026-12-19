@@ -1089,3 +1089,62 @@ fn restarting_a_wanted_host_releases_traffic_in_duo_and_trio() {
         assert!(!server.ambient.report(1,&[],2,2));
     }
 }
+
+#[test]
+fn free_roam_packets_split_and_reunite_without_crossing_area_keys() {
+    use senchmp_net::proto::{AmbientEntity, AmbientKind};
+    for count in [2u8,3] {
+        let version = [0,0,100];
+        let mut srv = Server::new(Config::default(),version);
+        if count == 2 { srv.enable_duo(); } else { srv.enable_trio(); }
+        let mut ids = Vec::new();
+        for n in 1..=count {
+            let addr = SocketAddr::from(([127,0,0,1],9000 + n as u16));
+            srv.hello(addr,&format!("street{n}"),&[0;32],version,&[0;32],0,&mut Vec::new());
+            let id = srv.by_addr[&addr];
+            ids.push(id);
+            let changed = srv.ambient.offer(id,true);
+            srv.tell_sources(&changed);
+        }
+        let home = ids[0];
+        let visitor = ids[1];
+        let frame = |srv: &mut Server, now: u64, x: f64| {
+            for (&id,p) in srv.players.iter_mut() {
+                p.last_heard_us = now;
+                p.state = Some((now,PlayerState {
+                    pos: [if id == visitor { x } else { 0. },0.,0.],
+                    health: 100, ..Default::default()
+                }));
+            }
+            srv.tick(now).into_iter().filter_map(|(packet,addr)| {
+                if let Message::Ambient { entities, .. } = packet.msg {
+                    Some((srv.by_addr[&addr],entities))
+                } else { None }
+            }).collect::<Vec<_>>()
+        };
+        let car = |model,x| AmbientEntity {
+            key: 42, kind: AmbientKind::Vehicle, model, pos: [x,0.,0.], ..Default::default()
+        };
+        frame(&mut srv,100_000,10.);
+        assert!(srv.ambient.report(home,&[car(11,0.)],200_000,200_000));
+        let close = frame(&mut srv,200_000,10.);
+        assert_eq!(close.len(),count as usize - 1);
+        assert!(close.iter().all(|(id,v)| *id != home && v.len()==1 && v[0].model==11));
+        frame(&mut srv,1_000_000,500.);
+        assert!(srv.ambient.is_host(visitor));
+        for now in [1_200_000,7_000_000,13_000_000] {
+            assert!(srv.ambient.report(home,&[car(11,0.)],now,now));
+            assert!(srv.ambient.report(visitor,&[car(22,500.)],now,now));
+            let far = frame(&mut srv,now,500.);
+            assert!(far.iter().all(|(id,v)| *id != visitor && v.iter().all(|e| e.model == 11)));
+        }
+        frame(&mut srv,14_000_000,10.);
+        let source = srv.ambient.source_of(visitor);
+        assert_eq!(source,home);
+        assert!(srv.ambient.report(home,&[car(11,0.)],14_200_000,14_200_000));
+        let back = frame(&mut srv,14_200_000,10.);
+        assert_eq!(back.len(),count as usize - 1);
+        assert!(back.iter().any(|(id,v)| *id == visitor && v.len()==1 && v[0].model==11));
+        assert_eq!(srv.ambient.stored(),1);
+    }
+}
