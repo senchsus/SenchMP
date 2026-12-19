@@ -163,7 +163,7 @@ pub struct Session {
     outfit_sent_us: Option<u64>,
     pub phase: Phase,
     /// A113: when our weather was last sent.
-    weather_sent_us: Option<u64>,
+    weather_sample: Option<(u64,u32,u32,f32)>,
     pub player_id: Option<u8>,
     pub refused: Option<String>,
     names: BTreeMap<u8, String>,
@@ -208,6 +208,25 @@ fn merge_object(q: &mut Vec<(u32, [f32; 3], u8)>, model: u32, pos: [f32; 3], sta
     }
 }
 
+fn weather_due(last: Option<(u64,u32,u32,f32)>, now: u64, prev: u32, next: u32, blend: f32) -> bool {
+    blend.is_finite() && last.is_none_or(|(at,p,n,b)| {
+        let age = now.saturating_sub(at);
+        age >= 5_000_000 || (age >= 1_000_000 && (p != prev || n != next || (b-blend).abs() > 0.03))
+    })
+}
+
+#[test]
+fn weather_transition_respects_game_sampling_and_heartbeat() {
+    let old = Some((0,1,2,0.2));
+    assert!(weather_due(None,0,1,2,0.2));
+    assert!(!weather_due(old,999_999,1,3,0.5));
+    assert!(weather_due(old,1_000_000,1,3,0.2));
+    assert!(weather_due(old,1_000_000,1,2,0.4));
+    assert!(!weather_due(old,4_000_000,1,2,0.21));
+    assert!(weather_due(old,5_000_000,1,2,0.21));
+    assert!(!weather_due(old,5_000_000,1,2,f32::NAN));
+}
+
 impl Session {
     pub fn new() -> Self {
         Self {
@@ -217,7 +236,7 @@ impl Session {
             damage_taken: 0,
             hits_dropped: 0,
             phase: Phase::Connecting,
-            weather_sent_us: None,
+            weather_sample: None,
             player_id: None,
             refused: None,
             names: BTreeMap::new(),
@@ -271,6 +290,7 @@ impl Session {
                 self.join_alerts.clear();
                 self.join_alerts.push(format!("Connected  |  {}/16 players", self.names.len() + 1));
                 // B99: a new session: offer again; the server says who hosts (nobody until it does).
+                self.weather_sample = None;
                 self.ambient.offered = false;
                 self.set_ambient_host(0);
                 Some(format!("joined as #{player_id}; already in: {players:?}"))
@@ -547,6 +567,7 @@ impl Session {
             if let Ok(mut q) = VEHICLE_STATUS_IN.lock() { q.retain(|(owner, _, _)| *owner != 0); }
             if let Ok(mut q) = VEHICLE_LOOK_OUT.lock() { q.retain(|(key, _)| *key == 0); }
             if let Ok(mut q) = VEHICLE_STATUS_OUT.lock() { q.retain(|(key, _)| *key == 0); }
+            self.weather_sample = None;
             self.ambient.host = id;
             self.ambient.host_dirty = true;
             self.ambient.inbox.clear();
@@ -659,11 +680,13 @@ impl Session {
                 }
             }
         }
-        // A113: our weather to the server every 5 s (it relays the authority's only).
-        if self.phase == Phase::Joined && self.weather_sent_us.is_none_or(|t| now_us.saturating_sub(t) >= 5_000_000) {
+        // Poll at the game's sampling cadence, with a five-second heartbeat.
+        if self.phase == Phase::Joined && self.weather_sample.is_none_or(|(t,..)| now_us.saturating_sub(t) >= 1_000_000) {
             if let Some((prev, next, blend)) = crate::game::LOCAL_WEATHER.lock().ok().and_then(|w| *w) {
-                self.weather_sent_us = Some(now_us);
-                out.push(ToNet::WorldWeather { prev, next, blend });
+                if weather_due(self.weather_sample, now_us, prev, next, blend) {
+                    self.weather_sample = Some((now_us,prev,next,blend));
+                    out.push(ToNet::WorldWeather { prev, next, blend });
+                }
             }
         }
         let dt = self.last_tick_us.map_or(0.0, |t| now_us.saturating_sub(t) as f32 / 1e6);
