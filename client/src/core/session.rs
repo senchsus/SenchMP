@@ -194,6 +194,7 @@ pub struct Session {
     retiring: Vec<PuppetId>,
     puppets: BTreeMap<u8, PuppetId>,
     puppet_retry_us: BTreeMap<u8, u64>,
+    playback: Playback,
     last_tick_us: Option<u64>,
     /// Set by the entry from the game's own report (log + status file).
     pub puppet_lines: Vec<String>,
@@ -255,6 +256,64 @@ fn destruction_bursts_drain_without_exceeding_server_budget() {
     assert_eq!(remaining,0);
     assert_eq!(budget.take(30_000_000,8),0);
     assert_eq!(budget.take(30_062_500,8),1);
+}
+
+// All occupants share one playback clock. InterpBuffer already holds 100 ms.
+// Add at most another 100 ms when incoming server snapshots run late.
+// Keep freshness checks on the actual server clock, not the delayed one.
+#[derive(Default, Debug)]
+struct Playback {
+    last: Option<(u64,u64)>,
+    newest: Option<u64>,
+    extra: u64,
+    target: u64,
+}
+
+impl Playback {
+    fn advance(&mut self, local:u64, server:u64, newest:Option<u64>) -> u64 {
+        let Some(stamp) = newest else { *self=Self::default(); return server };
+        let (before,previous) = self.last.unwrap_or((local,server));
+        let dt=local.saturating_sub(before);
+        if dt > 500_000 || server.abs_diff(previous.saturating_add(dt)) > 1_000_000 {
+            *self=Self::default();
+            self.last=Some((local,server));
+            return server;
+        }
+        if self.newest != Some(stamp) {
+            self.newest=Some(stamp);
+            let age=server.saturating_sub(stamp);
+            // Reserve one 50 ms server tick. Decay only on fresh arrivals.
+            self.target=if age>350_000 {0} else {
+                age.saturating_sub(50_000).min(100_000).max(self.target.saturating_sub(5_000))
+            };
+        }
+        if self.extra < self.target {
+            self.extra=(self.extra+dt/5).min(self.target);
+        } else {
+            self.extra=self.extra.saturating_sub(dt/10).max(self.target);
+        }
+        let desired=server.saturating_sub(self.extra);
+        let sample=desired.clamp(previous,previous.saturating_add(dt+dt/4));
+        self.last=Some((local,sample));
+        sample
+    }
+}
+
+#[test]
+fn shared_playback_absorbs_jitter_without_rewinding_or_staying_delayed() {
+    let mut clock=Playback::default();
+    let mut prev=0;
+    for frame in 0..=100 {
+        let t=1_000_000+frame*50_000;
+        let age=if frame<30 {150_000} else {30_000};
+        let now=clock.advance(t,t,Some(t-age));
+        assert!(now>=prev && now<=t && t-now<=100_000);
+        if frame==25 {assert_eq!(t-now,100_000);}
+        prev=now;
+    }
+    assert_eq!(prev,6_000_000);
+    assert_eq!(clock.advance(6_050_000,5_970_000,Some(5_940_000)),prev);
+    assert_eq!(clock.advance(7_000_000,7_000_000,None),7_000_000);
 }
 
 // Independent interpolation can move riders ahead of their vehicle.
@@ -337,6 +396,7 @@ impl Session {
             retiring: Vec::new(),
             puppets: BTreeMap::new(),
             puppet_retry_us: BTreeMap::new(),
+            playback: Playback::default(),
             last_tick_us: None,
             puppet_lines: Vec::new(),
             ambient: AmbientSync::default(),
@@ -360,6 +420,7 @@ impl Session {
             self.offset_us = None;
             self.last_send_us = None;
             self.last_tick_us = None;
+            self.playback = Playback::default();
             self.ambient.last_report_us = None;
             self.refused = None;
         }
@@ -862,6 +923,10 @@ impl Session {
         let server_now = self.offset_us.map(|off| (now_us as i64).saturating_add(off).max(0) as u64)
             .or_else(|| self.buffers.values().filter_map(|b| b.newest_time()).max())
             .unwrap_or(0);
+        let newest = self.buffers.values().filter_map(|b| b.newest_time()).max();
+        let sample_clock = if self.offset_us.is_some() {
+            self.playback.advance(now_us,server_now,newest)
+        } else { server_now };
         let mut drivers = [None;4];
         if let (Some(id),Some(local)) = (self.player_id,self.local) {
             if let Some(slot) = drivers.get_mut(id as usize) {
@@ -870,7 +935,7 @@ impl Session {
         }
         let mut samples = Vec::with_capacity(self.buffers.len());
         for (&id, buf) in self.buffers.iter_mut() {
-            let Some((state,kind)) = buf.sample(server_now) else { continue };
+            let Some((state,kind)) = buf.sample(sample_clock) else { continue };
             let age = server_now.saturating_sub(buf.newest_time().unwrap_or(0));
             if age <= 750_000 {
                 if let Some(slot) = drivers.get_mut(id as usize) {

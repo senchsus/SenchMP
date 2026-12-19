@@ -154,6 +154,7 @@ pub struct Server {
     pub combat: combat::CombatStats,
     /// B99: ambient sync (host choice, the host's entities, relay).
     pub ambient: ambient::Ambient,
+    rides: trio::RideHistory,
     /// B129: the PvP rule and each player's passive mode (pvp.rs).
     pub pvp: pvp::Pvp,
 }
@@ -186,6 +187,7 @@ impl Server {
             objects_seq: 0,
             combat: combat::CombatStats::default(),
             ambient: ambient::Ambient::default(),
+            rides: trio::RideHistory::default(),
             pvp: pvp::Pvp::new(rule),
         }
     }
@@ -825,6 +827,7 @@ impl Server {
     // A restarted game keeps the network slot but has a new entity pool.
     // Wait for a fresh offer before it can become a traffic authority again.
     fn reset_street_peer(&mut self, id: u8) {
+        self.rides.forget(id);
         self.clear_peer_wanted(id);
         if self.cfg.ambient && !self.ambient.story.contains(&id) {
             let changes = self.ambient.remove(id);
@@ -841,6 +844,7 @@ impl Server {
     }
 
     fn remove(&mut self, id: u8, why: &'static str, now_us: u64) {
+        self.rides.forget(id);
         if let Some(p) = self.players.remove(&id) {
             self.clear_peer_wanted(id);
             if let Some(world)=&mut self.trio {
@@ -911,7 +915,7 @@ impl Server {
         let mut states: Vec<(u8, u64, PlayerState)> =
             self.players.values().filter_map(|p| p.state.map(|(t, s)| (p.id, t, s))).collect();
         if self.trio.is_some() {
-            trio::align(&mut states,now_us);
+            self.rides.align(&mut states,now_us);
             self.mission_tick(&states,now_us);
         }
         let mut out = Vec::with_capacity(self.players.len());

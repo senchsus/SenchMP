@@ -185,10 +185,37 @@ impl Server {
     }
 }
 
-pub(super) fn align(states:&mut [(u8,u64,PlayerState)],now:u64) {
+#[cfg(test)]
+fn align(states:&mut [(u8,u64,PlayerState)],now:u64) {
+    RideHistory::default().align(states,now);
+}
+
+#[derive(Default)]
+pub(super) struct RideHistory {
+    // passenger -> (driver, model, assigned seat)
+    seats: std::collections::BTreeMap<u8,(u8,u32,u8)>,
+}
+
+impl RideHistory {
+    pub(super) fn forget(&mut self, id:u8) {
+        self.seats.retain(|p,(driver,_,_)| *p!=id && *driver!=id);
+    }
+
+    pub(super) fn align(&mut self, states:&mut [(u8,u64,PlayerState)],now:u64) {
+    let previous=std::mem::take(&mut self.seats);
     let mut seats=[0u32;4];
-    // Stable order (player id) gives two concurrent boarders different slots.
-    for i in 0..states.len() {
+    // An incumbent keeps the requested seat even if a lower ID boards later.
+    let mut order:Vec<_>=(0..states.len()).collect();
+    order.sort_by_key(|&i| {
+        let (id,_,p)=states[i];
+        let held=previous.get(&id).is_some_and(|&(driver,model,seat)| {
+            p.vehicle.is_some_and(|v|v.model==model && v.seat==seat)
+                && (p.driver()==0 || p.driver()==driver)
+        });
+        (!held,id)
+    });
+    for i in order {
+        let passenger_id=states[i].0;
         let (_,t,p)=states[i];
         let Some(v)=p.vehicle else {continue};
         if !(1..=16).contains(&v.seat) || v.model==0 || now.saturating_sub(t)>750_000 {continue;}
@@ -208,7 +235,10 @@ pub(super) fn align(states:&mut [(u8,u64,PlayerState)],now:u64) {
             let error=|axis:usize| car.pos[axis]+dt*car.vel[axis] as f64-v.pos[axis];
             let separation=error(0).hypot(error(1)).hypot(error(2));
             let dv=(car.vel[0]-v.vel[0]).hypot(car.vel[1]-v.vel[1]) as f64;
-            let score=separation+0.08*dv.min(50.);
+            // Keep an inferred driver through small distance fluctuations.
+            // Explicit bindings and all distance/age checks still take precedence.
+            let same=previous.get(&passenger_id).is_some_and(|&(old,model,_)|old==*id && model==v.model);
+            let score=separation+0.08*dv.min(50.)-if same {1.25} else {0.};
             close.then_some((score,car,*id))
         }).min_by(|a,b|a.0.total_cmp(&b.0));
         if let Some((_,mut car,driver))=best {
@@ -217,12 +247,14 @@ pub(super) fn align(states:&mut [(u8,u64,PlayerState)],now:u64) {
                 (2u8..=16).find(|&slot|*used & (1u32<<slot)==0).unwrap_or(v.seat)
             };
             *used |= 1u32<<car.seat;
+            self.seats.insert(passenger_id,(driver,car.model,car.seat));
             let passenger=&mut states[i].2;
             for k in 0..3 {passenger.pos[k]+=car.pos[k]-v.pos[k];}
             passenger.vel=car.vel;
             passenger.set_vehicle(Some(car));
             passenger.bind_driver(driver);
         }
+    }
     }
 }
 
@@ -236,6 +268,29 @@ mod tests {
         p.set_vehicle(Some(VehicleState{model:7,seat,pos:p.pos,vel:[25.,0.,0.],..Default::default()}));
         (id,100_000,p)
     }
+    #[test]
+    fn incumbent_keeps_seat_until_exit_even_if_lower_id_boards() {
+        let mut history=RideHistory::default();
+        let mut pair=[rider(2,2,1.),rider(3,0,1.)];
+        history.align(&mut pair,120_000);
+        let mut trio=[rider(1,2,1.),rider(2,2,1.),rider(3,0,1.)];
+        history.align(&mut trio,150_000);
+        assert_eq!(trio.map(|e|e.2.vehicle.unwrap().seat),[3,2,0]);
+        history.forget(3);
+        assert!(history.seats.is_empty());
+    }
+
+    #[test]
+    fn inferred_driver_stays_stable_in_traffic_but_explicit_switch_wins() {
+        let mut history=RideHistory::default();
+        for (x,expected) in [(0.1,1),(0.7,1),(1.0,3)] {
+            let mut cars=[rider(1,0,0.),rider(2,2,x),rider(3,0,1.)];
+            if x==1.0 { cars[1].2.bind_driver(3); }
+            history.align(&mut cars,120_000);
+            assert_eq!(cars[1].2.driver(),expected);
+        }
+    }
+
     #[test]
     fn delayed_passenger_prefers_car_on_the_same_trajectory() {
         let mut s=[rider(1,0,10.),rider(2,2,5.),rider(3,0,5.1)];

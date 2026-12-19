@@ -49,7 +49,7 @@ const RUN_BELOW: f32 = 5.5;
 
 #[derive(Default)]
 pub struct RealGame {
-    last: Cell<Option<([f64; 3], Instant)>>,
+    last: Cell<Option<((usize, Option<usize>), [f64; 3], Instant)>>,
     vel: Cell<[f32; 3]>,
     /// A68: borrowing peds is allowed (`puppets` switch). Off: the puppet calls do nothing.
     puppets_on: bool,
@@ -128,28 +128,29 @@ impl RealGame {
         }
     }
 
-    /// Velocity from successive positions (smoothed), until a stored velocity field is found (A66 notes).
-    fn track_velocity(&self, pos: [f64; 3]) -> [f32; 3] {
-        let now = Instant::now();
-        if let Some((p, t)) = self.last.get() {
-            let dt = now.duration_since(t).as_secs_f64();
-            if dt > 0.004 {
-                let d = [(pos[0] - p[0]) / dt, (pos[1] - p[1]) / dt, (pos[2] - p[2]) / dt];
-                // A jump of more than 100 m/s is a teleport or respawn, not motion.
-                let v = if d.iter().any(|c| c.abs() > 100.0) {
-                    [0.0; 3]
-                } else {
-                    let old = self.vel.get();
-                    let a = (dt / 0.1).min(1.0) as f32; // ~100 ms smoothing
-                    [old[0] + a * (d[0] as f32 - old[0]), old[1] + a * (d[1] as f32 - old[1]), old[2] + a * (d[2] as f32 - old[2])]
-                };
-                self.vel.set(v);
-                self.last.set(Some((pos, now)));
-            }
-        } else {
-            self.last.set(Some((pos, now)));
+    /// Track the car's center while seated. Boarding, swapping cars and
+    /// respawning start a new trajectory even with the same model.
+    fn track_velocity(&self, source: (usize,Option<usize>), pos: [f64;3], now: Instant) -> [f32;3] {
+        let reset = || {
+            self.last.set(Some((source,pos,now)));
+            self.vel.set([0.;3]);
+            [0.;3]
+        };
+        let Some((previous,at,stamp)) = self.last.get() else { return reset() };
+        let dt = now.saturating_duration_since(stamp).as_secs_f64();
+        if previous != source || dt > 0.25 { return reset(); }
+        // Avoid alternating zero and twice the real speed on repeated game frames.
+        if dt < 0.02 { return self.vel.get(); }
+        let d = std::array::from_fn::<_,3,_>(|i| (pos[i]-at[i])/dt);
+        if !d.iter().all(|x|x.is_finite()) || d[0].hypot(d[1]).hypot(d[2]) > 120. {
+            return reset();
         }
-        self.vel.get()
+        let old = self.vel.get();
+        let gain = (dt / if source.1.is_some() {0.06} else {0.1}).min(1.) as f32;
+        let v = std::array::from_fn(|i| old[i]+gain*(d[i] as f32-old[i]));
+        self.last.set(Some((source,pos,now)));
+        self.vel.set(v);
+        v
     }
 }
 
@@ -206,7 +207,10 @@ impl GameApi for RealGame {
         if (pos[0].abs() < 1.0 && pos[1].abs() < 1.0) || !fwd.iter().all(|c| c.is_finite()) {
             return None;
         }
-        let vel = self.track_velocity(pos);
+        if !pos.iter().all(|v|v.is_finite()) { return None; }
+        let vehicle = super::vehicle::vehicle_sample(mem::base(),ped);
+        let source = (ped,vehicle.map(|(ptr,_)|ptr));
+        let vel = self.track_velocity(source,vehicle.map_or(pos,|(_,v)|v.pos),Instant::now());
         let mut s = PlayerState {
             pos,
             heading: Self::heading_of(fwd),
@@ -235,13 +239,12 @@ impl GameApi for RealGame {
             s.health = (life & 0xff) as u8;
             s.set(senchmp_proto::flags::DEAD, life & super::LIFE_DEAD != 0);
         }
-        // A70: the car moves with the player, so the player's velocity is the car's (smooth following).
-        s.set_vehicle(super::vehicle::vehicle_state(mem::base(), ped).map(|mut v| {
+        s.set_vehicle(vehicle.map(|(_,mut v)| {
             v.vel = vel;
             v
         }));
         if super::trio() && s.vehicle.is_some() {
-            if let Some(car)=super::vehicle::vehicle_ped_is_in(mem::base(),ped) {
+            if let Some(car)=source.1 {
                 if let Ok(link)=super::RIDING_WITH.lock() {
                     if link.0==car {s.bind_driver(link.1);}
                 }
@@ -380,4 +383,21 @@ pub fn live_camera() -> Option<Camera> {
         return None;
     }
     Some(Camera { pos, view_proj: view_proj(r, f, u, fov, near, far, ASPECT) })
+}
+
+#[test]
+fn ride_speed_resets_on_entry_exit_vehicle_change_and_stalls() {
+    let g=RealGame::new();
+    let start=Instant::now();
+    let sample=|ms,car,x|g.track_velocity((1,car),[x,0.,0.],start+std::time::Duration::from_millis(ms));
+    assert_eq!(sample(0,None,0.),[0.;3]);
+    assert_eq!(sample(100,None,1.)[0],10.);
+    assert_eq!(sample(110,Some(8),2.),[0.;3]);
+    assert_eq!(sample(210,Some(8),5.)[0],30.);
+    assert_eq!(sample(215,Some(8),5.)[0],30.);
+    assert_eq!(sample(220,Some(9),6.),[0.;3]);
+    assert_eq!(sample(320,Some(9),10.)[0],40.);
+    assert_eq!(sample(330,None,11.),[0.;3]);
+    assert_eq!(sample(800,None,15.),[0.;3]);
+    assert_eq!(sample(900,None,900.),[0.;3]);
 }

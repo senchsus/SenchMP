@@ -231,6 +231,11 @@ pub fn quat_from_rows(r: [f32; 3], f: [f32; 3], u: [f32; 3]) -> [f32; 4] {
 /// The vehicle part of the local player's state: seat, type, transform. Model hash, velocities, steering and
 /// pedals are not found yet (0).
 pub fn vehicle_state(base: usize, player: usize) -> Option<VehicleState> {
+    vehicle_sample(base, player).map(|(_,state)|state)
+}
+
+/// Return the same vehicle identity used for the transform and seat lookup.
+pub(super) fn vehicle_sample(base: usize, player: usize) -> Option<(usize,VehicleState)> {
     let veh = vehicle_ped_is_in(base, player)?;
     // SAFETY: a checked vehicle entity; its transform as the ped's.
     let (r, f, u, pos) = unsafe {
@@ -244,7 +249,8 @@ pub fn vehicle_state(base: usize, player: usize) -> Option<VehicleState> {
     let colours = Some(super::dedicated::veh_preset(veh)).filter(|p| *p != 0).map(u32::to_le_bytes);
     #[cfg(not(windows))]
     let colours = None;
-    Some(VehicleState {
+    if !pos.iter().all(|v|v.is_finite()) { return None; }
+    Some((veh,VehicleState {
         model,
         veh_type: veh_type(veh).unwrap_or(0),
         seat: seat_of(base, veh, player).unwrap_or(0xff),
@@ -252,7 +258,7 @@ pub fn vehicle_state(base: usize, player: usize) -> Option<VehicleState> {
         rot: quat_from_rows(r, f, u),
         colours,
         ..Default::default()
-    })
+    }))
 }
 
 #[cfg(test)]
