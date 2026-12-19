@@ -23,6 +23,7 @@ pub const SEND_EVERY_US: u64 = 50_000;
 /// Net thread → tick.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FromNet {
+    Reconnecting(u8),
     Joined { player_id: u8, players: Vec<(u8, String)> },
     Refused { reason: RefuseReason, text: String },
     /// Other players' states, each with the server time it was taken at.
@@ -185,6 +186,7 @@ pub struct Session {
     pub chat: Vec<(u8, String)>,
     /// A68: give remote players bodies through `puppet_*` (the `puppets` switch).
     pub puppets_on: bool,
+    retiring: Vec<PuppetId>,
     puppets: BTreeMap<u8, PuppetId>,
     puppet_retry_us: BTreeMap<u8, u64>,
     last_tick_us: Option<u64>,
@@ -309,6 +311,7 @@ impl Session {
             snapshots: 0,
             chat: Vec::new(),
             puppets_on: false,
+            retiring: Vec::new(),
             puppets: BTreeMap::new(),
             puppet_retry_us: BTreeMap::new(),
             last_tick_us: None,
@@ -319,6 +322,21 @@ impl Session {
 
     /// Takes in one message from the net thread. Returns a line for the log, if it's worth one.
     pub fn on_net(&mut self, m: FromNet) -> Option<String> {
+        // A slot may be reused before the next game tick. Retire the old
+        // body even if a new snapshot for the same number is already queued.
+        if matches!(&m, FromNet::Joined {..} | FromNet::Reconnecting(_) | FromNet::Closed) {
+            self.retiring.extend(std::mem::take(&mut self.puppets).into_values());
+            self.puppet_retry_us.clear();
+            self.names.clear();
+            self.views.clear();
+            self.player_id = None;
+            self.rtt_us = None;
+            self.offset_us = None;
+            self.last_send_us = None;
+            self.last_tick_us = None;
+            self.ambient.last_report_us = None;
+            self.refused = None;
+        }
         match m {
             FromNet::Joined { player_id, players } => {
                 reset_object_stream();
@@ -400,6 +418,8 @@ impl Session {
                 Some(format!("hit by #{id} for {damage}"))
             }
             FromNet::Event(Event::Leave { id }) => {
+                if let Some(body) = self.puppets.remove(&id) { self.retiring.push(body); }
+                self.puppet_retry_us.remove(&id);
                 crate::game::mission::remove(id);
                 self.scenes.remove(&id);
                 if let Ok(mut t)=crate::game::TAGS.lock(){if let Some(c)=t.get_mut(id as usize){*c=None;}}
@@ -591,6 +611,12 @@ impl Session {
                 self.rtt_us = Some(rtt_us);
                 None
             }
+            FromNet::Reconnecting(attempt) => {
+                self.on_net(FromNet::Closed);
+                self.phase = Phase::Connecting;
+                self.join_alerts.push(format!("Connection lost | Reconnecting {attempt}/3"));
+                Some(format!("connection timed out, retry {attempt}/3"))
+            }
             FromNet::Closed => {
                 reset_object_stream();
                 crate::game::mission::reset();
@@ -687,6 +713,7 @@ impl Session {
 
     pub fn tick<G: GameApi>(&mut self, game: &mut G, now_us: u64) -> Vec<ToNet> {
         let mut out = Vec::new();
+        for body in self.retiring.drain(..) { game.puppet_remove(body); }
         self.ambient_tick(game, now_us, &mut out);
         // A114: vehicle part changes the game side found (a few per tick).
         if self.phase == Phase::Joined {
@@ -1157,6 +1184,30 @@ mod tests {
         s.tick(&mut g, 248_000);
         assert!(g.take_calls().iter().any(|c| matches!(c, Call::PuppetRemove { .. })));
         assert_eq!(s.puppet_count(), 0);
+    }
+
+    #[test]
+    fn reconnect_replaces_the_body_even_when_the_slot_is_reused_in_one_tick() {
+        use crate::core::mock::Call;
+        let mut s = Session::new();
+        s.puppets_on = true;
+        let mut game = MockGame::new();
+        for n in 0..2 {
+            s.on_net(FromNet::Joined {player_id:1,players:vec![(2,format!("peer{n}"))]});
+            s.on_net(FromNet::Clock {offset_us:0,rtt_us:100});
+            s.on_net(FromNet::Snapshot(vec![(2,0,at(0.,10.))]));
+            s.tick(&mut game,200_000+n*20_000);
+            assert_eq!(s.puppet_count(),1);
+            let calls = game.take_calls();
+            assert_eq!(calls.iter().filter(|c|matches!(c,Call::PuppetCreate{..})).count(),1);
+            if n==0 {
+                s.on_net(FromNet::Reconnecting(1));
+                assert_eq!(s.phase,Phase::Connecting);
+                assert!(s.player_id.is_none() && s.rtt_us.is_none() && s.views.is_empty());
+            } else {
+                assert_eq!(calls.iter().filter(|c|matches!(c,Call::PuppetRemove{..})).count(),1);
+            }
+        }
     }
 
     #[test]

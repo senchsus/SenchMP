@@ -39,7 +39,8 @@ pub fn run(
         }
     };
     log(format!("net: connecting to {server} as {:?}", cfg.name));
-    let mut link = ClientLink::new(cfg);
+    let mut link = ClientLink::new(cfg.clone());
+    let mut retries = 0u8;
     let send = |sock: &Socket, p: &Packet| {
         if let Err(e) = sock.send(p, server) {
             log(format!("net: send failed: {e}"));
@@ -62,6 +63,25 @@ pub fn run(
         }
         let mut events = Vec::new();
         let (out, ev) = link.poll(now());
+        // Only poll produces a silence timeout. A remote Bye or Refuse
+        // arrives through receive and must still terminate the connection.
+        if matches!(&ev, Some(LinkEvent::Closed)) && retries < 3 {
+            retries += 1;
+            if armed {
+                super::parting::disarm();
+                armed = false;
+            }
+            if to_tick.send(FromNet::Reconnecting(retries)).is_err() { return; }
+            log(format!("net: timeout, reconnecting {retries}/3"));
+            last_clock = None;
+            next_refresh = Instant::now();
+            link = ClientLink::new(cfg.clone());
+            // Use a fresh port so queued packets from the previous session
+            // cannot be mistaken for a new Welcome.
+            if let Ok(fresh) = Socket::bind(bind) { sock = fresh; }
+            while from_tick.try_recv().is_ok() {}
+            continue;
+        }
         out.iter().for_each(|p| send(&sock, p));
         events.extend(ev);
         loop {
@@ -82,7 +102,10 @@ pub fn run(
         let mut closed = false;
         for e in events {
             let m = match e {
-                LinkEvent::Joined { player_id, players } => FromNet::Joined { player_id, players },
+                LinkEvent::Joined { player_id, players } => {
+                    retries = 0;
+                    FromNet::Joined { player_id, players }
+                },
                 LinkEvent::Refused { reason, text } => {
                     closed = true;
                     FromNet::Refused { reason, text }
@@ -132,6 +155,7 @@ pub fn run(
         }
         loop {
             match from_tick.try_recv() {
+                Ok(_) if link.player_id().is_none() => continue,
                 Ok(ToNet::State(s)) => {
                     if let Some(p) = link.send_state(s, now()) {
                         send(&sock, &p);
@@ -323,4 +347,57 @@ mod tests {
         assert_eq!(left.first().map(String::as_str), Some("me bye"), "server log: {left:?}");
         assert!(!crate::core::parting::is_armed(), "stopping disarms");
     }
+}
+
+#[test]
+fn reconnects_after_a_real_udp_blackout_and_stops_on_server_bye() {
+    use std::sync::mpsc::channel;
+    let mut socket = Socket::bind("127.0.0.1:0").unwrap();
+    let addr = socket.local_addr().unwrap();
+    let version = [0,0,1];
+    let cfg = ClientConfig { name:"retry".into(), password:"street-test".into(), version, exe_sha256:[0;32] };
+    let mut config = senchmp_server::Config::default();
+    config.password=cfg.password.clone();
+    let mut server = senchmp_server::Server::new(config,version);
+    let stop = Arc::new(AtomicBool::new(false));
+    let end = stop.clone();
+    let (to_tick,rx) = channel();
+    let (_tx,from_tick) = channel();
+    let epoch = Instant::now();
+    let thread = std::thread::spawn(move || run(addr,cfg,epoch,to_tick,from_tick,end,false,|_|{}));
+    let mut joins = 0;
+    let mut attempts = 0;
+    let mut closed = false;
+    let mut next = 0;
+    while epoch.elapsed() < Duration::from_secs(22) && !closed {
+        let now = epoch.elapsed().as_micros() as u64;
+        while let Ok(Some((p,from))) = socket.recv() {
+            if joins == 1 && attempts == 0 { continue; }
+            for (p,to) in server.handle(p,from,now) { socket.send(&p,to).unwrap(); }
+        }
+        if now>=next {
+            next = now + senchmp_server::TICK_US;
+            for (p,to) in server.tick(now) {
+                if joins != 1 || attempts != 0 { socket.send(&p,to).unwrap(); }
+            }
+        }
+        for event in rx.try_iter() {
+            match event {
+                FromNet::Reconnecting(_) => attempts += 1,
+                FromNet::Joined {..} => {
+                    joins += 1;
+                    if joins == 2 {
+                        assert_eq!(server.player_count(),1);
+                        for (p,to) in server.shutdown() { socket.send(&p,to).unwrap(); }
+                    }
+                }
+                FromNet::Closed => closed=true,
+                _ => {}
+            }
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    stop.store(true,Ordering::Relaxed);
+    thread.join().unwrap();
+    assert_eq!((joins,attempts,closed),(2,1,true));
 }
