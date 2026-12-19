@@ -100,8 +100,13 @@ fn same_subject(ev: &Event, live: &Event) -> bool {
     match (ev, live) {
         (Event::AmbientOutfit { key: a, .. }, Event::AmbientOutfit { key: b, .. }) => a == b,
         (Event::VehicleLook { key: a, .. }, Event::VehicleLook { key: b, .. }) => a == b,
+        (Event::VehicleStatus { id: 0, key: a, .. }, Event::VehicleStatus { id: 0, key: b, .. }) => a == b,
         _ => false,
     }
+}
+
+fn damage_event(key: u16, [doors_open, doors_broken, tyres, windows, body, engine]: [u8; 6]) -> Event {
+    Event::VehicleStatus { id: 0, key, doors_open, doors_broken, tyres, windows, body, engine }
 }
 
 impl Player {
@@ -325,10 +330,11 @@ impl Server {
                     if key == 0 {
                         self.broadcast(Event::VehicleStatus { id, key, doors_open, doors_broken, tyres, windows, body, engine }, Some(id));
                     } else if self.cfg.ambient && self.ambient.is_host(id) {
+                        self.ambient.remember_damage(id, key, [doors_open, doors_broken, tyres, windows, body, engine]);
                         // A118: an ambient vehicle's key means something only to the players following this host.
                         for to in self.ambient.dependents(id) {
                             if let Some(p) = self.players.get_mut(&to) {
-                                p.conn.send_event(Event::VehicleStatus { id: 0, key, doors_open, doors_broken, tyres, windows, body, engine });
+                                p.send_live(Event::VehicleStatus { id: 0, key, doors_open, doors_broken, tyres, windows, body, engine });
                             }
                         }
                     }
@@ -663,6 +669,7 @@ impl Server {
         if host != 0 {
             conn.send_event(Event::AmbientHost { id: host });
             if host != id {
+                backlog.extend(self.damage_snapshot(host));
                 for (key, items) in self.ambient.outfits_for_joiner(host) {
                     backlog.push_back(Event::AmbientOutfit { key, items });
                 }
@@ -691,6 +698,7 @@ impl Server {
     fn tell_sources(&mut self, changed: &[(u8, u8)]) {
         for (id, source) in changed {
             let following = *source != 0 && source != id;
+            let damage = if following { self.damage_snapshot(*source) } else { Vec::new() };
             let outfits = if following { self.ambient.outfits_for_joiner(*source) } else { Vec::new() };
             let looks = if following { self.ambient.looks_for_joiner(*source) } else { Vec::new() };
             if let Some(p) = self.players.get_mut(id) {
@@ -698,11 +706,18 @@ impl Server {
                 // B121: a new source makes the old one's keys meaningless, pending ones too. B124: object
                 // states name their object by model and place, so they stay.
                 p.backlog.retain(|e| matches!(e, Event::WorldObject { .. }));
+                p.backlog.extend(damage);
                 p.backlog.extend(outfits.into_iter().map(|(key, items)| Event::AmbientOutfit { key, items }));
                 p.backlog.extend(looks.into_iter().map(|(key, items)| Event::VehicleLook { id: 0, key, items }));
             }
             self.log.push(LogLine::AmbientSource { id: *id, source: *source });
         }
+    }
+
+    fn damage_snapshot(&self, host: u8) -> Vec<Event> {
+        self.ambient.damaged_keys(host).into_iter().filter_map(|key| {
+            self.ambient.vehicle_damage(host, key).map(|parts| damage_event(key, parts))
+        }).collect()
     }
 
     fn new_session(&self) -> u32 {
@@ -906,7 +921,15 @@ impl Server {
             // B121: the join backlog, a few events at a time.
             while p.conn.unacked_events() < BACKLOG_IN_FLIGHT {
                 let Some(ev) = p.backlog.pop_front() else { break };
-                p.conn.send_event(ev);
+                // A vehicle can disappear while join data waits behind object updates.
+                if let Event::VehicleStatus { id: 0, key, .. } = &ev {
+                    let host = self.ambient.source_of(p.id);
+                    if let Some(parts) = self.ambient.vehicle_damage(host, *key) {
+                        p.conn.send_event(damage_event(*key, parts));
+                    }
+                } else {
+                    p.conn.send_event(ev);
+                }
             }
             let players: Vec<_> = states
                 .iter()
