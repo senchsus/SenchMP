@@ -458,6 +458,24 @@ impl Server {
         out
     }
 
+    // A replacement connection has lost the same environment as a fresh join.
+    fn queue_environment(&self, conn: &mut Connection, joining: u8, now_us: u64) {
+        conn.send_event(Event::Clock { minutes: self.clock_minutes(now_us) });
+        if self.cfg.weather != 0 {
+            conn.send_event(Event::Weather { hash: self.cfg.weather, blend: 1.0 });
+        }
+        if let Some((prev, next, blend)) = self.weather_now {
+            conn.send_event(Event::WorldWeather { prev, next, blend });
+        }
+        if let Some(world) = &self.trio {
+            for (&id, &(level, _)) in &world.wanted {
+                if id != joining && level > 0 && self.players.contains_key(&id) {
+                    conn.send_event(Event::Wanted { id, level });
+                }
+            }
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn hello(
         &mut self,
@@ -538,6 +556,7 @@ impl Server {
                 if self.players[&id].conn.heard_from_peer() {
                     let session = self.new_session();
                     let mut conn = Connection::new(session);
+                    self.queue_environment(&mut conn, id, now_us);
                     let mut backlog = self.queue_outfits(&mut conn, id);
                     // B124: a restarted game is a fresh world: its broken and looted objects again.
                     self.prepend_objects(&mut backlog);
@@ -599,13 +618,7 @@ impl Server {
         if !self.cfg.motd.is_empty() {
             conn.send_event(Event::Chat { id: 0, text: self.cfg.motd.clone() });
         }
-        conn.send_event(Event::Clock { minutes: self.clock_minutes(now_us) });
-        if self.cfg.weather != 0 {
-            conn.send_event(Event::Weather { hash: self.cfg.weather, blend: 1.0 });
-        }
-        if let Some((prev, next, blend)) = self.weather_now {
-            conn.send_event(Event::WorldWeather { prev, next, blend });
-        }
+        self.queue_environment(&mut conn, id, now_us);
         // A118: known to ambient sync from now on (it follows the first host until its first State says where
         // it is); queue_outfits tells it.
         if self.cfg.ambient {
