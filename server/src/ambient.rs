@@ -90,6 +90,7 @@ pub struct AmbientStats {
 /// A118: one host's world: what it reported and its peds' outfits. Keys are that host's own.
 #[derive(Default)]
 struct Area {
+    damage: BTreeMap<u16, [u8; 6]>,
     /// (kind, key) -> (server time it arrived, entity, the host's `time_us` of its report). A118/A117: the
     /// kind is part of the key. A host's keys are the low 16 bits of its game's entity ids, and peds and
     /// vehicles are numbered separately there: in c93-47 the host had ped 0x0018 and vehicle 0x0018 at once,
@@ -446,6 +447,9 @@ impl Ambient {
                     continue;
                 }
             }
+            if e.kind == AmbientKind::Vehicle && area.entities.get(&id).is_some_and(|(_, prev, _)| prev.model != e.model) {
+                area.damage.remove(&e.key);
+            }
             area.entities.insert(id, (now_us, *e, host_time_us));
         }
         true
@@ -461,6 +465,8 @@ impl Ambient {
         self.relay_round = self.relay_round.wrapping_add(1);
         for area in self.areas.values_mut() {
             area.entities.retain(|_, (t, e, _)| now_us.saturating_sub(*t) <= if is_parked(e) { PARKED_TTL_US } else { ENTITY_TTL_US });
+            let held = &area.entities;
+            area.damage.retain(|key, _| held.contains_key(&(AmbientKind::Vehicle as u8, *key)));
         }
         true
     }
@@ -504,6 +510,23 @@ impl Ambient {
             moving.into_iter().take(MAX_PER_PLAYER).chain(parked.into_iter().take(MAX_PARKED_PER_PLAYER)).collect();
         self.stats.entities_out += out.len() as u64;
         out
+    }
+
+    // Only attach damage to a known vehicle. A pedestrian can have the same key.
+    pub fn remember_damage(&mut self, host: u8, key: u16, parts: [u8; 6]) {
+        if let Some(area) = self.areas.get_mut(&host) {
+            if key != 0 && area.entities.contains_key(&(AmbientKind::Vehicle as u8, key)) {
+                area.damage.insert(key, parts);
+            }
+        }
+    }
+
+    pub fn vehicle_damage(&self, host: u8, key: u16) -> Option<[u8; 6]> {
+        self.areas.get(&host)?.damage.get(&key).copied()
+    }
+
+    pub fn damaged_keys(&self, host: u8) -> Vec<u16> {
+        self.areas.get(&host).map(|a| a.damage.keys().copied().collect()).unwrap_or_default()
     }
 
     /// Entities held, over all areas.
@@ -1018,6 +1041,25 @@ mod tests {
         let crowd: Vec<_> = (0..100).map(|i| car(1000 + i, 1.0)).collect();
         a.report(1, &crowd, 2_300_000, 2_300_000);
         assert_eq!(a.near(2, [0.0, 0.0, 0.0]).len(), MAX_PER_PLAYER);
+    }
+
+    #[test]
+    fn vehicle_damage_is_scoped_to_area_model_and_lifetime() {
+        let mut a = Ambient::default();
+        a.offer(1,true);
+        a.offer(2,true);
+        a.report(1,&[ped(9,0.)],1,1);
+        a.remember_damage(1,9,[1;6]);
+        assert_eq!(a.vehicle_damage(1,9),None);
+        a.report(1,&[car(9,0.)],2,2);
+        a.remember_damage(1,9,[2;6]);
+        assert_eq!(a.vehicle_damage(1,9),Some([2;6]));
+        assert_eq!(a.vehicle_damage(2,9),None);
+        a.report(1,&[AmbientEntity { model: 2, ..car(9,0.) }],3,3);
+        assert!(a.damaged_keys(1).is_empty());
+        a.remember_damage(1,9,[3;6]);
+        a.relay_due(ENTITY_TTL_US + 4);
+        assert!(a.damaged_keys(1).is_empty());
     }
 
     #[test]
