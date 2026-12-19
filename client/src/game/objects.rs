@@ -105,6 +105,7 @@ impl World {
         // Reports wait half an hour at most for their object to load here.
         self.objs.pending.retain(|(_, _, _, since)| since.elapsed() < Duration::from_secs(1800));
         if self.objs.pending.len() > 2048 {
+            self.objs.pending.sort_by_key(|r| r.3);
             let cut = self.objs.pending.len() - 2048;
             self.objs.pending.drain(..cut);
         }
@@ -115,7 +116,7 @@ impl World {
         unsafe {
             let me = engine::position(local);
             let mut now: BTreeMap<(usize, u32), u8> = BTreeMap::new();
-            let mut out: Vec<(u32, [f32; 3], u8)> = Vec::new();
+            let mut out = Vec::new();
             let mut candidates = Vec::new();
             for o in engine::Pool::Objects.live() {
                 if candidates.len() >= 5000 {
@@ -202,7 +203,7 @@ impl World {
                 if let Some(old) = self.objs.seen.get(&(o, generation)) {
                     let new = real & !old & !self.objs.theirs.get(&(o, generation)).copied().unwrap_or(0);
                     if new != 0 {
-                        out.push((model, [at.x, at.y, at.z], new));
+                        out.push(((o,generation), (model, [at.x, at.y, at.z], new)));
                     }
                 }
                 now.insert((o, generation), state);
@@ -217,10 +218,12 @@ impl World {
             if !out.is_empty() {
                 if let Ok(mut q) = crate::game::OBJECTS_OUT.lock() {
                     if self.objs.epoch != crate::core::session::OBJECT_EPOCH.load(std::sync::atomic::Ordering::Acquire) { return; }
-                    for r in out {
-                        if q.len() < 512 {
-                            q.push(r);
+                    for (key, report) in out {
+                        if queue_change(&mut q, report) {
                             OBJ_SENT.fetch_add(1, Relaxed);
+                        } else if let Some(state) = self.objs.seen.get_mut(&key) {
+                            // Retry on the next scan while the same generation is loaded.
+                            *state &= !report.2;
                         }
                     }
                 }
@@ -283,4 +286,26 @@ fn nearby_cases_and_floors_stay_distinct_after_interior_reload() {
     assert_eq!(match_objects(&local,&sync.pending)[1],Some(0));
     sync.begin_epoch(2);
     assert!(match_objects(&local,&sync.pending).iter().all(Option::is_none));
+}
+
+fn queue_change(queue: &mut Vec<(u32,[f32;3],u8)>, report: (u32,[f32;3],u8)) -> bool {
+    if let Some(existing) = queue.iter_mut().find(|r| r.0 == report.0 && r.1 == report.1) {
+        existing.2 |= report.2;
+        return true;
+    }
+    if queue.len() >= 512 { return false; }
+    queue.push(report);
+    true
+}
+
+#[test]
+fn full_queue_still_merges_loot_and_accepts_retries() {
+    let mut queue: Vec<_> = (0..512u32).map(|id| (id,[0.;3],BROKEN)).collect();
+    assert!(queue_change(&mut queue,(3,[0.;3],LOOTED)));
+    assert_eq!(queue[3].2,BROKEN | LOOTED);
+    let next = (3,[0.,1.,0.],BROKEN);
+    assert!(!queue_change(&mut queue,next));
+    queue.remove(0);
+    assert!(queue_change(&mut queue,next));
+    assert_eq!(queue.last(),Some(&next));
 }
