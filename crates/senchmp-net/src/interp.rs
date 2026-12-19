@@ -95,7 +95,7 @@ impl InterpBuffer {
             if t1-t0 > 500_000 {
                 return Some(self.after(&s0,t-t0));
             }
-            return Some((lerp_state(&s0, &s1, a), SampleKind::Interpolated));
+            return Some((blend_motion(&s0, &s1, a, (t1-t0) as f64 / 1e6), SampleKind::Interpolated));
         }
         Some(self.after(&s0,t-t0))
     }
@@ -166,7 +166,29 @@ fn nlerp_quat(a: [f32; 4], b: [f32; 4], t: f64) -> [f32; 4] {
 
 /// Continuous fields blend; discrete ones (flags, model, move mode, ...) come from the older
 /// snapshot until the newer one is reached. A vehicle part blends only if both sides have one.
+#[cfg(test)]
 fn lerp_state(a: &PlayerState, b: &PlayerState, t: f64) -> PlayerState {
+    blend_motion(a,b,t,0.05)
+}
+
+// Monotone cubic Hermite interpolation. Limit each tangent so a stale
+// velocity cannot carry a braking car past either endpoint.
+fn motion_axis(a:f64,b:f64,va:f32,vb:f32,t:f64,dt:f64) -> f64 {
+    let line = lerp(a,b,t);
+    if !a.is_finite() || !b.is_finite() { return line; }
+    let span = b-a;
+    if span.abs()<0.001 || !va.is_finite() || !vb.is_finite() || !(0.01..=0.3).contains(&dt) {
+        return line;
+    }
+    let slope = |v:f32| (v as f64 * dt / span).clamp(0.,3.);
+    let (u,v) = (slope(va),slope(vb));
+    if u+v < 0.05 { return line; }
+    let scale = (3.0/u.hypot(v)).min(1.);
+    let correction = t*(1.-t)*span*((1.-t)*(u*scale-1.)-t*(v*scale-1.));
+    (line+correction).clamp(a.min(b),a.max(b))
+}
+
+fn blend_motion(a: &PlayerState, b: &PlayerState, t: f64, dt:f64) -> PlayerState {
     // A respawn starts a new trajectory. Keep the last corpse state until its
     // replacement reaches the render clock, even if the spawn is across town.
     if a.has(senchmp_proto::flags::DEAD) && !b.has(senchmp_proto::flags::DEAD) {
@@ -180,7 +202,7 @@ fn lerp_state(a: &PlayerState, b: &PlayerState, t: f64) -> PlayerState {
         return *a;
     }
     let mut s = *a;
-    s.pos = lerp3_f64(a.pos, b.pos, t);
+    s.pos = std::array::from_fn(|i| motion_axis(a.pos[i],b.pos[i],a.vel[i],b.vel[i],t,dt));
     s.heading = lerp_angle(a.heading, b.heading, t);
     s.vel = lerp3_f32(a.vel, b.vel, t);
     // B117: the aim direction blends only if both sides have one (yaw the short way).
@@ -188,8 +210,12 @@ fn lerp_state(a: &PlayerState, b: &PlayerState, t: f64) -> PlayerState {
         s.aim = Some([lerp_angle(ya, yb, t), pa + (pb - pa) * t as f32]);
     }
     if let (Some(va), Some(vb)) = (&a.vehicle, &b.vehicle) {
+        let pos = std::array::from_fn(|i| motion_axis(va.pos[i],vb.pos[i],va.vel[i],vb.vel[i],t,dt));
+        let body = lerp3_f64(a.pos,b.pos,t);
+        let center = lerp3_f64(va.pos,vb.pos,t);
+        s.pos = std::array::from_fn(|i| pos[i]+(body[i]-center[i]));
         s.vehicle = Some(VehicleState {
-            pos: lerp3_f64(va.pos, vb.pos, t),
+            pos,
             rot: nlerp_quat(va.rot, vb.rot, t),
             vel: lerp3_f32(va.vel, vb.vel, t),
             angvel: lerp3_f32(va.angvel, vb.angvel, t),
@@ -203,8 +229,9 @@ fn lerp_state(a: &PlayerState, b: &PlayerState, t: f64) -> PlayerState {
 fn extrapolate(s: &PlayerState, dt_us: u64) -> PlayerState {
     let dt = dt_us as f64 / 1e6;
     let mut out = *s;
+    let velocity = s.vehicle.map_or(s.vel,|v| v.vel);
     for i in 0..3 {
-        out.pos[i] += s.vel[i] as f64 * dt;
+        out.pos[i] += velocity[i] as f64 * dt;
     }
     if let Some(v) = out.vehicle.as_mut() {
         for i in 0..3 {
@@ -351,4 +378,41 @@ fn seat_changes_do_not_blend_walk_and_ride_velocity() {
     b.set_vehicle(Some(VehicleState::default()));
     b.vel=[10.,0.,0.];
     assert_eq!(lerp_state(&a,&b,0.5).vel,a.vel);
+}
+
+#[test]
+fn braking_and_turns_keep_the_seat_on_the_car() {
+    let ride=|x,y,vel| {
+        let mut p=PlayerState{pos:[x+0.5,y,1.],..Default::default()};
+        p.set_vehicle(Some(VehicleState{model:7,seat:2,pos:[x,y,0.],vel,..Default::default()}));
+        p.bind_driver(1);
+        p
+    };
+    let a=ride(0.,0.,[20.,0.,0.]);
+    let b=ride(2.,2.,[0.,20.,0.]);
+    let mut buffer=InterpBuffer::new();
+    buffer.push(0,a);
+    buffer.push(200_000,b);
+    let mid=buffer.sample(200_000).unwrap().0;
+    assert_eq!(mid.vehicle.unwrap().pos,[1.5,0.5,0.]);
+    assert_eq!(mid.pos,[2.,0.5,1.]);
+    assert_eq!(mid.driver(),1);
+    let held=buffer.sample(900_000).unwrap().0;
+    assert_eq!(held.pos[1],held.vehicle.unwrap().pos[1]);
+    assert_eq!(held.vehicle.unwrap().vel,[0.;3]);
+}
+
+#[test]
+fn braking_never_overshoots_even_with_conflicting_speed_samples() {
+    for (a,b) in [(0.,1.),(1.,0.)] {
+        for (u,v) in [(120.,-20.),(-10.,75.),(70.,80.),(0.,0.)] {
+            let mut last=a;
+            for step in 0..=100 {
+                let x=motion_axis(a,b,u,v,step as f64/100.,0.2);
+                assert!((0.0..=1.0).contains(&x));
+                assert!((x-last)*(b-a)>=-1e-10);
+                last=x;
+            }
+        }
+    }
 }

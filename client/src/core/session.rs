@@ -318,19 +318,20 @@ fn shared_playback_absorbs_jitter_without_rewinding_or_staying_delayed() {
 
 // Independent interpolation can move riders ahead of their vehicle.
 // Use only the server-confirmed driver, preserving the passenger's seat.
-fn align_rendered_ride(p: &mut PlayerState, drivers: &[Option<senchmp_proto::VehicleState>;4]) {
+fn align_rendered_ride(p: &mut PlayerState, drivers: &[Option<(senchmp_proto::VehicleState,SampleKind)>;4]) -> Option<SampleKind> {
     let driver = p.driver();
-    let Some(own) = p.vehicle else { return };
-    if driver == 0 || !(1..=16).contains(&own.seat) || own.model == 0 { return; }
-    let Some(mut car) = drivers.get(driver as usize).copied().flatten() else { return };
-    if car.seat != 0 || car.model != own.model { return; }
+    let own = p.vehicle?;
+    if driver == 0 || !(1..=16).contains(&own.seat) || own.model == 0 { return None; }
+    let (mut car, kind) = drivers.get(driver as usize).copied().flatten()?;
+    if car.seat != 0 || car.model != own.model { return None; }
     let delta = [car.pos[0]-own.pos[0],car.pos[1]-own.pos[1],car.pos[2]-own.pos[2]];
-    if !(delta[0].hypot(delta[1]) < 80. && delta[2].abs() < 12.) { return; }
+    if !(delta[0].hypot(delta[1]) < 80. && delta[2].abs() < 12.) { return None; }
     for (x,d) in p.pos.iter_mut().zip(delta) { *x += d; }
     car.seat = own.seat;
     p.vel = car.vel;
     p.set_vehicle(Some(car));
     p.bind_driver(driver);
+    Some(kind)
 }
 
 fn merge_object(q: &mut Vec<(u32, [f32; 3], u8)>, model: u32, pos: [f32; 3], state: u8) {
@@ -930,7 +931,7 @@ impl Session {
         let mut drivers = [None;4];
         if let (Some(id),Some(local)) = (self.player_id,self.local) {
             if let Some(slot) = drivers.get_mut(id as usize) {
-                *slot = local.vehicle.filter(|v|v.seat==0);
+                *slot = local.vehicle.filter(|v|v.seat==0).map(|v|(v,SampleKind::Interpolated));
             }
         }
         let mut samples = Vec::with_capacity(self.buffers.len());
@@ -939,14 +940,18 @@ impl Session {
             let age = server_now.saturating_sub(buf.newest_time().unwrap_or(0));
             if age <= 750_000 {
                 if let Some(slot) = drivers.get_mut(id as usize) {
-                    *slot = state.vehicle.filter(|v|v.seat==0);
+                    *slot = state.vehicle.filter(|v|v.seat==0).map(|v|(v,kind));
                 }
             }
             samples.push((id,state,kind,age));
         }
-        for (id,mut state,kind,age) in samples {
+        for (id,mut state,mut kind,age) in samples {
             if age <= 750_000 {
-                align_rendered_ride(&mut state,&drivers);
+                if let Some(car_kind)=align_rendered_ride(&mut state,&drivers) {
+                    // The game stops vehicles marked Frozen. The driver owns
+                    // motion while the passenger's seat is still current.
+                    kind=car_kind;
+                }
             }
             let head = [state.pos[0], state.pos[1], state.pos[2] + TAG_HEIGHT];
             let (dist, screen, tag, side) = match &self.camera {
@@ -1307,6 +1312,31 @@ mod tests {
         let vehicles:Vec<_>=s.views.iter().map(|v|v.state.vehicle.unwrap()).collect();
         assert_eq!(vehicles[0].pos,vehicles[1].pos);
         assert_eq!(vehicles[0].vel,vehicles[1].vel);
+    }
+
+    #[test]
+    fn only_a_live_driver_can_carry_a_temporarily_frozen_passenger() {
+        let mut s=Session::new();
+        let mut g=MockGame::new();
+        s.on_net(FromNet::Joined{player_id:1,players:vec![(2,"driver".into()),(3,"rider".into())]});
+        s.on_net(FromNet::Clock{offset_us:0,rtt_us:40_000});
+        let mut car=senchmp_proto::VehicleState{model:8,seat:0,vel:[10.,0.,0.],..Default::default()};
+        let mut driver=at(0.,0.);
+        driver.set_vehicle(Some(car));
+        let mut rider=at(0.,0.);
+        car.seat=2;
+        rider.set_vehicle(Some(car));
+        rider.bind_driver(2);
+        s.on_net(FromNet::Snapshot(vec![(2,500_000,driver),(3,100_000,rider)]));
+        s.tick(&mut g,600_000);
+        let view=s.views.iter().find(|p|p.id==3).unwrap();
+        assert_ne!(view.kind,SampleKind::Frozen);
+        assert_eq!(view.state.vehicle.unwrap().vel,[10.,0.,0.]);
+        s.on_net(FromNet::Snapshot(vec![(3,900_000,rider)]));
+        s.tick(&mut g,1_000_000);
+        let view=s.views.iter().find(|p|p.id==3).unwrap();
+        assert_eq!(view.kind,SampleKind::Frozen);
+        assert_eq!(view.state.vehicle.unwrap().vel,[0.;3]);
     }
 
     #[test]
