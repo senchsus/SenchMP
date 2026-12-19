@@ -219,11 +219,29 @@ impl RideHistory {
         let (_,t,p)=states[i];
         let Some(v)=p.vehicle else {continue};
         if !(1..=16).contains(&v.seat) || v.model==0 || now.saturating_sub(t)>750_000 {continue;}
+        // A passenger may still report the old driver after a seat swap.
+        // Require fresh evidence of an exit. A silent driver may simply be lagging.
+        let released = p.driver()!=0 && states.iter().any(|(id,stamp,s)| {
+            *id==p.driver() && now.saturating_sub(*stamp)<=350_000 &&
+                s.vehicle.is_none_or(|car|car.model!=v.model || (1..=16).contains(&car.seat))
+        });
+        if released { states[i].2.bind_driver(0); }
         let best=states.iter().filter_map(|(id,stamp,s)| {
-            if !(1..=3).contains(id) || (p.driver()!=0 && p.driver()!=*id) {return None;}
+            if !(1..=3).contains(id) { return None; }
+            if released {
+                // Only a known occupant of this ride can take over, never
+                // a stranger passing in a matching car.
+                let known=previous.get(&passenger_id).is_some_and(|&(driver,model,_)|
+                    model==v.model && driver==*id);
+                let boarded=previous.get(id).is_some_and(|&(driver,model,_)|
+                    model==v.model && driver==p.driver());
+                let together=previous.get(&passenger_id).is_some_and(|&(driver,model,_)|
+                    driver==p.driver() && model==v.model);
+                if !known && !(boarded && together) { return None; }
+            } else if p.driver()!=0 && p.driver()!=*id { return None; }
             let car=s.vehicle?;
             if car.seat!=0 || car.model!=v.model || now.saturating_sub(*stamp)>750_000 {return None;}
-            if p.driver()==0 && matches!((car.colours,v.colours),(Some(a),Some(b)) if a!=b) {return None;}
+            if (released || p.driver()==0) && matches!((car.colours,v.colours),(Some(a),Some(b)) if a!=b) {return None;}
             let delta=(car.pos[0]-v.pos[0]).hypot(car.pos[1]-v.pos[1]);
             let speed=car.vel[0].hypot(car.vel[1]).min(70.) as f64;
             let reach=3.0+speed*(0.15+stamp.abs_diff(t) as f64/1e6).min(0.55);
@@ -311,6 +329,32 @@ mod tests {
         s[0].2.vehicle.as_mut().unwrap().vel[0]=-25.;
         align(&mut s,120_000);
         assert_eq!(s[1].2.driver(),3);
+    }
+
+    #[test]
+    fn third_rider_follows_the_new_driver_despite_a_late_seat_report() {
+        let mut history=RideHistory::default();
+        let mut crew=[rider(1,0,1.),rider(2,2,1.),rider(3,3,1.)];
+        history.align(&mut crew,110_000);
+        assert_eq!(crew[2].2.driver(),1);
+        for now in [150_000,200_000] {
+            crew=[rider(1,2,2.),rider(2,0,2.),rider(3,3,1.)];
+            crew[2].2.bind_driver(1);
+            history.align(&mut crew,now);
+            assert_eq!(crew[2].2.driver(),2);
+            assert_eq!(crew[2].2.vehicle.unwrap().seat,3);
+            assert_eq!(crew[2].2.pos[0],2.);
+        }
+    }
+
+    #[test]
+    fn exit_does_not_transfer_a_rider_to_unrelated_traffic() {
+        let mut crew=[rider(1,0,1.),rider(2,2,1.),rider(3,0,1.1)];
+        crew[1].2.bind_driver(1);
+        crew[0].2.set_vehicle(None);
+        align(&mut crew,150_000);
+        assert_eq!(crew[1].2.driver(),0);
+        assert_eq!(crew[1].2.pos[0],1.);
     }
 
     #[test]

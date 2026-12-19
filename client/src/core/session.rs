@@ -194,6 +194,7 @@ pub struct Session {
     retiring: Vec<PuppetId>,
     puppets: BTreeMap<u8, PuppetId>,
     puppet_retry_us: BTreeMap<u8, u64>,
+    corrections: BTreeMap<u8,Correction>,
     playback: Playback,
     last_tick_us: Option<u64>,
     /// Set by the entry from the game's own report (log + status file).
@@ -256,6 +257,86 @@ fn destruction_bursts_drain_without_exceeding_server_budget() {
     assert_eq!(remaining,0);
     assert_eq!(budget.take(30_000_000,8),0);
     assert_eq!(budget.take(30_062_500,8),1);
+}
+
+// Correct small prediction errors in render space only. Never feed an
+// adjusted position back into the interpolation buffer or outgoing state.
+#[derive(Default)]
+struct Correction {
+    last: Option<(PlayerState,SampleKind,u64,u64)>,
+    offset: [f64;3],
+    started: u64,
+}
+
+impl Correction {
+    fn apply(&mut self, state:&mut PlayerState, kind:SampleKind, stamp:u64, clock:u64) {
+        use senchmp_proto::flags;
+        let ride=|p:&PlayerState|p.vehicle.map(|v|(v.model,v.seat,p.driver()));
+        if let Some((old,old_kind,old_stamp,then))=self.last {
+            let elapsed=clock.saturating_sub(then);
+            let continuous=elapsed<=100_000 && clock>=then && old.model==state.model
+                && ride(&old)==ride(state) && !old.has(flags::DEAD) && !state.has(flags::DEAD)
+                && old.has(flags::IN_INTERIOR)==state.has(flags::IN_INTERIOR);
+            if !continuous {
+                self.offset=[0.;3];
+            } else if stamp.saturating_sub(old_stamp)>=80_000 && matches!(old_kind,SampleKind::Frozen|SampleKind::Extrapolated)
+                && then.saturating_sub(old_stamp)>=180_000 {
+                let vel=old.vehicle.map_or(old.vel,|v|v.vel);
+                let error:[f64;3]=std::array::from_fn(|i|
+                    old.pos[i]+vel[i] as f64*(elapsed as f64/1e6)-state.pos[i]);
+                let distance=error[0].hypot(error[1]).hypot(error[2]);
+                let limit=if state.vehicle.is_some(){6.0}else{1.5};
+                self.offset=if distance>=0.03 && distance<=limit {error} else {[0.;3]};
+                self.started=clock;
+            }
+        }
+        let remaining=1.-(clock.saturating_sub(self.started) as f64/150_000.).min(1.);
+        for i in 0..3 {
+            let d=self.offset[i]*remaining*remaining;
+            state.pos[i]+=d;
+            if let Some(car)=state.vehicle.as_mut(){car.pos[i]+=d;}
+        }
+        self.last=Some((*state,kind,stamp,clock));
+    }
+}
+
+#[test]
+fn packet_recovery_converges_without_moving_a_rider_out_of_the_car() {
+    let ride=|x:f64| {
+        let mut p=PlayerState{pos:[x+0.5,0.,0.],..Default::default()};
+        p.set_vehicle(Some(senchmp_proto::VehicleState{model:7,pos:[x,0.,0.],..Default::default()}));
+        p
+    };
+    let mut c=Correction::default();
+    c.apply(&mut ride(10.),SampleKind::Frozen,0,500_000);
+    for (time,x) in [(520_000,10.),(595_000,13.),(670_000,14.)] {
+        let mut p=ride(14.);
+        c.apply(&mut p,SampleKind::Interpolated,510_000,time);
+        assert_eq!(p.pos[0],x+0.5);
+        assert_eq!(p.vehicle.unwrap().pos[0],x);
+    }
+    let mut p=ride(100.);
+    c.apply(&mut p,SampleKind::Frozen,510_000,900_000);
+    let mut next=ride(300.);
+    c.apply(&mut next,SampleKind::Interpolated,910_000,920_000);
+    assert_eq!(next.pos[0],300.5);
+}
+
+#[test]
+fn correction_is_cancelled_on_exit_and_respawn() {
+    for exit in [true,false] {
+        let mut c=Correction::default();
+        let mut p=PlayerState::default();
+        p.set_vehicle(Some(senchmp_proto::VehicleState::default()));
+        c.apply(&mut p,SampleKind::Frozen,0,400_000);
+        p.pos[0]=1.;
+        c.apply(&mut p,SampleKind::Interpolated,410_000,420_000);
+        assert_eq!(p.pos[0],0.);
+        if exit {p.set_vehicle(None);} else {p.set(senchmp_proto::flags::DEAD,true);}
+        p.pos[0]=2.;
+        c.apply(&mut p,SampleKind::Interpolated,430_000,440_000);
+        assert_eq!(p.pos[0],2.);
+    }
 }
 
 // All occupants share one playback clock. InterpBuffer already holds 100 ms.
@@ -397,6 +478,7 @@ impl Session {
             retiring: Vec::new(),
             puppets: BTreeMap::new(),
             puppet_retry_us: BTreeMap::new(),
+            corrections: BTreeMap::new(),
             playback: Playback::default(),
             last_tick_us: None,
             puppet_lines: Vec::new(),
@@ -421,6 +503,7 @@ impl Session {
             self.offset_us = None;
             self.last_send_us = None;
             self.last_tick_us = None;
+            self.corrections.clear();
             self.playback = Playback::default();
             self.ambient.last_report_us = None;
             self.refused = None;
@@ -517,6 +600,7 @@ impl Session {
                 crate::game::mission::remove(id);
                 self.scenes.remove(&id);
                 if let Ok(mut t)=crate::game::TAGS.lock(){if let Some(c)=t.get_mut(id as usize){*c=None;}}
+                self.corrections.remove(&id);
                 self.buffers.remove(&id);
                 if let Ok(mut m) = crate::game::PVP_IN.lock() {
                     m.remove(&id);
@@ -536,6 +620,7 @@ impl Session {
                 if (1..=3).contains(&id) && self.player_id!=Some(id) {
                     if scene {
                         self.scenes.insert(id,std::time::Instant::now());
+                        self.corrections.remove(&id);
                         self.buffers.remove(&id);
                     } else {
                         self.scenes.remove(&id);
@@ -936,8 +1021,10 @@ impl Session {
         }
         let mut samples = Vec::with_capacity(self.buffers.len());
         for (&id, buf) in self.buffers.iter_mut() {
-            let Some((state,kind)) = buf.sample(sample_clock) else { continue };
-            let age = server_now.saturating_sub(buf.newest_time().unwrap_or(0));
+            let Some((mut state,kind)) = buf.sample(sample_clock) else { continue };
+            let stamp=buf.newest_time().unwrap_or(0);
+            let age=server_now.saturating_sub(stamp);
+            self.corrections.entry(id).or_default().apply(&mut state,kind,stamp,sample_clock);
             if age <= 750_000 {
                 if let Some(slot) = drivers.get_mut(id as usize) {
                     *slot = state.vehicle.filter(|v|v.seat==0).map(|v|(v,kind));
