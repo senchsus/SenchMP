@@ -998,7 +998,7 @@ fn multiplayer_trace(client: &str) -> String {
         }
         if fields.is_empty(){continue;}
         let entry=format!("t={t:.3} {}",fields.join(" "));
-        if bytes+entry.len()+1>30000 || lines.len()>=160 {break;}
+        if bytes+entry.len()+1>6500 || lines.len()>=160 {break;}
         bytes+=entry.len()+1;
         lines.push(entry);
     }
@@ -1064,6 +1064,16 @@ fn diagnostic_report(client: &str, launcher: &str) -> Option<String> {
 }
 
 fn upload_report(body: String) -> Result<String, String> {
+    let first=post_report(&body);
+    if !matches!(&first,Err(e) if e.starts_with("Сбой передачи")) {return first;}
+    let mut short:serde_json::Value=serde_json::from_str(&body).map_err(|_|"Ошибка отчёта")?;
+    if short["trace"].as_str().unwrap_or("").is_empty(){return first;}
+    short["trace"]=serde_json::json!("");
+    short["discordTrace"]=serde_json::json!(false);
+    post_report(&short.to_string()).map(|msg|format!("{msg} · только сводка, журнал не передан"))
+}
+
+fn post_report(body: &str) -> Result<String, String> {
     use std::io::Write;
     use std::process::{Command, Stdio};
     let mut cmd = Command::new(r"C:\Windows\System32\curl.exe");
@@ -1072,7 +1082,8 @@ fn upload_report(body: String) -> Result<String, String> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000);
     }
-    let mut child = cmd.args(["-q","--silent","--fail","--max-time","20",
+    let mut child = cmd.args(["-q","--silent","--http1.1","--connect-timeout","8","--max-time","35",
+        "-H","Expect:","--write-out","\\n%{http_code}",
         "-H","Content-Type: application/json","--data-binary","@-",
         "https://senchmp-reports.netlify.app/reports"])
         .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()
@@ -1080,9 +1091,17 @@ fn upload_report(body: String) -> Result<String, String> {
     let written = child.stdin.take().unwrap().write_all(body.as_bytes());
     let result = child.wait_with_output().map_err(|_| "Нет ответа сервера")?;
     if written.is_err() || !result.status.success() {
-        return Err("Отправка не подтверждена. Проверь подключение и повтори.".into());
+        return Err(format!("Сбой передачи (curl {}). Проверь подключение.",result.status.code().unwrap_or(-1)));
     }
-    let data: serde_json::Value = serde_json::from_slice(&result.stdout).map_err(|_| "Неверный ответ сервера")?;
+    let response=String::from_utf8_lossy(&result.stdout);
+    let (json,status)=response.rsplit_once('\n').ok_or("Нет статуса HTTP")?;
+    match status.trim(){
+        "201"|"200"=>{},
+        "413"|"499"=>return Err(format!("Сбой передачи HTTP {status}")),
+        "429"=>return Err("Слишком много запросов. Повтори через минуту.".into()),
+        _=>return Err(format!("Сервер отклонил отчёт (HTTP {status}).")),
+    }
+    let data: serde_json::Value = serde_json::from_str(json).map_err(|_| "Неверный ответ сервера")?;
     data["id"].as_str().map(|id| format!("Отчёт принят · {id}")).ok_or_else(||"Нет номера отчёта".into())
 }
 
@@ -1116,7 +1135,7 @@ impl App {
                 if !self.trace.is_empty(){
                     ui.checkbox(&mut self.attach_trace,"Приложить журнал мультиплеера для разработчика");
                     if self.attach_trace {
-                        ui.label("Сеть, смена хоста, машины, NPC, попадания. Без IP, координат, имён и паролей.");
+                        ui.label("Последние 6,5 КБ журнала. При обрыве повторим отправку без вложения.");
                         ui.collapsing("Просмотреть журнал",|ui|{
                             egui::ScrollArea::both().max_height(180.0).show(ui,|ui|{ui.monospace(&self.trace);});
                         });
