@@ -250,7 +250,7 @@ pub fn plan(req: &JoinRequest) -> Result<(Plan, Vec<Problem>), Vec<Problem>> {
 }
 
 /// Installs the DLL: copies it into `mods\` unless the same bytes are there, and moves every other Sench MP client
-/// DLL (including an older file with the same name) to `mods-off`. Returns what was moved.
+/// DLL (including VODKA's disabled copy of the requested DLL) to `mods-off`. Returns what was moved.
 pub fn install_dll(larp_root: &Path, dll: &Path) -> io::Result<Vec<String>> {
     let mods = larp_root.join("mods");
     let off = larp_root.join("mods-off");
@@ -259,9 +259,12 @@ pub fn install_dll(larp_root: &Path, dll: &Path) -> io::Result<Vec<String>> {
     let dest = mods.join(name);
     let new = std::fs::read(dll)?;
     let mut moved = Vec::new();
-    for e in std::fs::read_dir(&mods)?.flatten() {
+    // Explicit multiplayer setup enables the mod. VODKA treats both names as a conflict.
+    let disabled = format!("{}.disabled", name.to_string_lossy());
+    for e in std::fs::read_dir(&mods)? {
+        let e = e?;
         let n = e.file_name().to_string_lossy().into_owned();
-        if !is_client_dll(&n) || !e.path().is_file() {
+        if (!is_client_dll(&n) && !n.eq_ignore_ascii_case(&disabled)) || !e.file_type()?.is_file() {
             continue;
         }
         if e.path() == dest && std::fs::read(&dest).is_ok_and(|b| b == new) {
@@ -269,8 +272,16 @@ pub fn install_dll(larp_root: &Path, dll: &Path) -> io::Result<Vec<String>> {
         }
         std::fs::create_dir_all(&off)?;
         let mut target = off.join(&n);
-        if target.exists() {
-            target = off.join(format!("{}-{}", stamp(), n));
+        if target.try_exists()? {
+            let time = stamp();
+            let mut index = 1u64;
+            loop {
+                target = off.join(format!("{time}-{index}-{n}"));
+                if !target.try_exists()? {
+                    break;
+                }
+                index += 1;
+            }
         }
         std::fs::rename(e.path(), &target)?;
         moved.push(n);
@@ -356,6 +367,33 @@ fn start(_: &Path, _: &Path, _: &[(String, String)]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setup_repairs_disabled_mod_and_existing_vodka_conflict() {
+        for active in [false, true] {
+            let t = tempfile::tempdir().unwrap();
+            let root = t.path();
+            let mods = root.join("mods");
+            let dll = root.join("senchmp.dll");
+            let disabled = "senchmp.dll.disabled";
+            std::fs::create_dir(&mods).unwrap();
+            std::fs::write(&dll, b"new").unwrap();
+            if active {
+                std::fs::write(mods.join("senchmp.dll"), b"new").unwrap();
+            }
+            std::fs::write(mods.join(disabled), b"old").unwrap();
+            std::fs::write(mods.join("other.dll.disabled"), b"other").unwrap();
+            assert_eq!(install_dll(root, &dll).unwrap(), vec![disabled.to_string()]);
+            assert!(!mods.join(disabled).exists());
+            assert_eq!(std::fs::read(mods.join("senchmp.dll")).unwrap(), b"new");
+            assert_eq!(std::fs::read(mods.join("other.dll.disabled")).unwrap(), b"other");
+            assert!(install_dll(root, &dll).unwrap().is_empty());
+            std::fs::write(mods.join(disabled), b"second").unwrap();
+            install_dll(root, &dll).unwrap();
+            assert_eq!(std::fs::read(root.join("mods-off").join(disabled)).unwrap(), b"old");
+            assert_eq!(std::fs::read_dir(root.join("mods-off")).unwrap().count(), 2);
+        }
+    }
 
     #[test]
     fn names() {
