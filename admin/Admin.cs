@@ -58,48 +58,125 @@ class Admin : Form {
   Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
   Application.Run(new Admin());return 0;
  }
- Color panel=Color.FromArgb(30,37,48),mint=Color.FromArgb(99,229,191);
+
+ Color panel=Color.FromArgb(34,35,37),accent=Color.FromArgb(255,131,62),muted=Color.FromArgb(163,165,170),ink=Color.FromArgb(19,20,22);
  Report[] rows=new Report[0];
  ListBox list=new ListBox();
  RichTextBox log=new RichTextBox();
  TextBox search=new TextBox(),hook=new TextBox();
- ComboBox filter=new ComboBox(),state=new ComboBox();
- Label status=new Label(),stats=new Label(),title=new Label(),discord=new Label();
+ class Picker:Button{
+  public int SelectedIndex=-1;
+  string[] values;
+  public event EventHandler SelectedIndexChanged;
+  public string SelectedItem {set{SelectIndex(Array.IndexOf(values,value));}}
+  void SelectIndex(int i){SelectedIndex=i;Text=i<0?"—":values[i];if(SelectedIndexChanged!=null)SelectedIndexChanged(this,EventArgs.Empty);}
+  public void Init(string[] options){
+   values=options;FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;Cursor=Cursors.Hand;TextAlign=ContentAlignment.MiddleLeft;Padding=new Padding(8,0,0,0);
+   var menu=new ContextMenuStrip{ShowImageMargin=false,BackColor=BackColor,ForeColor=ForeColor,Font=Font};
+   menu.Renderer=new ToolStripSystemRenderer();foreach(string item in options){var entry=menu.Items.Add(item);entry.Click+=delegate{SelectedItem=item;};}
+   Click+=delegate{menu.MinimumSize=new Size(Width,0);menu.Show(this,0,Height);};
+   SelectIndex(0);
+  }
+  protected override void OnPaint(PaintEventArgs e){
+   base.OnPaint(e);using(var p=new Pen(ForeColor,1.5f)){int x=Width-19,y=Height/2-2;e.Graphics.DrawLines(p,new[]{new Point(x-4,y),new Point(x,y+4),new Point(x+4,y)});}
+  }
+ }
+ Picker filter=new Picker(),state=new Picker();
+ Label status=new Label(),stats=new Label(),title=new Label(),discord=new Label(),meta=new Label(),note=new Label(),count=new Label();
+ Button[] actions;
  string[] states={"Новый","Изучается","Исправлен","Дубликат"};
  bool busy;
  Timer timer=new Timer{Interval=60000};
- T Put<T>(T c,int x,int y,int w,int h,string t) where T:Control{
-  c.SetBounds(x,y,w,h);c.Text=t;c.ForeColor=ForeColor;c.BackColor=c is Label?BackColor:panel;
-  Controls.Add(c);return c;
+ [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+ static extern int DwmSetWindowAttribute(IntPtr h,int attr,ref int value,int size);
+ protected override void OnHandleCreated(EventArgs e){
+  base.OnHandleCreated(e);int dark=1;DwmSetWindowAttribute(Handle,20,ref dark,4);
  }
- Button Btn(string t,int x,int y,int w,Action action){
-  var b=Put(new Button(),x,y,w,36,t);b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderColor=Color.FromArgb(69,83,98);
+ T Put<T>(T c,int x,int y,int w,int h,string t) where T:Control{
+  c.Text=t;c.ForeColor=ForeColor;c.BackColor=c is Label?BackColor:panel;
+  c.SetBounds(x,y,w,h);Controls.Add(c);return c;
+ }
+ Label LabelAt(Label l,string t,int x,int y,int w,int h,float size,Color color,bool bold=false){
+  Put(l,x,y,w,h,t);l.Font=new Font(bold?"Segoe UI Semibold":"Segoe UI",size);l.ForeColor=color;
+  l.TextAlign=ContentAlignment.MiddleLeft;l.AutoEllipsis=true;l.UseMnemonic=false;return l;
+ }
+ Button Btn(string t,int x,int y,int w,Action action,bool primary=false){
+  var b=Put(new Button(),x,y,w,38,t);b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;
+  b.Font=new Font("Segoe UI Semibold",10);b.Cursor=Cursors.Hand;
+  if(primary){b.BackColor=accent;b.ForeColor=ink;}
   b.Click+=delegate{try{action();}catch(Exception e){status.Text=e.Message;}};return b;
  }
- Admin(){
-  Text="SenchMP Admin";Font=new Font("Segoe UI",10);ClientSize=new Size(1090,710);StartPosition=FormStartPosition.CenterScreen;
-  BackColor=Color.FromArgb(16,21,30);ForeColor=Color.WhiteSmoke;MaximizeBox=false;FormBorderStyle=FormBorderStyle.FixedSingle;
-  Put(new Label(),24,18,320,44,"SenchMP   /   Admin").Font=new Font("Segoe UI",19,FontStyle.Bold);
-  Put(stats,350,29,555,30,"").ForeColor=mint;Btn("Обновить",930,22,132,RefreshRows);
-  Put(new Label(),24,76,320,23,"Поиск по отчётам и логам");
-  Put(search,24,103,300,30,"");search.TextChanged+=delegate{Render();};
-  Put(filter,24,141,300,31,"");filter.DropDownStyle=ComboBoxStyle.DropDownList;
-  filter.Items.AddRange(new[]{"Все отчёты","Только краши","По версиям"});filter.Items.AddRange(states);filter.SelectedIndex=0;
-  filter.SelectedIndexChanged+=delegate{Render();};
-  Put(list,24,182,300,390,"");list.BorderStyle=BorderStyle.None;list.IntegralHeight=false;list.HorizontalScrollbar=true;
-  list.SelectedIndexChanged+=delegate{ShowRow();};
-  Put(title,350,78,712,26,"").ForeColor=mint;
-  Put(log,350,107,712,408,"");log.ReadOnly=true;log.DetectUrls=false;log.BorderStyle=BorderStyle.None;log.Font=new Font("Consolas",10);
-  Put(state,350,535,145,28,"");state.DropDownStyle=ComboBoxStyle.DropDownList;state.Items.AddRange(states);
-  Btn("Сохранить",503,530,115,SaveState);
-  Btn("Скачать лог",633,530,140,Export);
-  Btn("Создать GitHub Issue ↗",790,530,272,Issue);
-  Put(discord,24,594,300,26,"Discord • подключение");
-  Put(hook,350,592,500,30,"");hook.UseSystemPasswordChar=true;
-  Btn("Сохранить webhook",863,587,199,SaveHook);
-  Put(status,24,648,1030,48,"Подключение…").ForeColor=mint;
-  Shown+=delegate{RefreshRows();timer.Tick+=delegate{RefreshRows();};timer.Start();};
+ protected override void OnPaint(PaintEventArgs e){
+  base.OnPaint(e);var g=e.Graphics;
+  using(var pen=new Pen(Color.FromArgb(48,49,52))){
+   g.DrawLine(pen,0,72,1120,72);g.DrawLine(pen,352,72,352,636);g.DrawLine(pen,0,636,1120,636);
+   g.DrawLine(pen,380,227,1090,227);
+  }
+  g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+  using(var brush=new SolidBrush(accent)){
+   for(int i=0;i<3;i++){int x=24+i*12;g.FillPolygon(brush,new[]{new Point(x,50),new Point(x+10,22),new Point(x+19,22),new Point(x+9,50)});}
+  }
+  using(var bg=new SolidBrush(panel)){g.FillRectangle(bg,22,139,308,36);}
+  using(var bg=new SolidBrush(ink)){g.FillRectangle(bg,380,280,710,275);}
  }
+ void DrawRow(object sender,DrawItemEventArgs e){
+  if(e.Index<0||e.Index>=list.Items.Count)return;
+  var r=(Report)list.Items[e.Index];var g=e.Graphics;var rect=e.Bounds;
+  bool active=(e.State&DrawItemState.Selected)!=0;
+  using(var bg=new SolidBrush(active?Color.FromArgb(47,43,40):BackColor))g.FillRectangle(bg,rect);
+  int y=rect.Top,w=rect.Width;
+  using(var br=new SolidBrush(accent))if(active)g.FillRectangle(br,0,y,3,rect.Height-1);
+  var flags=TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.VerticalCenter;
+  using(var f=new Font("Segoe UI Semibold",11))
+  using(var small=new Font("Segoe UI",9)){
+   TextRenderer.DrawText(g,String.IsNullOrWhiteSpace(r.nick)?"Гость":r.nick,f,new Rectangle(12,y+7,w-120,24),ForeColor,flags);
+   TextRenderer.DrawText(g,r.state,small,new Rectangle(w-106,y+7,93,24),r.state==states[2]?Color.FromArgb(119,204,163):accent,flags|TextFormatFlags.Right);
+   TextRenderer.DrawText(g,r.date.Substring(5,11).Replace("T"," ")+"     /     v"+r.version+"     /     "+(r.error==""?"Отчёт":"Краш"),small,new Rectangle(12,y+32,w-19,22),muted,flags);
+  }
+  using(var pen=new Pen(panel))g.DrawLine(pen,0,y+63,w,y+63);
+ }
+ void HookDialog(){
+  using(var d=new Form()){
+   d.Text="Discord";d.BackColor=BackColor;d.ForeColor=ForeColor;d.Font=Font;d.ClientSize=new Size(500,180);
+   d.StartPosition=FormStartPosition.CenterParent;d.FormBorderStyle=FormBorderStyle.FixedDialog;d.MinimizeBox=d.MaximizeBox=false;
+   d.Controls.Add(new Label{Text=discord.Text+"\nВставь адрес вебхука закрытого канала.",Bounds=new Rectangle(20,15,460,49)});
+   hook=new TextBox{UseSystemPasswordChar=true,BackColor=panel,ForeColor=ForeColor,Bounds=new Rectangle(20,72,460,30)};
+   d.Controls.Add(hook);
+   var save=new Button{Text="Сохранить",DialogResult=DialogResult.OK,FlatStyle=FlatStyle.Flat,ForeColor=ink,BackColor=accent,Bounds=new Rectangle(336,118,144,36)};
+   var off=new Button{Text="Отключить",DialogResult=DialogResult.No,FlatStyle=FlatStyle.Flat,Bounds=new Rectangle(20,118,125,36)};
+   d.Controls.Add(save);d.Controls.Add(off);var result=d.ShowDialog(this);
+   if(result==DialogResult.No){hook.Clear();SaveHook();}
+   if(result==DialogResult.OK&&!String.IsNullOrWhiteSpace(hook.Text))SaveHook();
+  }
+ }
+ Admin(){
+  Text="SenchMP Admin";ShowIcon=false;Font=new Font("Segoe UI",10);ClientSize=new Size(1120,680);StartPosition=FormStartPosition.CenterScreen;
+  BackColor=Color.FromArgb(25,26,28);ForeColor=Color.FromArgb(241,241,239);MaximizeBox=false;FormBorderStyle=FormBorderStyle.FixedSingle;DoubleBuffered=true;
+  LabelAt(new Label(),"SenchMP",78,10,140,50,21,ForeColor,true);
+  LabelAt(new Label(),"ADMIN",217,16,75,43,10,accent,true);
+  LabelAt(stats,"",380,14,452,42,10,muted);
+  Btn("Discord",844,17,112,HookDialog);Btn("↻   Обновить",968,17,122,RefreshRows);
+  LabelAt(new Label(),"Отчёты",22,84,170,43,17,ForeColor,true);
+  LabelAt(count,"",264,89,66,33,11,muted).TextAlign=ContentAlignment.MiddleRight;
+  Put(search,34,146,284,24,"");search.BorderStyle=BorderStyle.None;search.TextChanged+=delegate{Render();};
+  Put(filter,22,185,308,34,"");filter.Init(new[]{"Все статусы","Только краши","По версиям"}.Concat(states).ToArray());
+  filter.SelectedIndexChanged+=delegate{Render();};
+  Put(list,22,227,308,395,"");list.BorderStyle=BorderStyle.None;list.BackColor=BackColor;list.IntegralHeight=false;list.DrawMode=DrawMode.OwnerDrawFixed;list.ItemHeight=64;list.DrawItem+=DrawRow;
+  list.SelectedIndexChanged+=delegate{ShowRow();};
+  LabelAt(title,"",380,85,710,46,19,ForeColor,true);
+  LabelAt(meta,"",381,128,710,26,10,muted);
+  LabelAt(note,"",381,160,710,60,11,ForeColor);
+  LabelAt(new Label(),"Журнал диагностики",380,235,345,38,12,ForeColor,true);
+  Btn("Скачать лог ↓",948,235,142,Export).BackColor=BackColor;
+  Put(log,396,294,678,246,"");log.BackColor=ink;log.ForeColor=Color.FromArgb(205,211,214);log.ReadOnly=true;log.DetectUrls=false;log.BorderStyle=BorderStyle.None;log.Font=new Font("Consolas",10.5f);
+  Put(state,380,575,158,38,"");state.Init(states);
+  actions=new[]{Btn("Сохранить",550,575,124,SaveState),Btn("Создать GitHub Issue  ↗",851,575,239,Issue,true)};
+  LabelAt(discord,"Discord",22,640,305,34,9,muted);
+  LabelAt(status,"Подключение…",380,640,715,34,9,muted);
+  Shown+=delegate{SendMessage(search.Handle,0x1501,IntPtr.Zero,"Поиск по нику, коду или логу");RefreshRows();timer.Tick+=delegate{RefreshRows();};timer.Start();};
+ }
+ [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+ static extern IntPtr SendMessage(IntPtr hwnd,int msg,IntPtr wParam,string lParam);
  Report Selected{get{return list.SelectedItem as Report;}}
  void Render(){
   var prev=Selected;list.BeginUpdate();list.Items.Clear();
@@ -107,41 +184,45 @@ class Admin : Form {
   if(filter.SelectedIndex==1)view=view.Where(r=>r.error!="");
   if(filter.SelectedIndex>=3)view=view.Where(r=>r.state==filter.Text);
   foreach(var r in view)list.Items.Add(r);
-  list.EndUpdate();
+  count.Text=list.Items.Count.ToString();list.EndUpdate();
   if(list.Items.Count>0)list.SelectedIndex=Math.Max(0,list.Items.Cast<Report>().ToList().FindIndex(r=>prev!=null&&r.id==prev.id));
   ShowRow();
  }
  void ShowRow(){
   var r=Selected;
-  title.Text="";log.Clear();state.SelectedIndex=-1;
+  title.Text=meta.Text=note.Text="";log.Clear();state.SelectedItem=null;
+  bool enabled=r!=null&&filter.SelectedIndex!=2;state.Enabled=enabled;foreach(var b in actions)b.Enabled=enabled;
   if(filter.SelectedIndex==2){
    title.Text="Статистика по версиям лаунчера";
    log.Text=String.Join("\n",list.Items.Cast<Report>().GroupBy(v=>v.version).Select(g=>g.Key+"    отчётов "+g.Count()+"    с ошибками "+g.Count(v=>v.error!="")));
    return;
   }
-  if(r==null){title.Text="Нет отчётов";return;}
-  title.Text=r.date.Replace("T"," ").Substring(0,19)+" UTC   /   "+r.version+"   /   "+(r.error==""?"Диагностика":r.error);
+  if(r==null){title.Text="Нет отчётов";note.Text="Проверь фильтр или дождись нового отчёта.";return;}
+  title.Text=(String.IsNullOrWhiteSpace(r.nick)?"Гость":r.nick)+(r.error==""?"  /  Диагностика":"  /  Краш");
+  meta.Text=r.date.Replace("T"," ").Substring(0,19)+" UTC     ·     Лаунчер "+r.version+"     ·     #"+r.id.Substring(r.id.Length-8);
+  note.Text=String.IsNullOrWhiteSpace(r.note)?"Комментария нет":r.note;
   state.SelectedItem=r.state;
-  log.Text=r.id+"\n"+r.nick+"\n"+r.note+"\n\n"+r.log.Replace("Sample","\nSample");
+  log.Text=(r.note.Length>75||r.note.Contains("\n")?r.note+"\n\n":"")+r.log.Replace("Sample","\nSample");
   foreach(string term in new[]{r.error,search.Text}){
    if(String.IsNullOrWhiteSpace(term))continue;
    int i=log.Text.IndexOf(term,StringComparison.OrdinalIgnoreCase);
    if(i>=0){log.Select(i,term.Length);log.SelectionColor=Color.SandyBrown;}
   }
-  log.Select(0,0);
+  log.Select(0,0);log.ScrollToCaret();
  }
  async void RefreshRows(){
   if(busy)return;busy=true;
   try{
-   var data=await Task.Run(()=>LoadData());rows=data.rows;
+   var data=await Task.Run(()=>LoadData());
+   bool changed=rows.Length==0||!rows.Select(r=>r.id+r.state).SequenceEqual(data.rows.Select(r=>r.id+r.state));rows=data.rows;
    stats.Text="Отчёты   "+rows.Length+"       Новые   "+rows.Count(r=>r.state==states[0])+"       С ошибками   "+rows.Count(r=>r.error!="");
-   discord.Text=data.discord?"Discord • подключён":"Discord • вставь webhook справа";
-   Render();status.Text="Синхронизация "+DateTime.Now.ToString("HH:mm:ss")+"   •   Последние 100 отчётов   •   Обновление каждую минуту";
+   discord.Text=data.discord?"Discord • подключён":"Discord   /   не подключён";
+   if(changed)Render();status.Text="Синхронизация "+DateTime.Now.ToString("HH:mm:ss")+"   •   Последние 100 отчётов   •   Обновление каждую минуту";
   }catch(Exception e){status.Text=e.Message;}finally{busy=false;}
  }
  async void UpdateData(string method,object body){
-  if(busy)return;busy=true;
-  try{await Task.Run(()=>Call(method,body));hook.Clear();}
+  if(busy){status.Text="Дождись завершения синхронизации и повтори.";return;}busy=true;
+  try{await Task.Run(()=>Call(method,body));if(!hook.IsDisposed)hook.Clear();}
   catch(Exception e){status.Text=e.Message;busy=false;return;}
   busy=false;RefreshRows();
  }
@@ -153,7 +234,7 @@ class Admin : Form {
  void Export(){
   if(Selected==null||filter.SelectedIndex==2)return;
   using(var d=new SaveFileDialog{FileName="SenchMP-"+Selected.id+".txt",Filter="Лог|*.txt"})
-   if(d.ShowDialog()==DialogResult.OK)File.WriteAllText(d.FileName,log.Text,Encoding.UTF8);
+   if(d.ShowDialog()==DialogResult.OK)File.WriteAllText(d.FileName,Selected.id+"\n"+Selected.nick+"\n"+Selected.note+"\n"+Selected.log,Encoding.UTF8);
  }
  void Issue(){
   var r=Selected;if(r==null||filter.SelectedIndex==2)return;
