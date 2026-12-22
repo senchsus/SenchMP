@@ -212,6 +212,10 @@ struct App {
     check: Option<std::thread::JoinHandle<Result<Option<update::Setup>,String>>>,
     download: Option<std::thread::JoinHandle<Result<PathBuf,String>>>,
     offer: Option<update::Setup>,
+    report: Option<String>,
+    report_note: String,
+    report_nick: String,
+    upload: Option<std::sync::mpsc::Receiver<Result<String,String>>>,
     prompt: bool,
     status: String,
     duo: Duo,
@@ -257,7 +261,7 @@ impl App {
         }
         let data_root=duo.folder.as_ref().and_then(|root|std::fs::read_to_string(root.join("SenchMP-save-root.txt")).ok()).map(PathBuf::from);
         Self{source_addr:String::new(),guest_source:None,guest_seen:false,absent:0,pending_restore:true,prepared:None,data_root,lan:Default::default(),check:Some(std::thread::spawn(update::check_setup)),
-            download:None,offer:None,prompt:false,status:"Проверяем GitHub…".into(),duo,saved:s.clone(),trio:s.trio,s,logo,tab:0,
+            download:None,offer:None,report:None,upload:None,report_note:String::new(),report_nick:String::new(),prompt:false,status:"Проверяем GitHub…".into(),duo,saved:s.clone(),trio:s.trio,s,logo,tab:0,
             dll:Some(release.join("mods/senchmp.dll")).filter(|p|p.is_file()),
             server_exe:Some(release.join("server/senchmp-server.exe")).filter(|p|p.is_file()),
             server:None,server_bind:String::new(),guest:String::new(),
@@ -750,7 +754,7 @@ impl eframe::App for App {
                 if let Some((c,n))=&a.duo.notice{status_line(ui,*c,n);}
                 if a.tab!=6 && (a.prompt || a.download.is_some()) {a.updates(ui);}
                 match a.tab {
-                    6=>{title(ui,"Настройки");section(ui,"Обновления","Проверяем GitHub при запуске. Установка только с твоего согласия.");a.updates(ui);}
+                    6=>{title(ui,"Настройки");a.diagnostics(ui);section(ui,"Обновления","Проверяем GitHub при запуске. Установка только с твоего согласия.");a.updates(ui);}
                     1|2=>a.network(ui),
                     3=>a.profile(ui),
                     4=>{title(ui,"VODKA");a.files(ui);a.save_panel(ui);section(ui,"Папки","Для обновления закрой игру. Не передавай файлы настроек с паролем.");
@@ -944,4 +948,145 @@ fn prefer_vpn_to_lan(){
  assert_eq!(preferred(&list),"26.2.3.4:7777");
  assert_eq!(preferred(&list[..1]),"192.168.0.5:7777");
  assert_eq!(preferred(&[]),"");
+}
+
+fn diagnostic_tail(path: &Path) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    let read = || -> std::io::Result<Vec<u8>> {
+        let mut file = std::fs::File::open(path)?;
+        let size = file.metadata()?.len();
+        file.seek(SeekFrom::Start(size.saturating_sub(512 * 1024)))?;
+        let mut bytes = Vec::new();
+        file.take(512 * 1024).read_to_end(&mut bytes)?;
+        Ok(bytes)
+    };
+    String::from_utf8_lossy(&read().unwrap_or_default()).into_owned()
+}
+
+// Only numeric counters and exception offsets may leave the log viewer.
+fn diagnostic_report(client: &str, launcher: &str) -> Option<String> {
+    let mut out = format!("Sench MP Launcher {}", senchmp_launcher::VERSION);
+    let mut found = false;
+    for line in client.lines().rev().filter(|l| l.contains("dedicated: home=")).take(8) {
+        let mut sample = String::new();
+        for key in ["ticks","amb_cars","amb_peds","amb_drivers","amb_warps","amb_err_max","hits_ignored","replica_repairs"] {
+            if let Some(n)=line.split_whitespace().find_map(|s|s.strip_prefix(key)?.strip_prefix('=')?.trim_end_matches('m').parse::<f32>().ok()) {
+                if n.is_finite() { sample.push_str(&format!(" {key}={n}")); }
+            }
+        }
+        if !sample.is_empty(){out.push_str(&format!("\nSample{sample}"));}
+    }
+    for marker in ["joined as ", "dedicated: home=", "budget: "] {
+        let Some(line) = client.lines().rev().find(|l| l.contains(marker)) else { continue };
+        let mut fields = Vec::new();
+        for key in ["ticks", "bodies", "amb_cars", "amb_peds", "amb_drivers",
+                    "amb_warps", "replica_repairs", "hits_ignored", "dropped", "refused"] {
+            if let Some(value) = line.split_whitespace().find_map(|word| word.strip_prefix(key)?.strip_prefix('=')) {
+                if let Ok(n) = value.trim_end_matches(']').parse::<u64>() {
+                    fields.push(format!("{key}={n}"));
+                }
+            }
+        }
+        for (prefix, unit) in [("rtt ", "ms"), ("avg ", "us"), ("max ", "us")] {
+            if let Some((_, rest)) = line.split_once(prefix) {
+                if let Some((v, _)) = rest.split_once(format!(" {unit}").as_str()) {
+                    if let Ok(n) = v.parse::<f32>() {
+                        if n.is_finite() { fields.push(format!("{prefix}{n:.1}{unit}")); }
+                    }
+                }
+            }
+        }
+        if !fields.is_empty() {
+            found = true;
+            out.push_str(&format!("\n{}", fields.join(" ")));
+        }
+    }
+    let mut errors = Vec::new();
+    for line in launcher.lines().rev() {
+        let Some((_, rest)) = line.split_once("larp: unhandled exception 0x") else {continue};
+        let Some((code, location)) = rest.split_once(" at larp-image-") else {continue};
+        let Some((_, offset)) = location.split_once(".dll+0x") else {continue};
+        if let (Ok(c), Some(o)) = (u32::from_str_radix(code,16),
+            offset.split_whitespace().next().and_then(|v| u64::from_str_radix(v,16).ok())) {
+            errors.push(format!("0x{c:08x} larp+0x{o:x}"));
+            if errors.len() == 3 {break;}
+        }
+    }
+    if !errors.is_empty() {
+        found = true;
+        errors.reverse();
+        out.push_str(&format!("\nVODKA (recent): {}", errors.join(", ")));
+    }
+    found.then_some(out)
+}
+
+fn upload_report(body: String) -> Result<String, String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut cmd = Command::new(r"C:\Windows\System32\curl.exe");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    let mut child = cmd.args(["-q","--silent","--fail","--max-time","20",
+        "-H","Content-Type: application/json","--data-binary","@-",
+        "https://senchmp-reports.netlify.app/reports"])
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()
+        .map_err(|_| "Не удалось запустить curl.exe".to_string())?;
+    let written = child.stdin.take().unwrap().write_all(body.as_bytes());
+    let result = child.wait_with_output().map_err(|_| "Нет ответа сервера")?;
+    if written.is_err() || !result.status.success() {
+        return Err("Отправка не подтверждена. Проверь подключение и повтори.".into());
+    }
+    let data: serde_json::Value = serde_json::from_slice(&result.stdout).map_err(|_| "Неверный ответ сервера")?;
+    data["id"].as_str().map(|id| format!("Отчёт принят · {id}")).ok_or_else(||"Нет номера отчёта".into())
+}
+
+impl App {
+    fn diagnostics(&mut self, ui: &mut Ui) {
+        section(ui,"Диагностика","Показатели Sench MP и последние ошибки VODKA могут относиться к разным запускам. Проверь отчёт перед отправкой.");
+        if button(ui,"Отправить логи создателю").clicked() {
+            let client = self.duo.folder.as_ref().map(|dir| diagnostic_tail(&dir.join("mods/senchmp.log"))).unwrap_or_default();
+            let launcher = std::env::var_os("APPDATA").map(|dir| diagnostic_tail(&PathBuf::from(dir).join("app.skuza.vodka/logs/launcher.log"))).unwrap_or_default();
+            self.report = Some(diagnostic_report(&client, &launcher).unwrap_or_default());
+        }
+        if let Some(rx)=&self.upload {
+            match rx.try_recv() {
+                Ok(Ok(msg))=>{ self.duo.notice=Some((GOOD(),msg)); self.report=None; self.report_note.clear(); self.upload=None; }
+                Err(std::sync::mpsc::TryRecvError::Empty)=>{ ui.label("Отправка…"); ui.ctx().request_repaint_after(Duration::from_millis(150)); }
+                other=>{ self.duo.notice=Some((BAD(),other.ok().and_then(Result::err).unwrap_or_else(||"Ошибка отправки".into()))); self.upload=None; }
+            }
+        }
+        if let Some(report) = &self.report {
+            if report.is_empty() {
+                ui.label("Данные не найдены. Проверь папку VODKA и запусти игру с Sench MP.");
+            } else {
+                ui.monospace(report.as_str());
+                ui.label("Ник (необязательно)");
+                ui.add(egui::TextEdit::singleline(&mut self.report_nick).char_limit(24));
+                ui.label("Что произошло? Не указывай пароли и контакты.");
+                ui.add(egui::TextEdit::multiline(&mut self.report_note).char_limit(300).desired_rows(2));
+                ui.label("В SenchMP отправятся только данные выше. В Discord попадут номер, версия и код ошибки.");
+                if self.upload.is_none() && button(ui,"Подтвердить отправку").clicked() {
+                    let body = serde_json::json!({"nick":self.report_nick,"note":self.report_note,"log":report}).to_string();
+                    let (tx,rx)=std::sync::mpsc::channel();
+                    self.upload=Some(rx);
+                    std::thread::spawn(move || { let _=tx.send(upload_report(body)); });
+                }
+                if button(ui,"Скопировать отчёт").clicked() {
+                    ui.ctx().copy_text(report.clone());
+                }
+            }
+            if button(ui,"Закрыть").clicked() { self.report = None; }
+        }
+    }
+}
+
+#[test]
+fn report_filters_private_data() {
+    assert!(diagnostic_report("", "").is_none());
+    let report = diagnostic_report("dedicated: home=1 ticks=13 password=secret name=User 192.168.1.1",
+        "larp: unhandled exception 0xc0000005 at larp-image-abc.dll+0x26850ad (read 0x0)").unwrap();
+    assert!(report.ends_with("\nticks=13\nVODKA (recent): 0xc0000005 larp+0x26850ad"));
 }
