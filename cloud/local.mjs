@@ -15,7 +15,7 @@ export function local(key){
    if(req.url!='/reports'||req.headers.host!=='127.0.0.1:17864'||req.headers.origin){res.writeHead(403).end();return}
    let data=''
    req.setEncoding('utf8')
-   for await(const part of req){data+=part;if(data.length>16000){res.writeHead(413).end();return}}
+   for await(const part of req){data+=part;if(data.length>48000){res.writeHead(413).end();return}}
    const result=await handle(new Request('http://127.0.0.1:17864/reports',{method:req.method,headers:req.headers,body:data||undefined}),store,key)
    res.writeHead(result.status,Object.fromEntries(result.headers)).end(await result.text())
   }catch{res.writeHead(500).end()}

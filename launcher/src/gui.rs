@@ -213,6 +213,9 @@ struct App {
     download: Option<std::thread::JoinHandle<Result<PathBuf,String>>>,
     offer: Option<update::Setup>,
     report: Option<String>,
+    trace: String,
+    attach_trace: bool,
+    discord_trace: bool,
     report_note: String,
     report_nick: String,
     upload: Option<std::sync::mpsc::Receiver<Result<String,String>>>,
@@ -261,7 +264,7 @@ impl App {
         }
         let data_root=duo.folder.as_ref().and_then(|root|std::fs::read_to_string(root.join("SenchMP-save-root.txt")).ok()).map(PathBuf::from);
         Self{source_addr:String::new(),guest_source:None,guest_seen:false,absent:0,pending_restore:true,prepared:None,data_root,lan:Default::default(),check:Some(std::thread::spawn(update::check_setup)),
-            download:None,offer:None,report:None,upload:None,report_note:String::new(),report_nick:String::new(),prompt:false,status:"Проверяем GitHub…".into(),duo,saved:s.clone(),trio:s.trio,s,logo,tab:0,
+            download:None,offer:None,report:None,trace:String::new(),attach_trace:true,discord_trace:false,upload:None,report_note:String::new(),report_nick:String::new(),prompt:false,status:"Проверяем GitHub…".into(),duo,saved:s.clone(),trio:s.trio,s,logo,tab:0,
             dll:Some(release.join("mods/senchmp.dll")).filter(|p|p.is_file()),
             server_exe:Some(release.join("server/senchmp-server.exe")).filter(|p|p.is_file()),
             server:None,server_bind:String::new(),guest:String::new(),
@@ -963,6 +966,46 @@ fn diagnostic_tail(path: &Path) -> String {
     String::from_utf8_lossy(&read().unwrap_or_default()).into_owned()
 }
 
+fn multiplayer_trace(client: &str) -> String {
+    let mut lines = Vec::new();
+    let mut bytes=0;
+    for line in client.lines().rev() {
+        if line.contains(" loaded from ") { break; }
+        let Some((stamp, event))=line.split_once("] ") else {continue};
+        let Some(t)=stamp.strip_prefix('[').and_then(|v|v.trim().parse::<f64>().ok()) else {continue};
+        if !(0.0..1e9).contains(&t) {continue;}
+        let mut fields=Vec::new();
+        let mut add=|key:&str,v:&str| {
+            if let Ok(n)=v.trim_end_matches(']').trim_end_matches('m').parse::<f64>() {
+                if (0.0..1e15).contains(&n) && n.to_string().len()<=18 {fields.push(format!("{key}={n}"));}
+            }
+        };
+        if event.starts_with("joined as ") || event.starts_with("ambient: host is #") {
+            for (marker,key) in [("joined as #","player"),("sent ","sent"),("snapshots ","snapshots"),("rtt ","rtt_ms"),("host #","host"),("host is #","host")] {
+                if let Some((_,tail))=event.split_once(marker) {
+                    if let Some(v)=tail.split_whitespace().next(){add(key,v.trim_end_matches(','));}
+                }
+            }
+        } else if event.starts_with("dedicated: home=") {
+            for token in event.split_whitespace() {
+                if token=="blips:" {break;}
+                if let Some((key,value))=token.split_once('='){
+                    if matches!(key,"ticks"|"bodies"|"created"|"removed"|"cars"|"seated"|"seat_attempts"|"exits"|"car_warps"|"car_err_max"|"passenger_no_seat"|"amb_cars"|"amb_peds"|"amb_drivers"|"amb_warps"|"amb_err_max"|"replica_repairs"|"shots_sent"|"shots_played"|"hits_taken"|"hits_ignored"|"damage_taken"|"deaths"|"respawns"|"dropped"|"refused"){
+                        add(key,value);
+                    }
+                }
+            }
+        }
+        if fields.is_empty(){continue;}
+        let entry=format!("t={t:.3} {}",fields.join(" "));
+        if bytes+entry.len()+1>30000 || lines.len()>=160 {break;}
+        bytes+=entry.len()+1;
+        lines.push(entry);
+    }
+    lines.reverse();
+    lines.join("\n")
+}
+
 // Only numeric counters and exception offsets may leave the log viewer.
 fn diagnostic_report(client: &str, launcher: &str) -> Option<String> {
     let mut out = format!("Sench MP Launcher {}", senchmp_launcher::VERSION);
@@ -1049,7 +1092,10 @@ impl App {
         if button(ui,"Отправить логи создателю").clicked() {
             let client = self.duo.folder.as_ref().map(|dir| diagnostic_tail(&dir.join("mods/senchmp.log"))).unwrap_or_default();
             let launcher = std::env::var_os("APPDATA").map(|dir| diagnostic_tail(&PathBuf::from(dir).join("app.skuza.vodka/logs/launcher.log"))).unwrap_or_default();
-            self.report = Some(diagnostic_report(&client, &launcher).unwrap_or_default());
+            self.trace=multiplayer_trace(&client);
+            self.discord_trace=false;
+            self.attach_trace=true;
+            self.report = Some(diagnostic_report(&client, &launcher).unwrap_or_else(||if self.trace.is_empty(){String::new()}else{format!("Sench MP Launcher {}\nMultiplayer",senchmp_launcher::VERSION)}));
         }
         if let Some(rx)=&self.upload {
             match rx.try_recv() {
@@ -1067,9 +1113,20 @@ impl App {
                 ui.add(egui::TextEdit::singleline(&mut self.report_nick).char_limit(24));
                 ui.label("Что произошло? Не указывай пароли и контакты.");
                 ui.add(egui::TextEdit::multiline(&mut self.report_note).char_limit(300).desired_rows(2));
-                ui.label("В SenchMP отправятся только данные выше. В Discord попадут номер, версия и код ошибки.");
+                if !self.trace.is_empty(){
+                    ui.checkbox(&mut self.attach_trace,"Приложить журнал мультиплеера для разработчика");
+                    if self.attach_trace {
+                        ui.label("Сеть, смена хоста, машины, NPC, попадания. Без IP, координат, имён и паролей.");
+                        ui.collapsing("Просмотреть журнал",|ui|{
+                            egui::ScrollArea::both().max_height(180.0).show(ui,|ui|{ui.monospace(&self.trace);});
+                        });
+                        ui.checkbox(&mut self.discord_trace,"Также приложить журнал в закрытый Discord разработчика");
+                    }
+                }
+                ui.label("В Discord по умолчанию попадут только номер, версия и код ошибки.");
                 if self.upload.is_none() && button(ui,"Подтвердить отправку").clicked() {
-                    let body = serde_json::json!({"nick":self.report_nick,"note":self.report_note,"log":report}).to_string();
+                    let body = serde_json::json!({"nick":self.report_nick,"note":self.report_note,"log":report,
+                        "trace":if self.attach_trace {self.trace.as_str()}else{""},"discordTrace":self.attach_trace && self.discord_trace}).to_string();
                     let (tx,rx)=std::sync::mpsc::channel();
                     self.upload=Some(rx);
                     std::thread::spawn(move || { let _=tx.send(upload_report(body)); });
@@ -1083,6 +1140,11 @@ impl App {
     }
 }
 
+#[test]
+fn trace_keeps_network_events_without_names_or_addresses(){
+    let s=multiplayer_trace("[ 1.500] joined as #1, sent 9, snapshots 8, rtt 2.5 ms, me at (12,34) Bob 10.1.1.1\n[ 2.000] ambient: host is #2\n[ 3.000] dedicated: home=42 seated=1 password=abc amb_err_max=4.5m");
+    assert_eq!(s,"t=1.500 player=1 sent=9 snapshots=8 rtt_ms=2.5\nt=2.000 host=2\nt=3.000 seated=1 amb_err_max=4.5");
+}
 #[test]
 fn report_filters_private_data() {
     assert!(diagnostic_report("", "").is_none());

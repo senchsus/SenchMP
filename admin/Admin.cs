@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 using System.Security;
 
 public class Report {
- public string id,date,nick,note,log,state,version,error;
+ public string id,date,nick,note,log,state,version,error,title,summary,primary,trace;
  public override string ToString(){return date.Substring(5,11).Replace("T"," ")+"   "+state+"   "+(String.IsNullOrEmpty(nick)?"Гость":nick);}
 }
 public class Inbox { public Report[] rows; public bool discord; }
@@ -180,7 +180,7 @@ class Admin : Form {
  Report Selected{get{return list.SelectedItem as Report;}}
  void Render(){
   var prev=Selected;list.BeginUpdate();list.Items.Clear();
-  var view=rows.Where(r=>(r.log+" "+r.nick+" "+r.note+" "+r.id).IndexOf(search.Text,StringComparison.OrdinalIgnoreCase)>=0);
+  var view=rows.Where(r=>(r.summary+" "+r.title+" "+r.log+" "+r.nick+" "+r.note+" "+r.id).IndexOf(search.Text,StringComparison.OrdinalIgnoreCase)>=0);
   if(filter.SelectedIndex==1)view=view.Where(r=>r.error!="");
   if(filter.SelectedIndex>=3)view=view.Where(r=>r.state==filter.Text);
   foreach(var r in view)list.Items.Add(r);
@@ -198,11 +198,11 @@ class Admin : Form {
    return;
   }
   if(r==null){title.Text="Нет отчётов";note.Text="Проверь фильтр или дождись нового отчёта.";return;}
-  title.Text=(String.IsNullOrWhiteSpace(r.nick)?"Гость":r.nick)+(r.error==""?"  /  Диагностика":"  /  Краш");
+  title.Text=(String.IsNullOrWhiteSpace(r.nick)?"Гость":r.nick)+"  /  "+(r.title??"Диагностика");
   meta.Text=r.date.Replace("T"," ").Substring(0,19)+" UTC     ·     Лаунчер "+r.version+"     ·     #"+r.id.Substring(r.id.Length-8);
   note.Text=String.IsNullOrWhiteSpace(r.note)?"Комментария нет":r.note;
   state.SelectedItem=r.state;
-  log.Text=(r.note.Length>75||r.note.Contains("\n")?r.note+"\n\n":"")+r.log.Replace("Sample","\nSample");
+  log.Text=(r.note.Length>75||r.note.Contains("\n")?r.note+"\n\n":"")+ReportFile(r);
   foreach(string term in new[]{r.error,search.Text}){
    if(String.IsNullOrWhiteSpace(term))continue;
    int i=log.Text.IndexOf(term,StringComparison.OrdinalIgnoreCase);
@@ -234,11 +234,75 @@ class Admin : Form {
  void Export(){
   if(Selected==null||filter.SelectedIndex==2)return;
   using(var d=new SaveFileDialog{FileName="SenchMP-"+Selected.id+".txt",Filter="Лог|*.txt"})
-   if(d.ShowDialog()==DialogResult.OK)File.WriteAllText(d.FileName,Selected.id+"\n"+Selected.nick+"\n"+Selected.note+"\n"+Selected.log,Encoding.UTF8);
+   if(d.ShowDialog()==DialogResult.OK)File.WriteAllText(d.FileName,ReportFile(Selected),Encoding.UTF8);
+ }
+ static string ReportFile(Report r){
+  return r.summary+"\n\n—— Мультиплеер ——\n"+
+    (String.IsNullOrEmpty(r.trace)?"Расширенный журнал не приложен. Ниже сохранённая сводка.":"Время t в секундах, пинг в мс. Счётчики накопительные.\n"+r.trace)+
+    "\n\n—— Сводка лаунчера ——\n"+r.log;
+ }
+ static string IssueText(Report r){
+  var lines=(r.summary??r.error).Split('\n');
+  var text=lines.Length>1?String.Join("\n",lines.Skip(1)):lines[0];
+  return ("SenchMP "+r.version+" · #"+r.id.Substring(r.id.Length-8)+" · "+r.date.Substring(0,16).Replace("T"," ")+" UTC\n\n"+r.title+"\n"+text.Replace("Ошибки VODKA и замеры мода могут относиться к разным запускам.","Возможны разные сеансы.")).Replace("\n","\r\n");
  }
  void Issue(){
   var r=Selected;if(r==null||filter.SelectedIndex==2)return;
-  var url="https://github.com/senchsus/SenchMP/issues/new?title="+Uri.EscapeDataString("SenchMP "+r.version+" "+r.error)+"&body="+Uri.EscapeDataString("Версия лаунчера "+r.version+"\n"+r.error+"\n\nШаги воспроизведения\n\nОжидаемый результат\n\nФактический результат");
-  Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
+  using(var d=new Form()){
+   d.Text="Новая задача";d.BackColor=BackColor;d.ForeColor=ForeColor;d.Font=Font;
+   d.ClientSize=new Size(650,520);d.StartPosition=FormStartPosition.CenterParent;d.FormBorderStyle=FormBorderStyle.FixedDialog;d.MaximizeBox=d.MinimizeBox=false;
+   var name=new TextBox{Text=("["+r.version+"] "+r.title+" "+r.primary).Trim(),Bounds=new Rectangle(20,20,610,32),BackColor=panel,ForeColor=ForeColor,MaxLength=110};
+   var body=new TextBox{Multiline=true,AcceptsReturn=true,ScrollBars=ScrollBars.Vertical,Text=IssueText(r),Bounds=new Rectangle(20,62,610,260),BackColor=panel,ForeColor=ForeColor};
+   var info=new Label{Text="Проверяю GitHub…",Bounds=new Rectangle(20,373,610,65)};
+   var copy=new Button{Text="Копировать",Bounds=new Rectangle(20,450,130,42),FlatStyle=FlatStyle.Flat};
+   var save=new Button{Text="Сохранить .md",Bounds=new Rectangle(162,450,162,42),FlatStyle=FlatStyle.Flat};
+   var open=new Button{Text="Открыть в GitHub",Bounds=new Rectangle(365,450,265,42),FlatStyle=FlatStyle.Flat,Enabled=false,BackColor=accent,ForeColor=ink};
+   var comment=new Button{Text="Добавить комментарий игрока",Bounds=new Rectangle(20,330,300,35),FlatStyle=FlatStyle.Flat,Enabled=!String.IsNullOrWhiteSpace(r.note)};
+   comment.Click+=delegate{
+    body.AppendText("\r\n\r\nКомментарий игрока\r\n"+r.note);comment.Enabled=false;
+   };
+   var attach=new Button{Text="Сохранить лог для GitHub",Bounds=new Rectangle(330,330,300,35),FlatStyle=FlatStyle.Flat};
+   attach.Click+=delegate{
+    using(var file=new SaveFileDialog{FileName="SenchMP-"+r.id.Substring(r.id.Length-8)+".txt",Filter="Журнал|*.txt"})
+     if(file.ShowDialog(d)==DialogResult.OK)try{
+      File.WriteAllText(file.FileName,ReportFile(r),Encoding.UTF8);
+      info.Text="Проверь файл перед публикацией. Перетащи его в описание задачи на GitHub.";
+      Process.Start("explorer.exe","/select,\""+file.FileName+"\"");
+     }catch(Exception ex){info.Text=ex.Message;}
+   };
+   d.Controls.AddRange(new Control[]{name,body,info,copy,save,open,comment,attach});
+   Func<string> draft=()=>"# "+name.Text+"\r\n\r\n"+body.Text;
+   copy.Click+=delegate{try{Clipboard.SetText(draft());copy.Text="Скопировано";}catch(Exception ex){info.Text=ex.Message;}};
+   save.Click+=delegate{
+    using(var file=new SaveFileDialog{FileName="SenchMP-"+r.id+".md",Filter="Markdown|*.md"})
+     if(file.ShowDialog(d)==DialogResult.OK)try{File.WriteAllText(file.FileName,draft(),Encoding.UTF8);}catch(Exception ex){info.Text=ex.Message;}
+   };
+   d.Shown+=async delegate{
+    try{
+     var enabled=await Task.Run(()=>{
+      using(var client=new WebClient()){
+       client.Headers[HttpRequestHeader.UserAgent]="SenchMP-Admin";
+       var data=new JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(client.DownloadString("https://api.github.com/repos/senchsus/SenchMP"));
+       return (bool)data["has_issues"];
+      }
+     });
+     if(d.IsDisposed)return;
+     open.Enabled=enabled;
+     info.Text=enabled?"Задача будет публичной после подтверждения на GitHub. Проверь текст перед публикацией.":"В senchsus/SenchMP отключены Issues. Сохрани задачу на ПК или скопируй текст.";
+    }catch{if(!d.IsDisposed){open.Enabled=true;info.Text="GitHub не ответил на проверку. Перед публикацией проверь текст публичной задачи.";}}
+   };
+   open.Click+=delegate{
+    try{
+     string url="https://github.com/senchsus/SenchMP/issues/new?title="+Uri.EscapeDataString(name.Text)+"&body="+Uri.EscapeDataString(body.Text);
+     if(url.Length>2000){
+      if(MessageBox.Show(d,"Текст длиннее лимита ссылки. Скопировать его в буфер и открыть GitHub с заголовком? Вставь описание через Ctrl+V.","Создание задачи",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+      Clipboard.SetText(body.Text);
+      url="https://github.com/senchsus/SenchMP/issues/new?title="+Uri.EscapeDataString(name.Text);
+     }
+     Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
+    }catch(Exception ex){info.Text=ex.Message;}
+   };
+   d.ShowDialog(this);
+  }
  }
 }
