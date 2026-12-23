@@ -1,7 +1,7 @@
 name: Sench MP shared world
 on:
   push:
-    branches: [main]
+    branches: [main, test/local-duo-diagnostics]
   workflow_dispatch:
 permissions:
   contents: read
