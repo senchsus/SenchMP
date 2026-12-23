@@ -1850,7 +1850,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "senchmp-launcher"
-version = "4.3.3"
+version = "4.3.4"
 dependencies = [
  "chrono",
  "eframe",
