@@ -1,0 +1,25 @@
+name: Duo launcher test
+on:
+  pull_request:
+    paths:
+      - 'launcher/**'
+permissions:
+  contents: read
+jobs:
+  launcher:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --manifest-path launcher/Cargo.toml
+      - run: cargo build --locked --release --manifest-path launcher/Cargo.toml
+      - shell: pwsh
+        run: Copy-Item launcher/target/release/senchmp-launcher.exe SenchMP-Launcher.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SenchMP-Launcher-windows-x64
+          retention-days: 7
+          if-no-files-found: error
+          path: SenchMP-Launcher.exe
