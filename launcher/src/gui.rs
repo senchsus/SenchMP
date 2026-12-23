@@ -200,7 +200,79 @@ struct Duo {
     ping:Option<std::thread::JoinHandle<String>>,
     result:String,
 }
+
+const LOCAL_TEST: &str = "127.0.0.1:17777";
+
+struct TestPeer(std::process::Child);
+impl Drop for TestPeer {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+impl TestPeer {
+    fn start(exe:&Path, password:&str, log:&Path) -> std::io::Result<Self> {
+        use std::{io::Write,process::{Command,Stdio}};
+        let out=std::fs::File::create(log)?;
+        let mut cmd=Command::new(exe);
+        cmd.arg("--local-peer").stdin(Stdio::piped()).stderr(out.try_clone()?).stdout(out);
+        #[cfg(windows)] {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        let mut peer=Self(cmd.spawn()?);
+        let mut input=peer.0.stdin.take().ok_or_else(||std::io::Error::other("stdin"))?;
+        writeln!(input,"{password}")?;
+        Ok(peer)
+    }
+}
+
+fn event_log(raw:&str)->String {
+    let mut events=Vec::new();
+    for line in raw.lines().rev() {
+        if line.contains(" loaded from ") {break;}
+        let Some((stamp,msg))=line.split_once("] ") else {continue};
+        let Some(t)=stamp.strip_prefix('[').and_then(|s|s.trim().parse::<f64>().ok()) else {continue};
+        if !(0.0..1e9).contains(&t){continue}
+        let labels=[
+            ("SenchMP: solo,","mod disabled"),("SenchMP: configure server","invalid co-op config"),
+            ("off: cannot resolve","address resolution failed"),("off: supported title","game module missing"),
+            ("dedicated disabled:","game callback failed"),("dedicated: validated","game callback ready"),
+            ("game-thread hook: not installed","game thread hook failed"),("SenchMP: solo until","waiting for free roam"),
+            ("net: connecting to ","connect"),("net: timeout, reconnecting","timeout / retry"),
+            ("net: send failed","UDP send failed"),("net: recv error","UDP receive error"),
+            ("net: can't open a UDP socket","UDP bind failed"),("net: left","client shutdown"),
+            ("joined as #","joined"),("refused by the server:","join refused"),
+            ("server closed the session","server closed or silent"),("anchor ready","peer moving"),
+            ("join  #","player joined"),("leave #","player left"),("refused ","refused"),
+            ("refused:","refused"),("ambient: host is #","ambient host changed"),
+            ("can't listen on udp","server bind failed"),("Cannot read ","world read failed")];
+        let label=labels.iter().find(|(prefix,_)|msg.starts_with(*prefix)).map(|(_,label)|*label);
+        if let Some(label)=label {
+            events.push(format!("{t:.2}s {label}"));
+        } else if msg.starts_with("status: ") {
+            let count=|marker:&str|msg.split_once(marker)?.0.split_whitespace().last()?.parse::<u64>().ok();
+            if let (Some(bad),Some(lost))=(count(" bad datagrams"),count(" unrelayed events")){
+                if bad>0 || lost>0 {events.push(format!("{t:.2}s bad={bad} unrelayed={lost}"));}
+            }
+        }
+        if events.len()>=12 {break;}
+    }
+    events.reverse();
+    events.join("\n")
+}
+
+#[test]
+fn events_redact_and_stop_at_session_boundary(){
+    let raw="[0] net: send failed: x\n[0] loaded from Secret\n[1] net: connecting to 10.1.1.1 as Bob\n[2] net: timeout, reconnecting 1/3\n[3] refused by the server: secret\n[4] chat  #2: password";
+    assert_eq!(event_log(raw),"1.00s connect\n2.00s timeout / retry\n3.00s join refused");
+}
+
 struct App {
+    local_test:bool,
+    peer:Option<TestPeer>,
+    peer_log:Option<PathBuf>,
+    last_server_log:Option<PathBuf>,
     guest_source:Option<PathBuf>,
     source_addr:String,
     guest_seen:bool,
@@ -267,7 +339,7 @@ impl App {
             download:None,offer:None,report:None,trace:String::new(),attach_trace:true,discord_trace:false,upload:None,report_note:String::new(),report_nick:String::new(),prompt:false,status:"Проверяем GitHub…".into(),duo,saved:s.clone(),trio:s.trio,s,logo,tab:0,
             dll:Some(release.join("mods/senchmp.dll")).filter(|p|p.is_file()),
             server_exe:Some(release.join("server/senchmp-server.exe")).filter(|p|p.is_file()),
-            server:None,server_bind:String::new(),guest:String::new(),
+            local_test:false,peer:None,peer_log:None,last_server_log:None,server:None,server_bind:String::new(),guest:String::new(),
             addresses:host::addresses(),release,last:Instant::now()}
     }
     fn lan_servers(&mut self, ui: &mut Ui) {
@@ -454,7 +526,7 @@ impl App {
     self.duo.notice=None;
     if matches!(tab,1|2) && self.duo.hosting!=(tab==1) {
         if self.server.is_some(){return}
-        self.duo.hosting=tab==1;
+        self.local_test=false; self.duo.hosting=tab==1;
         self.duo.password.clear();
         self.duo.result.clear();
         self.duo.ping=None;
@@ -578,14 +650,16 @@ impl App {
         ui.add_enabled_ui(!running,|ui|{
             row(ui,"Ник","До 24 байт",|ui|{field(ui,&mut self.s.name,ui.available_width(),"Введи ник",false);});
             if hosting{ui.horizontal_wrapped(|ui|{
-                if segment(ui,!self.trio,"Дуо · 2 места").clicked(){self.trio=false;}
-                if segment(ui,self.trio,"Трио · 3 места").clicked(){self.trio=true;}
+                if segment(ui,!self.trio && !self.local_test,"Дуо · 2 места").clicked(){self.trio=false;self.local_test=false;}
+                if segment(ui,self.trio,"Трио · 3 места").clicked(){self.trio=true;self.local_test=false;}
+                if segment(ui,self.local_test,"Тест на одном ПК").clicked(){self.trio=false;self.local_test=true;self.duo.result.clear();}
             });}
         });
     });
-    section(ui,"Сеть",if hosting{"Выбери свой адрес в общей сети."}else{"Укажи адрес друга, который запустил сервер."});
+    section(ui,"Сеть",if self.local_test{"Локальный Duo · 127.0.0.1:17777. Отдельный мир сервера, личный сейв ведущего. Введи пароль и запусти сервер. После загрузки мира встань на открытом месте и включи бота."}else if hosting{"Выбери свой адрес в общей сети."}else{"Укажи адрес друга, который запустил сервер."});
     card(ui,|ui|{
         ui.add_enabled_ui(!running,|ui|{
+                if !self.local_test {
                 if self.duo.hosting {
                     ui.horizontal_wrapped(|ui|{
                         if button(ui,"Обновить адреса").clicked(){self.addresses=host::addresses();}
@@ -600,19 +674,36 @@ impl App {
                 row(ui,"Адрес ведущего","IPv4 из Radmin VPN. По умолчанию порт 7777.",|ui|{
                     if field(ui,&mut self.duo.address,ui.available_width(),"26.1.2.3:7777",false).changed(){self.duo.result.clear();self.duo.ping=None;}
                 });
+                }
                 row(ui,"Пароль сервера","Придумайте отдельный пароль для игры. Он останется в файлах настройки.",|ui|{
                     field(ui,&mut self.duo.password,ui.available_width(),"Общий пароль",true);
                 });
 
         });
         if running{
-            ui.label(strong(format!("Сервер запущен  ·  {}",self.duo.address),17.,GOOD()));
-            if button(ui,"Скопировать адрес").clicked(){ui.ctx().copy_text(self.duo.address.clone());}
+            ui.label(strong(format!("Сервер запущен  ·  {}",if self.local_test {LOCAL_TEST}else{self.duo.address.as_str()}),17.,GOOD()));
+            if self.local_test {
+                if self.peer.is_none() {
+                    if button(ui,"Подключить второго игрока · бот").clicked(){
+                        let log=self.release.join("server/test-peer.log");
+                        match TestPeer::start(&self.release.join("server/senchmp-server.exe"),&self.duo.password,&log) {
+                            Ok(peer)=>{self.peer=Some(peer);self.peer_log=Some(log);self.duo.result.clear();}
+                            Err(e)=>self.duo.result=format!("Не удалось запустить бота: {e}"),
+                        }
+                    }
+                } else {
+                    if let Some(log)=&self.peer_log {
+                        let tail=diagnostic_tail(log);
+                        ui.label(if tail.contains("anchor ready") {"Бот движется по кругу возле точки появления · до 60 мин"} else if tail.contains("joined as #") {"Бот в сессии, ждёт координаты игрока"}else{"Бот подключается…"});
+                    }
+                    if button(ui,"Отключить бота").clicked(){self.peer=None;}
+                }
+            } else if button(ui,"Скопировать адрес").clicked(){ui.ctx().copy_text(self.duo.address.clone());}
         }
         ui.horizontal_wrapped(|ui|{
             if running{
                 if button(ui,"Остановить сервер").clicked(){
-                    if let Some(mut s)=self.server.take(){s.stop();}
+                    self.peer=None; self.duo.password.clear(); if let Some(mut s)=self.server.take(){s.stop();}
                     self.prepared=None;
                     self.duo.result.clear();self.duo.notice=Some((SILVER(),"Сервер остановлен.".into()));
                 }
@@ -620,7 +711,7 @@ impl App {
                 self.duo.notice=Some(match self.duo_install(){Ok(n)=>(GOOD(),n),Err(e)=>(BAD(),e)});
             }
                 if self.duo.ping.is_none() && button(ui,"Проверить связь").clicked() {
-                    match host::duo_endpoint(&self.duo.address) {
+                    match self.endpoint() {
                         Err(e)=>self.duo.result=e,
                         Ok(addr)=>{
                             self.duo.result="Проверяю UDP…".into();
@@ -651,8 +742,12 @@ impl App {
     section(ui,"Запуск игры","После настройки открой VODKA и включи нативные моды. В свободном мире подключение автоматическое. Ведущий оставляет Sench MP открытым.");
     if button(ui,"Открыть VODKA").clicked(){self.launch();}
  }
+    fn endpoint(&self)->Result<std::net::SocketAddrV4,String>{
+        if self.local_test && self.duo.hosting {return Ok(std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST,17777));}
+        host::duo_endpoint(&self.duo.address)
+    }
     fn duo_install(&mut self)->Result<String,String>{
-        let addr=host::duo_endpoint(&self.duo.address)?;
+        let addr=self.endpoint()?;
         let mut config=host::duo_client(addr,&self.s.name,&self.duo.password)?;
         let [r,g,b]=self.s.tag_rgb;
         config.push_str(&format!("tag_color = \"{r:02X}{g:02X}{b:02X}\"\n"));
@@ -661,7 +756,7 @@ impl App {
         let dll=self.dll.as_deref().ok_or("Нет senchmp.dll. Распакуй весь архив.")?;
         if self.duo.hosting {
             if self.server_exe.is_none(){return Err("Нет server/senchmp-server.exe.".into());}
-            if !host::addresses().iter().any(|(ip,_,_)|ip==addr.ip()){
+            if !self.local_test && !host::addresses().iter().any(|(ip,_,_)|ip==addr.ip()){
                 return Err("Выбери свой адрес Radmin из списка.".into());
             }
         }
@@ -685,12 +780,15 @@ impl App {
             trio:true,duo:!self.trio,max_players:if self.trio {3}else{2},pvp:"off".into(),..Default::default()};
         let server=host::Server::start(self.server_exe.as_ref().unwrap(),&hs).map_err(|e|e.to_string())?;
         self.server_bind=hs.bind.clone();
-        self.duo.password.clear();
+        self.last_server_log=Some(server.log.clone());
+        self.peer_log=None;
+        if !self.local_test {self.duo.password.clear();}
         self.prepared=Some(true);
         self.server=Some(server);
         
         
         
+        if self.local_test {return Ok("Запусти VODKA, затем подключи бота в разделе «Мой сервер».".into());}
         Ok("Клиент настроен. Передай другу адрес и пароль. Проверь связь.".into())
     }
 }
@@ -708,6 +806,14 @@ impl eframe::App for App {
             }
         }
         self.poll_updates(ui);
+        if let Some(code)=self.peer.as_mut().and_then(|p|p.0.try_wait().ok().flatten()) {
+            self.peer=None;
+            self.duo.result=match code.code(){
+                Some(3)=>"Сервер отклонил бота. Проверь пароль и свободное место.".into(),
+                Some(4)=>"Бот потерял связь с сервером.".into(),
+                _=>format!("Бот завершил работу: {code}. См. server/test-peer.log"),
+            };
+        }
         if self.last.elapsed()>=Duration::from_secs(1){
             self.last=Instant::now();
             if self.prepared==Some(false) {
@@ -727,7 +833,7 @@ impl eframe::App for App {
                 }
             }
             if let Some(code)=self.server.as_mut().and_then(|s|s.exited()){
-                self.server=None;self.prepared=None;
+                self.peer=None;self.duo.password.clear();self.server=None;self.prepared=None;
                 self.duo.notice=Some((BAD(),format!("Сервер остановлен, код {code}. Проверь журнал.")));
                 self.duo.result.clear();
             }
@@ -998,7 +1104,7 @@ fn multiplayer_trace(client: &str) -> String {
         }
         if fields.is_empty(){continue;}
         let entry=format!("t={t:.3} {}",fields.join(" "));
-        if bytes+entry.len()+1>6500 || lines.len()>=160 {break;}
+        if bytes+entry.len()+1>24000 || lines.len()>=160 {break;}
         bytes+=entry.len()+1;
         lines.push(entry);
     }
@@ -1115,6 +1221,17 @@ impl App {
             self.discord_trace=false;
             self.attach_trace=true;
             self.report = Some(diagnostic_report(&client, &launcher).unwrap_or_else(||if self.trace.is_empty(){String::new()}else{format!("Sench MP Launcher {}\nMultiplayer",senchmp_launcher::VERSION)}));
+            for (name,events) in [
+                ("Client",event_log(&client)),
+                ("Server",self.last_server_log.as_deref().map(|p|event_log(&diagnostic_tail(p))).unwrap_or_default()),
+                ("Test peer",self.peer_log.as_deref().map(|p|event_log(&diagnostic_tail(p))).unwrap_or_default()),
+            ] {
+                if !events.is_empty(){
+                    let r=self.report.get_or_insert_with(String::new);
+                    if r.is_empty(){*r=format!("Sench MP Launcher {}",senchmp_launcher::VERSION);}
+                    r.push_str(&format!("\n{name} (relative seconds):\n{events}"));
+                }
+            }
         }
         if let Some(rx)=&self.upload {
             match rx.try_recv() {
@@ -1135,7 +1252,7 @@ impl App {
                 if !self.trace.is_empty(){
                     ui.checkbox(&mut self.attach_trace,"Приложить журнал мультиплеера для разработчика");
                     if self.attach_trace {
-                        ui.label("Последние 6,5 КБ журнала. При обрыве повторим отправку без вложения.");
+                        ui.label("До 160 записей, максимум 24 КБ. При обрыве повторим отправку без вложения.");
                         ui.collapsing("Просмотреть журнал",|ui|{
                             egui::ScrollArea::both().max_height(180.0).show(ui,|ui|{ui.monospace(&self.trace);});
                         });
@@ -1151,7 +1268,7 @@ impl App {
                     std::thread::spawn(move || { let _=tx.send(upload_report(body)); });
                 }
                 if button(ui,"Скопировать отчёт").clicked() {
-                    ui.ctx().copy_text(report.clone());
+                    ui.ctx().copy_text(if self.attach_trace {format!("{report}\n{}",self.trace)} else {report.clone()});
                 }
             }
             if button(ui,"Закрыть").clicked() { self.report = None; }

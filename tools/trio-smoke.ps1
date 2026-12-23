@@ -62,3 +62,21 @@ try {
     foreach($p in $processes){if(!$p.HasExited){$p.Kill();$p.WaitForExit()}}
     Get-Content (Join-Path $dir.FullName 'duo.log') -Tail 10
 }
+
+# Exercise the exact server subcommand used by the launcher.
+try {
+    $localServer=Start-TrioProcess localServer senchmp-server.exe '--duo --bind 127.0.0.1 --port 17777 --password loopback'
+    Start-Sleep -Milliseconds 800
+    $first=Start-TrioProcess first senchmp-bot.exe '--server 127.0.0.1:17777 --password loopback --seconds 10 --circle 100,200,30 --name Host'
+    Start-Sleep -Milliseconds 800
+    $inputFile=Join-Path $dir.FullName 'local-input.txt'
+    Set-Content -LiteralPath $inputFile -Encoding ascii -Value 'loopback'
+    $peer=Start-Process -FilePath (Join-Path $root 'senchmp-server.exe') -ArgumentList '--local-peer' -PassThru -WorkingDirectory $dir.FullName -WindowStyle Hidden -RedirectStandardInput $inputFile -RedirectStandardOutput (Join-Path $dir.FullName 'peer.log') -RedirectStandardError (Join-Path $dir.FullName 'peer.err')
+    $processes.Add($peer)
+    if(!$first.WaitForExit(16000) -or $first.ExitCode -ne 0 -or $localServer.HasExited){throw 'local Duo failed'}
+    if(!(Select-String -Quiet -SimpleMatch 'anchor ready' -Path (Join-Path $dir.FullName 'peer.log'))){throw 'missing peer anchor'}
+    if(!(Select-String -Quiet -SimpleMatch '1 others' -Path (Join-Path $dir.FullName 'first.log'))){throw 'host did not receive peer'}
+    Write-Output 'PASS: local Duo peer, input password, snapshots in both directions'
+} finally {
+    foreach($p in $processes){if(!$p.HasExited){$p.Kill();$p.WaitForExit()}}
+}

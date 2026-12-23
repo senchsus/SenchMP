@@ -69,7 +69,17 @@ fn load_config(args: &[String]) -> Result<Config, String> {
     Ok(cfg)
 }
 
+#[allow(dead_code)]
+#[path = "../../bot/src/main.rs"]
+mod test_peer;
+
 fn main() -> ExitCode {
+    if std::env::args().nth(1).as_deref() == Some("--local-peer") {
+        let mut password = String::new();
+        if std::io::stdin().read_line(&mut password).is_err() { return ExitCode::from(2); }
+        let args = ["--server", "127.0.0.1:17777", "--name", "SenchTest", "--seconds", "3600"];
+        return test_peer::run_peer(&args.map(String::from), Some(password.trim_end().to_owned()));
+    }
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let duo = args.first().is_some_and(|s| s == "--duo");
     let trio = duo || args.first().is_some_and(|s| s == "--trio");

@@ -466,13 +466,22 @@ fn version() -> [u16; 3] {
 
 fn main() -> ExitCode {
     let argv: Vec<String> = std::env::args().skip(1).collect();
-    let args = match parse_args(&argv) {
+    run_peer(&argv, None)
+}
+
+pub fn run_peer(argv: &[String], local_password: Option<String>) -> ExitCode {
+    let local = local_password.is_some();
+    let mut args = match parse_args(argv) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("{e}");
             return ExitCode::from(2);
         }
     };
+    if let Some(password) = local_password {
+        if !args.server.ip().is_loopback() || password.is_empty() { return ExitCode::from(2); }
+        args.password = password;
+    }
     let bind = if args.server.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
     let mut sock = match Socket::bind(bind) {
         Ok(s) => s,
@@ -529,6 +538,7 @@ fn main() -> ExitCode {
     }
     let mut life = Life::default();
     let mut vel_track = VelTrack::default();
+    let mut anchor: Option<([f64;3], u32)> = None;
     let mut joined_at: Option<u64> = None;
     // B109: when we went silent (None = not now), and whether we already did.
     let (mut vanished, mut vanish_done): (Option<u64>, bool) = (None, false);
@@ -677,6 +687,11 @@ fn main() -> ExitCode {
                             log(line);
                         }
                         seen.insert(p.id, t);
+                        if local && Some(p.id) != link.player_id() && anchor.is_none()
+                            && p.state.pos.iter().all(|n| n.is_finite()) && p.state.pos != [0.0;3] {
+                            anchor = Some((p.state.pos, p.state.model));
+                            log("anchor ready".into());
+                        }
                         peer_pos.insert(p.id, p.state.vehicle.as_ref().map_or(p.state.pos, |v| v.pos));
                         if ride_id == Some(p.id) {
                             ride_hist.push_back((t, p.state.vehicle));
@@ -718,11 +733,15 @@ fn main() -> ExitCode {
         }
         if let Some(j) = joined_at {
             let t = now_us();
-            if t >= next_send {
+            if t >= next_send && (!local || anchor.is_some()) {
                 next_send = t + SEND_EVERY_US;
                 let since = (t - j) as f64 / 1e6;
                 let mut state = life_state(&args.path, args.die_at, args.respawn_after, since, &mut life);
                 state.model = args.model;
+                if let Some((origin, model)) = anchor {
+                    for (n, offset) in state.pos.iter_mut().zip(origin) { *n += offset; }
+                    state.model = model;
+                }
                 state.weapon = args.weapon;
                 if let Some(every) = args.shoot_every {
                     let origin = [state.pos[0], state.pos[1], state.pos[2] + 1.4];
