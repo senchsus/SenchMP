@@ -1,0 +1,78 @@
+name: Duo launcher test
+on:
+  pull_request:
+    paths:
+      - 'launcher/**'
+      - 'bot/**'
+      - '.github/workflows/duo-test.yml'
+permissions:
+  contents: read
+jobs:
+  bot:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test --locked -p senchmp-bot
+      - run: cargo build --locked --release -p senchmp-server -p senchmp-bot
+      - shell: pwsh
+        run: |
+          $bin = (Resolve-Path target/release).Path
+          Set-Location $env:RUNNER_TEMP
+          $server = Start-Process "$bin/senchmp-server.exe" -ArgumentList '--duo --bind 127.0.0.1 --port 21778 --password localduo' -WindowStyle Hidden -PassThru
+          try {
+            Start-Sleep 1
+            $peer = Start-Process "$bin/senchmp-bot.exe" -ArgumentList '--server 127.0.0.1:21778 --password localduo --name Host --seconds 25 --circle 100,200,30' -WindowStyle Hidden -PassThru
+            $info = [Diagnostics.ProcessStartInfo]::new("$bin/senchmp-bot.exe", '--duo-test --server 127.0.0.1:21778 --name SenchBot --seconds 20 --latency-ms 80 --jitter-ms 20 --loss 0.03')
+            $info.UseShellExecute = $false
+            $info.CreateNoWindow = $true
+            $info.RedirectStandardInput = $true
+            $info.RedirectStandardOutput = $true
+            $bot = [Diagnostics.Process]::Start($info)
+            $bot.StandardInput.WriteLine('localduo')
+            Start-Sleep 12
+            $bot.StandardInput.Close()
+            if (!$bot.WaitForExit(4000)) {throw 'Bot did not exit on EOF'}
+            $log = $bot.StandardOutput.ReadToEnd()
+            if ($bot.ExitCode -ne 0 -or $log -match 'localduo|127\.0\.0\.1' -or $log -notmatch 'circle_ready' -or $log -notmatch 'peers=1' -or $log -notmatch 'stopped') {throw 'Duo bot test failed'}
+          } finally {
+            foreach ($proc in @($bot,$peer,$server)) {if ($proc -and !$proc.HasExited) {$proc.Kill()}}
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Duo-bot
+          path: target/release/senchmp-bot.exe
+  launcher:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --manifest-path launcher/Cargo.toml
+      - run: cargo build --locked --release --manifest-path launcher/Cargo.toml
+      - shell: pwsh
+        run: Copy-Item launcher/target/release/senchmp-launcher.exe SenchMP-Launcher.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Duo-launcher
+          retention-days: 7
+          if-no-files-found: error
+          path: SenchMP-Launcher.exe
+  package:
+    needs: [bot, launcher]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Duo-bot
+          path: package/server
+      - uses: actions/download-artifact@v4
+        with:
+          name: Duo-launcher
+          path: package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SenchMP-Duo-Test
+          path: package

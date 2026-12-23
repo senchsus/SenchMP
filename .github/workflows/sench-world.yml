@@ -46,6 +46,7 @@ jobs:
           New-Item -ItemType Directory -Path package/mods,package/server,package/SenchMP
           Copy-Item target/release/senchmp.dll package/mods/senchmp.dll
           Copy-Item target/release/senchmp-server.exe package/server/senchmp-server.exe
+          Copy-Item target/release/senchmp-bot.exe package/server/senchmp-bot.exe
           Copy-Item SenchMP/senchmp-server.toml.example package/SenchMP/senchmp-server.toml.example
           Copy-Item SenchMP/sench-trio.toml.example,SenchMP/README.md,SenchMP/PROGRESS.md package/SenchMP/
           Copy-Item LICENSE,LEGAL.md package/
@@ -92,6 +93,7 @@ jobs:
           test -s duo/SenchMP-Launcher.exe
           test -s duo/mods/senchmp.dll
           test -s duo/server/senchmp-server.exe
+          test -s duo/server/senchmp-bot.exe
           test -s duo/SenchMP/README.md
       - uses: actions/upload-artifact@v4
         with:

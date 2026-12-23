@@ -1,4 +1,5 @@
 //! Sench MP 4 · VODKA
+mod duo_test;
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Layout, Margin, RichText, Sense, Stroke,
     StrokeKind, TextureHandle, Ui,
@@ -192,6 +193,12 @@ fn preferred(addrs:&[(std::net::Ipv4Addr,String,Option<&'static str>)])->String{
 
 #[derive(Default)]
 struct Duo {
+    bot: Option<duo_test::Bot>,
+    bot_note: String,
+    simulate_lag: bool,
+    testing: bool,
+    recording: Option<duo_test::Test>,
+    test_result: String,
     hosting:bool,
     address:String,
     password:String,
@@ -579,8 +586,14 @@ impl App {
             row(ui,"Ник","До 24 байт",|ui|{field(ui,&mut self.s.name,ui.available_width(),"Введи ник",false);});
             if hosting{ui.horizontal_wrapped(|ui|{
                 if segment(ui,!self.trio,"Дуо · 2 места").clicked(){self.trio=false;}
-                if segment(ui,self.trio,"Трио · 3 места").clicked(){self.trio=true;}
+                if segment(ui,self.trio,"Трио · 3 места").clicked(){self.trio=true;self.duo.testing=false;}
             });}
+            if ui.checkbox(&mut self.duo.testing,"Тест Duo · подробные логи").changed() && self.duo.testing && hosting {
+                self.trio=false;
+            }
+            if self.duo.testing {
+                ui.label("Включите на обоих ПК перед настройкой. Только 2 места. Запись локальная, управление в Журнале.");
+            }
         });
     });
     section(ui,"Сеть",if hosting{"Выбери свой адрес в общей сети."}else{"Укажи адрес друга, который запустил сервер."});
@@ -617,7 +630,24 @@ impl App {
                     self.duo.result.clear();self.duo.notice=Some((SILVER(),"Сервер остановлен.".into()));
                 }
             }else if sized_button_h(ui,if hosting{"Запустить сервер"}else{"Настроить клиент"},225.,50.,true,true).clicked(){
-                self.duo.notice=Some(match self.duo_install(){Ok(n)=>(GOOD(),n),Err(e)=>(BAD(),e)});
+                self.duo.notice=Some(match self.duo_install(){
+                    Ok(n)=>{
+                        self.duo.recording=None;
+                        self.duo.test_result.clear();
+                        if self.duo.testing {
+                            let started=host::duo_endpoint(&self.duo.address).and_then(|addr|{
+                                let root=self.duo.folder.as_deref().ok_or("Нет папки игры")?;
+                                duo_test::start(addr,hosting,root).map_err(|e|e.to_string())
+                            });
+                            match started {
+                                Ok(test)=>self.duo.recording=Some(test),
+                                Err(e)=>self.duo.test_result=format!("Запись не началась: {e}"),
+                            }
+                        }
+                        (GOOD(),n)
+                    },
+                    Err(e)=>(BAD(),e)
+                });
             }
                 if self.duo.ping.is_none() && button(ui,"Проверить связь").clicked() {
                     match host::duo_endpoint(&self.duo.address) {
@@ -665,10 +695,10 @@ impl App {
                 return Err("Выбери свой адрес Radmin из списка.".into());
             }
         }
-        self.prepared=None;
         if senchmp_launcher::game_running(){return Err("Закрой игру перед настройкой.".into());}
         let data=self.data_root.as_deref().unwrap_or(root);
         if !self.duo.hosting && self.source_addr!=self.duo.address {return Err("Проверь выбранный адрес и копию сейва.".into());}
+        self.prepared=None;
         let incoming=if !self.duo.hosting { self.guest_source.as_deref() } else {None};
         std::fs::create_dir_all(config::dir()).and_then(|_|std::fs::write(folder_file(),root.to_string_lossy().as_bytes())).map_err(|e|e.to_string())?;
         saves::prepare_session(data,self.duo.hosting).map_err(|e|format!("Сохранения: {e} Открой раздел VODKA."))?;
@@ -681,6 +711,7 @@ impl App {
         self.guest_seen=false;
         self.absent=0;
         if !self.duo.hosting {self.prepared=Some(false);return Ok("Гостевой профиль активен. Не закрывай SenchMP до возврата личного сейва.".into());}
+        if self.duo.testing {self.trio=false;}
         let hs=host::HostSettings{bind:addr.ip().to_string(),port:addr.port(),password:self.duo.password.clone(),
             trio:true,duo:!self.trio,max_players:if self.trio {3}else{2},pvp:"off".into(),..Default::default()};
         let server=host::Server::start(self.server_exe.as_ref().unwrap(),&hs).map_err(|e|e.to_string())?;
@@ -734,6 +765,28 @@ impl eframe::App for App {
         }
         if self.server.is_some() || self.prepared==Some(false){ui.ctx().request_repaint_after(Duration::from_secs(1));}
 
+        if self.duo.recording.as_ref().is_some_and(|t|t.worker.is_finished()){
+            let test=self.duo.recording.take().unwrap();
+            self.duo.test_result=match test.worker.join(){
+                Ok(Ok(reason))=>reason,
+                Ok(Err(e))=>format!("Ошибка записи: {e}"),
+                Err(_)=>"Ошибка потока диагностики".into(),
+            };
+        }
+        if self.prepared.is_none() {self.duo.recording=None;}
+        if self.duo.recording.is_none() || self.server.is_none() {
+            self.duo.bot=None;
+            self.duo.bot_note.clear();
+        }
+        if let Some(code)=self.duo.bot.as_mut().and_then(|b|b.exited()) {
+            self.duo.bot=None;
+            self.duo.bot_note=match code {
+                0=>"Бот завершил тест".into(),
+                3=>"Сервер отклонил бота. Проверь свободное место и ник SenchBot.".into(),
+                4=>"Бот потерял связь с сервером".into(),
+                _=>format!("Бот завершился с кодом {code}"),
+            };
+        }
         egui::Panel::left("rail").resizable(false).frame(egui::Frame::NONE.fill(CARD()).inner_margin(Margin::same(16))).show(ui,|ui|{
             ui.set_width(178.);
             ui.add_space(12.);
@@ -756,6 +809,37 @@ impl eframe::App for App {
             self.page_frame(ui,|a,ui|{
                 if let Some((c,n))=&a.duo.notice{status_line(ui,*c,n);}
                 if a.tab!=6 && (a.prompt || a.download.is_some()) {a.updates(ui);}
+                if let Some(test)=&a.duo.recording {
+                    let status=test.status.lock().unwrap().clone();
+                    ui.label(strong(format!("Тест Duo · {status}"),14.,ACCENT_TEXT()));
+                    if let Some(server)=&a.server {
+                        if a.duo.bot.is_some() {
+                            if button(ui,"Остановить SenchBot").clicked(){a.duo.bot=None;}
+                        } else if test.can_start_bot.load(std::sync::atomic::Ordering::Relaxed) {
+                            ui.horizontal_wrapped(|ui|{
+                                ui.checkbox(&mut a.duo.simulate_lag,"80 ± 20 мс · потери 3%");
+                                if button(ui,"Запустить бота").clicked(){
+                                    match duo_test::Bot::spawn(&a.release,&server.config,test.addr,a.duo.simulate_lag){
+                                        Ok(bot)=>{a.duo.bot=Some(bot);a.duo.bot_note.clear();}
+                                        Err(e)=>a.duo.bot_note=e.to_string(),
+                                    }
+                                }
+                            });
+                        } else {
+                            ui.label("Для теста с ботом войди на сервер один (1/2).");
+                        }
+                        if !a.duo.bot_note.is_empty(){ui.label(a.duo.bot_note.as_str());}
+                    }
+                    let mut stop=false;
+                    ui.horizontal_wrapped(|ui|{
+                        if button(ui,"Поставить метку").clicked(){test.marker();}
+                        if button(ui,"Папка тестов").clicked(){open_folder(&duo_test::folder());}
+                        stop=button(ui,"Остановить запись").clicked();
+                    });
+                    if stop {a.duo.recording=None;a.duo.test_result="Запись остановлена".into();}
+                } else if !a.duo.test_result.is_empty(){
+                    ui.label(&*a.duo.test_result);
+                }
                 match a.tab {
                     6=>{title(ui,"Настройки");a.diagnostics(ui);section(ui,"Обновления","Проверяем GitHub при запуске. Установка только с твоего согласия.");a.updates(ui);}
                     1|2=>a.network(ui),
@@ -764,7 +848,7 @@ impl eframe::App for App {
                         if let Some(dir)=&a.duo.folder{if button(ui,"Папка игры").clicked(){open_folder(dir);}}
                         if button(ui,"Папка Sench MP").clicked(){open_folder(&a.release);}
                     }
-                    5=>{title(ui,"Журнал");section(ui,"Сервер","Последние события текущего сеанса");
+                    5=>{title(ui,"Журнал");if duo_test::folder().is_dir() && a.duo.recording.is_none() && button(ui,"Папка тестов Duo").clicked(){open_folder(&duo_test::folder());}section(ui,"Сервер","Последние события текущего сеанса");
                         if button(ui,"Папка сервера").clicked(){open_folder(&a.release.join("server"));}
                         if let Some(s)=&a.server{for line in host::tail(&s.log,12){ui.monospace(line);}}
                         section(ui,"Клиент","Файл senchmp.log находится в папке mods.");
