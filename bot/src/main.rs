@@ -465,14 +465,31 @@ fn version() -> [u16; 3] {
 }
 
 fn main() -> ExitCode {
-    let argv: Vec<String> = std::env::args().skip(1).collect();
-    let args = match parse_args(&argv) {
+    let mut argv: Vec<String> = std::env::args().skip(1).collect();
+    let duo = argv.first().is_some_and(|s| s == "--duo-test");
+    if duo { argv.remove(0); }
+    let mut args = match parse_args(&argv) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("{e}");
             return ExitCode::from(2);
         }
     };
+    // The launcher keeps the pipe open for the entire test. EOF also covers a launcher crash.
+    let mut control = None;
+    if duo {
+        let mut line = String::new();
+        if std::io::stdin().read_line(&mut line).is_err() || line.trim().is_empty() {
+            return ExitCode::from(2);
+        }
+        args.password = line.trim_end().to_owned();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = std::io::stdin().read_line(&mut String::new());
+            let _ = tx.send(());
+        });
+        control = Some(rx);
+    }
     let bind = if args.server.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
     let mut sock = match Socket::bind(bind) {
         Ok(s) => s,
@@ -483,7 +500,8 @@ fn main() -> ExitCode {
     };
     let start = Instant::now();
     let now_us = || start.elapsed().as_micros() as u64;
-    let log = |msg: String| println!("[{:9.3}] {msg}", start.elapsed().as_secs_f64());
+    let log = |msg: String| if !duo { println!("[{:9.3}] {msg}", start.elapsed().as_secs_f64()); };
+    let utc_ms = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
     log(format!(
         "senchmp-bot {} as {:?} -> {} ({} keyframes, {:.1} s loop)",
         env!("CARGO_PKG_VERSION"),
@@ -559,7 +577,13 @@ fn main() -> ExitCode {
     // The position last sent (the status line's "at"; B125: the car's when riding).
     let mut crew_seen=false;
     let mut sent_pos = args.path.sample(0.0).pos;
+    let mut anchor: Option<[f64; 3]> = None;
     let code = loop {
+        if control.as_ref().is_some_and(|rx| rx.try_recv().is_ok()) {
+            send(&sock, &link.bye());
+            println!("utc_ms={} stopped", utc_ms());
+            break ExitCode::SUCCESS;
+        }
         let t = now_us();
         if args.seconds > 0.0 && t as f64 / 1e6 >= args.seconds {
             send(&sock, &link.bye());
@@ -641,6 +665,7 @@ fn main() -> ExitCode {
             match e {
                 LinkEvent::Joined { player_id, players } => {
                     joined_at = Some(now_us());
+                    if duo { println!("utc_ms={} joined", utc_ms()); }
                     log(format!("joined as #{player_id}; already in: {players:?}"));
                     roster = players.iter().cloned().collect();
                     if let Some(text) = &args.chat {
@@ -722,6 +747,20 @@ fn main() -> ExitCode {
                 next_send = t + SEND_EVERY_US;
                 let since = (t - j) as f64 / 1e6;
                 let mut state = life_state(&args.path, args.die_at, args.respawn_after, since, &mut life);
+                if duo {
+                    // Anchor the circle at the peer's position. Never send a walk at the map origin.
+                    let Some(&peer) = peer_pos.values().find(|p| p.iter().all(|v| v.is_finite()) && p.iter().any(|v| v.abs() > 0.1)) else {
+                        std::thread::sleep(Duration::from_millis(2));
+                        continue;
+                    };
+                    if anchor.is_none_or(|a| (a[0]-peer[0]).hypot(a[1]-peer[1]) > 35.0 || (a[2]-peer[2]).abs() > 8.0) {
+                        anchor = Some(peer);
+                        println!("utc_ms={} circle_ready", utc_ms());
+                    }
+                    for (value, offset) in state.pos.iter_mut().zip(anchor.unwrap()) {
+                        *value += offset;
+                    }
+                }
                 state.model = args.model;
                 state.weapon = args.weapon;
                 if let Some(every) = args.shoot_every {
@@ -831,6 +870,9 @@ fn main() -> ExitCode {
                 seen.retain(|_, last| t.saturating_sub(*last) < 1_000_000);
                 let others = seen.len();
                 let age = std::mem::take(&mut worst_age_ms);
+                if duo {
+                    println!("utc_ms={} snapshots={snaps} peers={others} worst_age_ms={age} simulated_drops={}", utc_ms(), bad.dropped);
+                }
                 let rtt = link.clock().best().map(|s| format!("{:.1} ms", s.rtt_us as f64 / 1000.0)).unwrap_or("-".into());
                 log(format!(
                     "at ({:.1}, {:.1}, {:.1}); {snaps} snapshots, {others} others (last 1 s), worst state age {age} ms, rtt {rtt}, {} packets unacked, {} dropped by --loss, {} shots sent, hits sent {hits_sent} taken {hits_taken} (damage {damage_taken}), ambient host #{ambient_host} sent {ambient_sent} got {ambient_got}{}",

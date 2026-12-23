@@ -193,6 +193,9 @@ fn preferred(addrs:&[(std::net::Ipv4Addr,String,Option<&'static str>)])->String{
 
 #[derive(Default)]
 struct Duo {
+    bot: Option<duo_test::Bot>,
+    bot_note: String,
+    simulate_lag: bool,
     testing: bool,
     recording: Option<duo_test::Test>,
     test_result: String,
@@ -771,6 +774,19 @@ impl eframe::App for App {
             };
         }
         if self.prepared.is_none() {self.duo.recording=None;}
+        if self.duo.recording.is_none() || self.server.is_none() {
+            self.duo.bot=None;
+            self.duo.bot_note.clear();
+        }
+        if let Some(code)=self.duo.bot.as_mut().and_then(|b|b.exited()) {
+            self.duo.bot=None;
+            self.duo.bot_note=match code {
+                0=>"Бот завершил тест".into(),
+                3=>"Сервер отклонил бота. Проверь свободное место и ник SenchBot.".into(),
+                4=>"Бот потерял связь с сервером".into(),
+                _=>format!("Бот завершился с кодом {code}"),
+            };
+        }
         egui::Panel::left("rail").resizable(false).frame(egui::Frame::NONE.fill(CARD()).inner_margin(Margin::same(16))).show(ui,|ui|{
             ui.set_width(178.);
             ui.add_space(12.);
@@ -796,6 +812,24 @@ impl eframe::App for App {
                 if let Some(test)=&a.duo.recording {
                     let status=test.status.lock().unwrap().clone();
                     ui.label(strong(format!("Тест Duo · {status}"),14.,ACCENT_TEXT()));
+                    if let Some(server)=&a.server {
+                        if a.duo.bot.is_some() {
+                            if button(ui,"Остановить SenchBot").clicked(){a.duo.bot=None;}
+                        } else if test.can_start_bot.load(std::sync::atomic::Ordering::Relaxed) {
+                            ui.horizontal_wrapped(|ui|{
+                                ui.checkbox(&mut a.duo.simulate_lag,"80 ± 20 мс · потери 3%");
+                                if button(ui,"Запустить бота").clicked(){
+                                    match duo_test::Bot::spawn(&a.release,&server.config,test.addr,a.duo.simulate_lag){
+                                        Ok(bot)=>{a.duo.bot=Some(bot);a.duo.bot_note.clear();}
+                                        Err(e)=>a.duo.bot_note=e.to_string(),
+                                    }
+                                }
+                            });
+                        } else {
+                            ui.label("Для теста с ботом войди на сервер один (1/2).");
+                        }
+                        if !a.duo.bot_note.is_empty(){ui.label(a.duo.bot_note.as_str());}
+                    }
                     let mut stop=false;
                     ui.horizontal_wrapped(|ui|{
                         if button(ui,"Поставить метку").clicked(){test.marker();}

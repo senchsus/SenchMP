@@ -16,6 +16,8 @@ fn now() -> u128 {
 }
 
 pub struct Test {
+    pub addr: SocketAddrV4,
+    pub can_start_bot: Arc<std::sync::atomic::AtomicBool>,
     pub status: Arc<Mutex<String>>,
     pub mark: mpsc::Sender<u128>,
     pub worker: std::thread::JoinHandle<io::Result<String>>,
@@ -109,6 +111,8 @@ pub fn start(addr: SocketAddrV4, host: bool, root: &Path) -> io::Result<Test> {
     let (mark, rx) = mpsc::channel();
     let status = Arc::new(Mutex::new(String::from("Проверяю сервер Duo…")));
     let display = status.clone();
+    let can_start_bot = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let ready = can_start_bot.clone();
     let worker = std::thread::Builder::new().spawn(move || {
         let target = [(addr.ip().to_string(), addr.port(), Source::Recent)];
         let mut stats = Stats::default();
@@ -120,6 +124,7 @@ pub fn start(addr: SocketAddrV4, host: bool, root: &Path) -> io::Result<Test> {
             let stamp = now();
             let ping = row.as_ref().and_then(|r| r.ping_ms);
             stats.sample(ping);
+            ready.store(host && row.as_ref().and_then(|r| r.info.as_ref()).is_some_and(|i| i.max_players == 2 && i.players == 1), std::sync::atomic::Ordering::Relaxed);
             let state = match row.and_then(|r| r.info) {
                 Some(info) if info.max_players != 2 => break "Сервер не Duo",
                 Some(info) => {
@@ -158,7 +163,7 @@ pub fn start(addr: SocketAddrV4, host: bool, root: &Path) -> io::Result<Test> {
             now(), stats.probes, stats.missed, stats.peak)?;
         Ok(reason.to_string())
     })?;
-    Ok(Test { status, mark, worker })
+    Ok(Test { addr, can_start_bot, status, mark, worker })
 }
 
 impl Test {
@@ -196,5 +201,49 @@ mod tests {
         std::fs::write(&path, "[4.000] budget: 296 ticks, avg 29.3 us, max 4366.2 us, 2 over 300 us (held)\n").unwrap();
         assert!(t.read(&path, false).unwrap().contains("Slow_ticks=2/296"));
         std::fs::remove_file(path).unwrap();
+    }
+}
+
+pub struct Bot(std::process::Child);
+
+impl Bot {
+    pub fn spawn(release: &Path, config: &Path, addr: SocketAddrV4, lag: bool) -> io::Result<Self> {
+        use std::process::{Command, Stdio};
+        let exe = release.join("server/senchmp-bot.exe");
+        if !exe.is_file() { return Err(io::Error::other("Нет server/senchmp-bot.exe из тестовой сборки")); }
+        let cfg: toml::Value = toml::from_str(&std::fs::read_to_string(config)?)
+            .map_err(|_| io::Error::other("Ошибка настроек сервера"))?;
+        let password = cfg.get("password").and_then(|v| v.as_str()).ok_or_else(|| io::Error::other("Нет пароля"))?;
+        let mut cmd = Command::new(exe);
+        let mut out = File::create_new(folder().join(format!("{}-bot.log", now())))?;
+        writeln!(out, "utc_ms={} simulated_lag={lag}", now())?;
+        cmd.arg("--duo-test").arg("--server").arg(addr.to_string())
+            .args(["--name", "SenchBot", "--seconds", "1800"])
+            .stdin(Stdio::piped()).stdout(out).stderr(Stdio::null());
+        if lag { cmd.args(["--latency-ms", "80", "--jitter-ms", "20", "--loss", "0.03"]); }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let mut bot = Self(cmd.spawn()?);
+        writeln!(bot.0.stdin.as_mut().unwrap(), "{password}")?;
+        Ok(bot)
+    }
+
+    pub fn exited(&mut self) -> Option<i32> {
+        self.0.try_wait().ok().flatten().map(|s| s.code().unwrap_or(-1))
+    }
+}
+
+impl Drop for Bot {
+    fn drop(&mut self) {
+        drop(self.0.stdin.take());
+        for _ in 0..20 {
+            if self.exited().is_some() { return; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
 }
