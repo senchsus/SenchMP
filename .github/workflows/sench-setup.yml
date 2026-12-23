@@ -16,13 +16,13 @@ permissions:
   contents: write
 jobs:
   setup:
-    if: github.repository == 'senchsus/SenchMP' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Sench MP 4.3.3 installer')
+    if: github.repository == 'senchsus/SenchMP' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Sench MP 4.3.4 installer')
     runs-on: windows-2022
     timeout-minutes: 12
     env:
       GH_REPO: senchsus/SenchMP
-      BUILD: ${{ inputs.build || '51056681221' }}
-      VERSION: ${{ inputs.version || '4.3.3' }}
+      BUILD: ${{ inputs.build || '51347715083' }}
+      VERSION: ${{ inputs.version || '4.3.4' }}
     steps:
       - name: Fetch tested Windows binaries
         env:
@@ -133,7 +133,7 @@ jobs:
           foreach ($i in 1,2) {
             $p = Start-Process out\SenchMP-Setup.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /GAME=`"$game`"" -Wait -PassThru
             if ($p.ExitCode) { throw "Setup failed $($p.ExitCode)" }
-            foreach ($file in 'mods\senchmp.dll','server\senchmp-server.exe','SenchMP-Launcher.exe') {
+            foreach ($file in 'mods\senchmp.dll','server\senchmp-server.exe','server\senchmp-bot.exe','SenchMP-Launcher.exe') {
               if ((Get-FileHash "$app\$file").Hash -ne (Get-FileHash "pack\$file").Hash) { throw $file }
             }
             if ((Get-FileHash "$game\mods\senchmp.dll").Hash -ne (Get-FileHash 'pack\mods\senchmp.dll').Hash) { throw 'Mod' }
@@ -153,15 +153,16 @@ jobs:
 
           Закройте игру и лаунчер, запустите EXE и подтвердите папку VODKA. При обновлении установленной версии настройки сохранятся. Если раньше пользовались ZIP, сохраните папку server со своими мирами. ZIP оставлен для ручной установки.
 
-          **Установите 4.3.3 у ведущего и всех гостей.** Сохраните резервную копию сейвов и папки server перед обновлением.
+          **Установите 4.3.4 у ведущего и всех гостей.** Сохраните резервную копию сейвов и папки server перед обновлением.
 
-          Launcher 4.3.3
+          **Как проверить SenchBot**
 
-          - Размер вложения ограничен последними 6,5 КБ журнала. Для передачи используется HTTP/1.1.
-          - При обрыве связи лаунчер повторяет отправку без вложения и сообщает, если пришла только сводка.
-          - При отказе сервера отображается код HTTP. Отправка файла в Discord остаётся добровольной.
+          1. В «Создать сервер» включите «Тест Duo · подробные логи». Укажите адрес LAN или VPN и пароль, запустите сервер.
+          2. Откройте VODKA и войдите в свободный мир. Выберите открытое место.
+          3. Когда в лаунчере появится 1/2, нажмите «Запустить бота». SenchBot займёт второе место и начнёт ходить по кругу. Для проверки плохой связи перед запуском можно включить задержку и потери пакетов.
+          4. При рывках поставьте метку. Логи доступны в «Папке тестов». Чтобы впустить друга, остановите бота.
 
-          Сборка экспериментальная. Пройдены автоматические проверки и тесты с ботами. Игра на разных ПК требует проверки.
+          Тест использует обычный мир Duo. Бот не учитывает стены и рельеф. Подключение проверено на тестовом сервере, отображение в VODKA требует проверки.
 
           [Инструкция для ведущего и гостей](https://github.com/senchsus/SenchMP/blob/$env:TAG/SenchMP/README.md)
 
