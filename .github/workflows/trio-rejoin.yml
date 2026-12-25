@@ -1,0 +1,23 @@
+name: Duo and Trio network tests
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'bot/**'
+      - 'server/**'
+      - 'crates/**'
+      - 'tools/trio-smoke.ps1'
+      - '.github/workflows/trio-rejoin.yml'
+permissions:
+  contents: read
+jobs:
+  rides:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo build --locked --release -p senchmp-server -p senchmp-bot
+      - run: ./tools/trio-smoke.ps1
+        shell: pwsh
