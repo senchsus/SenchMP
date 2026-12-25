@@ -829,7 +829,9 @@ impl Server {
     fn reset_street_peer(&mut self, id: u8) {
         self.rides.forget(id);
         self.clear_peer_wanted(id);
-        if self.cfg.ambient && !self.ambient.story.contains(&id) {
+        // Story priority belongs to the old game session. Its mission
+        // signal is cleared on restart, so its NPC keys must expire too.
+        if self.cfg.ambient {
             let changes = self.ambient.remove(id);
             self.tell_sources(&changes);
             let changes = self.ambient.join(id);
@@ -1101,7 +1103,7 @@ fn returning_to_a_block_replays_loot_once_and_prioritizes_nearby_objects() {
 
 #[test]
 fn restarting_a_wanted_host_releases_traffic_in_duo_and_trio() {
-    for duo in [true,false] {
+    for (duo, story) in [(true, false), (false, false), (true, true), (false, true)] {
         let mut server = Server::new(Config::default(),[0,0,1]);
         if duo { server.enable_duo(); } else { server.enable_trio(); }
         server.ambient.offer(1,true);
@@ -1112,7 +1114,9 @@ fn restarting_a_wanted_host_releases_traffic_in_duo_and_trio() {
             key: 12, model: 3, ..Default::default()
         }],1,1));
         assert_eq!(server.ambient.stored(),1);
+        if story { server.ambient.story.insert(1); }
         server.reset_street_peer(1);
+        assert!(!server.ambient.story.contains(&1));
         assert!(server.trio.as_ref().unwrap().wanted.is_empty());
         assert_eq!(server.ambient.stored(),0);
         assert_eq!(server.ambient.source_of(1),2);
