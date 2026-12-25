@@ -261,15 +261,10 @@ impl Server {
             match ev {
                 Event::Mission {active,scene,points,..} if self.trio.is_some() => {
                     let world=self.trio.as_mut().unwrap();
-                    // Allow an immediate end even if retransmission batches it with the start.
-                    if world.signals.get(&id).is_some_and(|(t,ev)|now_us.saturating_sub(*t)<200_000 &&
-                        matches!(ev,Event::Mission{active:a,scene:c,..} if *a==active && *c==scene)) {
-                        self.dropped_events+=1;
-                        continue;
-                    }
                     let event=Event::Mission{id,active,scene,points};
-                    world.signals.insert(id,(now_us,event.clone()));
-                    self.broadcast(event,Some(id));
+                    if let Some(update) = world.signal(id, event, now_us) {
+                        self.broadcast(update, Some(id));
+                    }
                 }
                 Event::Chat { text, .. } => {
                     if let (Some(w),Some(rgb))=(self.trio.as_mut(),text.strip_prefix("/tag ")) {
@@ -407,6 +402,17 @@ impl Server {
                                     (d<0.12*0.12).then_some((*k,d))
                                 }).min_by(|a,b|a.1.total_cmp(&b.1)).map_or(key,|x|x.0)
                         } else {key};
+                        // Validate before setting the permanent loot bit. A distant
+                        // report must not prevent a later legitimate collection.
+                        let mut state = state;
+                        if self.trio.is_some() && state & 2 != 0 {
+                            let at = self.objects.get(&key).map_or(pos, |entry| entry.0);
+                            if !self.can_loot(id, at, now_us) {
+                                state &= !2;
+                                self.dropped_events += 1;
+                                if state & 3 == 0 { continue; }
+                            }
+                        }
                         let s = self.objects.entry(key).or_insert((pos, 0, 0));
                         let old=s.1;
                         s.1 |= state & 3;
@@ -425,7 +431,7 @@ impl Server {
                         if self.trio.is_some() {
                             self.broadcast(Event::WorldObject {id,model,pos:canonical,state:merged},None);
                             if old & 2 == 0 && merged & 2 != 0 {
-                                self.on_loot(id, canonical, now_us);
+                                self.on_loot(canonical, now_us);
                             }
                         } else {
                             self.broadcast(Event::WorldObject { id, model, pos, state: state & 3 }, Some(id));
@@ -592,9 +598,9 @@ impl Server {
                     pl.surroundings = Surroundings::default();
                     if let Some(world)=self.trio.as_mut() {
                         pl.state=None;
-                        world.roster_changed(); world.colors.remove(&id); world.signals.remove(&id);
+                        world.roster_changed(); world.colors.remove(&id); world.forget_signal(id);
                         for (t,ev) in world.signals.values() {
-                            if now_us.saturating_sub(*t)<4_000_000 {pl.conn.send_event(ev.clone());}
+                            if now_us.saturating_sub(*t)<6_000_000 {pl.conn.send_event(ev.clone());}
                         }
 
                         world.clear_since=None;
@@ -659,7 +665,7 @@ impl Server {
         self.by_addr.insert(from, id);
         if let Some(world)=&self.trio {
             for (t,ev) in world.signals.values() {
-                if now_us.saturating_sub(*t)<4_000_000 {
+                if now_us.saturating_sub(*t)<6_000_000 {
                     self.players.get_mut(&id).unwrap().conn.send_event(ev.clone());
                 }
             }
@@ -861,7 +867,7 @@ impl Server {
         if let Some(p) = self.players.remove(&id) {
             self.clear_peer_wanted(id);
             if let Some(world)=&mut self.trio {
-                world.roster_changed(); world.colors.remove(&id); world.signals.remove(&id);
+                world.roster_changed(); world.colors.remove(&id); world.forget_signal(id);
 
                 world.clear_since=None;
             }

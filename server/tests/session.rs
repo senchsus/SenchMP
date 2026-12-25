@@ -1118,13 +1118,14 @@ fn trio_rejoin_under_loss_restores_job_and_objects_without_stale_story(){
     let a=w.add(cfg("alpha","test"));
     let b=w.add(cfg("bravo","test"));
     let c=w.add(cfg("charlie","test"));
-    w.run(15);
+    let live = |i, t| Some(PlayerState { health: 100, ..walker(i,t) });
+    for _ in 0..15 { w.step(live); }
     w.loss=0.25;
     w.clients[a].link.send_event(Event::WorldObject{id:0,model:42,pos:[1.,0.,10.],state:3});
     for active in [true,false] {
         w.clients[b].link.send_event(Event::Mission{id:0,active,scene:false,points:vec![]});
     }
-    w.run(70);
+    for _ in 0..70 { w.step(live); }
     let phases:Vec<_>=w.clients[c].events.iter().filter_map(|e|match e{
         LinkEvent::Event(Event::Mission{active,..})=>Some(*active), _=>None
     }).collect();
@@ -1347,4 +1348,51 @@ fn duo_sleep_advances_once_only_after_both_agree() {
     send(&mut w,0,"/sleep",&token);
     send(&mut w,1,"/sleep",&token);
     assert_eq!(w.server.clock_minutes(0),(base+480)%1440);
+}
+
+#[test]
+fn distant_or_dead_looter_does_not_consume_the_shared_pickup() {
+    for duo in [true, false] {
+        let mut w = World::new(Config::default());
+        if duo { w.server.enable_duo(); } else { w.server.enable_trio(); }
+        let a = w.add(cfg("alpha",""));
+        let b = w.add(cfg("beta",""));
+        let report = |state| Event::WorldObject { id:0, model:17, pos:[1.,0.,10.], state };
+        let live = |i, t| Some(PlayerState { health: 100, ..walker(i,t) });
+        for _ in 0..12 { w.step(live); }
+        w.clients[b].link.send_event(report(2));
+        for _ in 0..6 { w.step(live); }
+        assert!(w.server.objects.is_empty());
+        let dead = |i, t| Some(PlayerState { health:0, flags:senchmp_net::proto::flags::DEAD, ..walker(i,t) });
+        for _ in 0..6 { w.step(dead); }
+        w.clients[a].link.send_event(report(3));
+        for _ in 0..6 { w.step(dead); }
+        assert_eq!(w.server.objects.values().next().unwrap().1, 1);
+        for _ in 0..6 { w.step(live); }
+        w.clients[a].link.send_event(report(2));
+        for _ in 0..8 { w.step(live); }
+        assert_eq!(w.server.objects.values().next().unwrap().1, 3);
+        assert!(chat(&w.clients[b]).iter().any(|(_,t)| t.contains("1/2")));
+    }
+}
+
+#[test]
+fn fast_waypoint_change_reaches_peers_and_late_joiners() {
+    let mut w = World::new(Config::default());
+    w.server.enable_trio();
+    let a = w.add(cfg("alpha",""));
+    let b = w.add(cfg("beta",""));
+    w.run(12);
+    let goal = |x| Event::Mission { id:1, active:true, scene:false, points:vec![[x,0.,10.]] };
+    for x in [1.,2.,3.] { w.clients[a].link.send_event(goal(x)); }
+    w.run(12);
+    let c = w.add(cfg("gamma",""));
+    w.run(12);
+    for i in [b,c] {
+        let last = w.clients[i].events.iter().rev().find_map(|e| match e {
+            LinkEvent::Event(ev @ Event::Mission{..}) => Some(ev),
+            _ => None,
+        });
+        assert_eq!(last, Some(&goal(3.)));
+    }
 }
