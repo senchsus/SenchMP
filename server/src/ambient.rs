@@ -576,9 +576,7 @@ impl Ambient {
     /// first, at most [`MAX_OUTFITS_ON_JOIN`].
     pub fn outfits_for_joiner(&self, host: u8) -> Vec<(u16, Vec<[u32; 2]>)> {
         let Some(area) = self.areas.get(&host) else { return Vec::new() };
-        // Held under either kind: the outfit event carries no kind, and a stale one does no harm (the host
-        // sends a new ped's outfit again).
-        let held = |k: u16| [AmbientKind::Ped, AmbientKind::Vehicle].into_iter().any(|kind| area.entities.contains_key(&(kind as u8, k)));
+        let held = |k: u16| area.entities.contains_key(&(AmbientKind::Ped as u8, k));
         let mut v: Vec<_> = area.outfits.iter().filter(|(k, _)| held(**k)).collect();
         v.sort_by_key(|(_, (n, _))| std::cmp::Reverse(*n));
         v.into_iter().take(MAX_OUTFITS_ON_JOIN).map(|(k, (_, items))| (*k, items.clone())).collect()
@@ -606,6 +604,18 @@ impl Ambient {
         let mut v: Vec<_> = area.looks.iter().filter(|(k, _)| area.entities.contains_key(&(AmbientKind::Vehicle as u8, **k))).collect();
         v.sort_by_key(|(_, (n, _))| std::cmp::Reverse(*n));
         v.into_iter().take(MAX_LOOKS_ON_JOIN).map(|(k, (_, items))| (*k, items.clone())).collect()
+    }
+
+    pub(super) fn current_outfit(&self, host: u8, key: u16) -> Option<&[[u32; 2]]> {
+        let area = self.areas.get(&host)?;
+        area.entities.get(&(AmbientKind::Ped as u8, key))?;
+        Some(area.outfits.get(&key)?.1.as_slice())
+    }
+
+    pub(super) fn current_look(&self, host: u8, key: u16) -> Option<&[u32]> {
+        let area = self.areas.get(&host)?;
+        area.entities.get(&(AmbientKind::Vehicle as u8, key))?;
+        Some(area.looks.get(&key)?.1.as_slice())
     }
 
     pub fn outfits_stored(&self) -> usize {
@@ -1074,6 +1084,25 @@ mod tests {
         a.report(1,&[car(9,0.),ped(9,0.)],4,ENTITY_TTL_US + 4);
         assert!(a.looks_for_joiner(1).is_empty());
         assert!(a.outfits_for_joiner(1).is_empty());
+    }
+
+    #[test]
+    fn queued_appearance_tracks_kind_model_and_lifetime() {
+        let mut a = Ambient::default();
+        a.offer(1, true);
+        a.report(1, &[car(9, 0.)], 1, 1);
+        assert!(a.outfit(1, 9, &[[1, 2]]));
+        assert!(a.outfits_for_joiner(1).is_empty());
+        assert!(a.current_outfit(1, 9).is_none());
+        assert!(a.look(1, 9, &[42]));
+        a.report(1, &[ped(9, 0.)], 2, 2);
+        assert_eq!(a.current_outfit(1, 9).unwrap(), &[[1, 2]]);
+        assert_eq!(a.current_look(1, 9).unwrap(), &[42]);
+        a.report(1, &[AmbientEntity { model: 2, ..car(9, 0.) }], 3, 3);
+        assert!(a.current_look(1, 9).is_none());
+        assert!(a.current_outfit(1, 9).is_some());
+        a.relay_due(PARKED_TTL_US + ENTITY_TTL_US + 4);
+        assert!(a.current_outfit(1, 9).is_none());
     }
 
     #[test]
