@@ -613,6 +613,16 @@ fn main() -> ExitCode {
                         exe_sha256: args.exe,
                     });
                     (outq.0, inq.0) = (Vec::new(), Vec::new());
+                    // A driver can keep the same ID across our reconnect.
+                    // Never board using a snapshot from the previous connection.
+                    ride_hist.clear();
+                    ride_id = None;
+                    riding = false;
+                    ride_missing_logged = false;
+                    crew_seen = false;
+                    peer_pos.clear();
+                    dead_seen.clear();
+                    roster.clear();
                     joined_at = None;
                     vanished = None;
                     log("back (--return-after): joining again from a new port".into());
@@ -724,6 +734,7 @@ fn main() -> ExitCode {
                             roster.insert(*id, name.clone());
                         }
                         Event::Leave { id } => {
+                            crew_seen = false;
                             roster.remove(id);
                             peer_pos.remove(id);
                         }
