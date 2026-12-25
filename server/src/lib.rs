@@ -39,6 +39,8 @@ pub const TICK_RATE: u8 = 20;
 pub const TICK_US: u64 = 1_000_000 / TICK_RATE as u64;
 /// A player silent this long is dropped with Leave.
 pub const PLAYER_TIMEOUT_US: u64 = 10_000_000;
+/// Keep the session slot longer than the responsibility for streaming a street.
+const WORLD_SILENCE_US: u64 = 2_000_000;
 /// B106: a Hello under a joined player's name, from that player's IP, replaces that player once it has
 /// been silent this long (a restarted client); a live player's name stays taken.
 pub const TAKEOVER_SILENT_US: u64 = 1_000_000;
@@ -259,15 +261,10 @@ impl Server {
             match ev {
                 Event::Mission {active,scene,points,..} if self.trio.is_some() => {
                     let world=self.trio.as_mut().unwrap();
-                    // Allow an immediate end even if retransmission batches it with the start.
-                    if world.signals.get(&id).is_some_and(|(t,ev)|now_us.saturating_sub(*t)<200_000 &&
-                        matches!(ev,Event::Mission{active:a,scene:c,..} if *a==active && *c==scene)) {
-                        self.dropped_events+=1;
-                        continue;
-                    }
                     let event=Event::Mission{id,active,scene,points};
-                    world.signals.insert(id,(now_us,event.clone()));
-                    self.broadcast(event,Some(id));
+                    if let Some(update) = world.signal(id, event, now_us) {
+                        self.broadcast(update, Some(id));
+                    }
                 }
                 Event::Chat { text, .. } => {
                     if let (Some(w),Some(rgb))=(self.trio.as_mut(),text.strip_prefix("/tag ")) {
@@ -405,6 +402,17 @@ impl Server {
                                     (d<0.12*0.12).then_some((*k,d))
                                 }).min_by(|a,b|a.1.total_cmp(&b.1)).map_or(key,|x|x.0)
                         } else {key};
+                        // Validate before setting the permanent loot bit. A distant
+                        // report must not prevent a later legitimate collection.
+                        let mut state = state;
+                        if self.trio.is_some() && state & 2 != 0 {
+                            let at = self.objects.get(&key).map_or(pos, |entry| entry.0);
+                            if !self.can_loot(id, at, now_us) {
+                                state &= !2;
+                                self.dropped_events += 1;
+                                if state & 3 == 0 { continue; }
+                            }
+                        }
                         let s = self.objects.entry(key).or_insert((pos, 0, 0));
                         let old=s.1;
                         s.1 |= state & 3;
@@ -423,7 +431,7 @@ impl Server {
                         if self.trio.is_some() {
                             self.broadcast(Event::WorldObject {id,model,pos:canonical,state:merged},None);
                             if old & 2 == 0 && merged & 2 != 0 {
-                                self.on_loot(id, canonical, now_us);
+                                self.on_loot(canonical, now_us);
                             }
                         } else {
                             self.broadcast(Event::WorldObject { id, model, pos, state: state & 3 }, Some(id));
@@ -435,8 +443,7 @@ impl Server {
                 // A113: the weather. Every client reports its own; only the authority's counts (the ambient
                 // host, else the lowest player id) and goes to everyone else.
                 Event::WorldWeather { prev, next, blend } => {
-                    let host = self.ambient.host();
-                    let authority = if host != 0 { host } else { self.players.keys().copied().min().unwrap_or(0) };
+                    let authority = self.weather_authority(now_us);
                     if id == authority && blend.is_finite() {
                         let blend = blend.clamp(0.0, 1.0);
                         self.weather_now = Some((prev, next, blend));
@@ -465,6 +472,16 @@ impl Server {
             }
         }
         out
+    }
+
+    fn weather_authority(&self, now_us: u64) -> u8 {
+        let host = self.ambient.host();
+        self.players.values()
+            .filter(|p| self.trio.is_none() ||
+                (now_us.saturating_sub(p.last_heard_us) < WORLD_SILENCE_US &&
+                 !self.ambient.suspended.contains(&p.id)))
+            .min_by_key(|p| (p.id != host, p.id))
+            .map_or(0, |p| p.id)
     }
 
     // A replacement connection has lost the same environment as a fresh join.
@@ -581,9 +598,9 @@ impl Server {
                     pl.surroundings = Surroundings::default();
                     if let Some(world)=self.trio.as_mut() {
                         pl.state=None;
-                        world.roster_changed(); world.colors.remove(&id); world.signals.remove(&id);
+                        world.roster_changed(); world.colors.remove(&id); world.forget_signal(id);
                         for (t,ev) in world.signals.values() {
-                            if now_us.saturating_sub(*t)<4_000_000 {pl.conn.send_event(ev.clone());}
+                            if now_us.saturating_sub(*t)<6_000_000 {pl.conn.send_event(ev.clone());}
                         }
 
                         world.clear_since=None;
@@ -648,7 +665,7 @@ impl Server {
         self.by_addr.insert(from, id);
         if let Some(world)=&self.trio {
             for (t,ev) in world.signals.values() {
-                if now_us.saturating_sub(*t)<4_000_000 {
+                if now_us.saturating_sub(*t)<6_000_000 {
                     self.players.get_mut(&id).unwrap().conn.send_event(ev.clone());
                 }
             }
@@ -829,7 +846,9 @@ impl Server {
     fn reset_street_peer(&mut self, id: u8) {
         self.rides.forget(id);
         self.clear_peer_wanted(id);
-        if self.cfg.ambient && !self.ambient.story.contains(&id) {
+        // Story priority belongs to the old game session. Its mission
+        // signal is cleared on restart, so its NPC keys must expire too.
+        if self.cfg.ambient {
             let changes = self.ambient.remove(id);
             self.tell_sources(&changes);
             let changes = self.ambient.join(id);
@@ -848,7 +867,7 @@ impl Server {
         if let Some(p) = self.players.remove(&id) {
             self.clear_peer_wanted(id);
             if let Some(world)=&mut self.trio {
-                world.roster_changed(); world.colors.remove(&id); world.signals.remove(&id);
+                world.roster_changed(); world.colors.remove(&id); world.forget_signal(id);
 
                 world.clear_since=None;
             }
@@ -924,6 +943,15 @@ impl Server {
         if self.cfg.ambient {
             let places: Vec<(u8, [f64; 3])> = states.iter().map(|(id, _, s)| (*id, s.pos)).collect();
             if let Some(world)=&self.trio {
+                // Change eligibility in one batch before assigning areas. A delayed
+                // ping alone must not put a silent host back in charge.
+                for p in self.players.values() {
+                    if now_us.saturating_sub(p.last_heard_us) >= WORLD_SILENCE_US {
+                        self.ambient.suspended.insert(p.id);
+                    } else if p.state.is_some_and(|(t, _)| now_us.saturating_sub(t) < WORLD_SILENCE_US) {
+                        self.ambient.suspended.remove(&p.id);
+                    }
+                }
                 self.ambient.story.clear();
                 for (&id,(when,event)) in &world.signals {
                     if now_us.saturating_sub(*when)<6_000_000
@@ -954,14 +982,8 @@ impl Server {
             // B121: the join backlog, a few events at a time.
             while p.conn.unacked_events() < BACKLOG_IN_FLIGHT {
                 let Some(ev) = p.backlog.pop_front() else { break };
-                // A vehicle can disappear while join data waits behind object updates.
-                if let Event::VehicleStatus { id: 0, key, .. } = &ev {
-                    let host = self.ambient.source_of(p.id);
-                    if let Some(parts) = self.ambient.vehicle_damage(host, *key) {
-                        p.conn.send_event(damage_event(*key, parts));
-                    }
-                } else {
-                    p.conn.send_event(ev);
+                if let Some(current) = pending_world_event(ev, &self.objects, &self.ambient, p.id) {
+                    p.conn.send_event(current);
                 }
             }
             let players: Vec<_> = states
@@ -1019,6 +1041,39 @@ struct Surroundings {
     inside: std::collections::BTreeSet<ObjectKey>,
 }
 
+// A join queue can take seconds to drain. Never replay a superseded state
+// or dress a replacement entity with data from the previous model.
+fn pending_world_event(ev: Event, objects: &ObjectMap, street: &ambient::Ambient, player: u8) -> Option<Event> {
+    let source = || street.source_of(player);
+    Some(match ev {
+        Event::WorldObject { id, model, pos, .. } => {
+            let &(pos, state, _) = objects.get(&(model, pos.map(f32::to_bits)))?;
+            Event::WorldObject { id, model, pos, state }
+        }
+        Event::VehicleStatus { id: 0, key, .. } =>
+            damage_event(key, street.vehicle_damage(source(), key)?),
+        Event::AmbientOutfit { key, .. } =>
+            Event::AmbientOutfit { key, items: street.current_outfit(source(), key)?.to_vec() },
+        Event::VehicleLook { id: 0, key, .. } =>
+            Event::VehicleLook { id: 0, key, items: street.current_look(source(), key)?.to_vec() },
+        other => other,
+    })
+}
+
+#[test]
+fn queued_loot_cannot_revert_or_resurrect_objects() {
+    let street = ambient::Ambient::default();
+    let mut objects = ObjectMap::new();
+    let pos = [2.0_f32, 1., 0.];
+    let queued = || Event::WorldObject { id: 0, model: 17, pos, state: 1 };
+    objects.insert((17, pos.map(f32::to_bits)), (pos, 3, 5));
+    assert!(matches!(pending_world_event(queued(), &objects, &street, 2),
+        Some(Event::WorldObject { state: 3, .. })));
+    objects.clear();
+    objects.insert((18, pos.map(f32::to_bits)), (pos, 1, 6));
+    assert!(pending_world_event(queued(), &objects, &street, 2).is_none());
+}
+
 impl Surroundings {
     // Preload before the client's 22 m scan. A wider exit radius prevents
     // repeated sends when a player stands on the streaming boundary.
@@ -1074,7 +1129,7 @@ fn returning_to_a_block_replays_loot_once_and_prioritizes_nearby_objects() {
 
 #[test]
 fn restarting_a_wanted_host_releases_traffic_in_duo_and_trio() {
-    for duo in [true,false] {
+    for (duo, story) in [(true, false), (false, false), (true, true), (false, true)] {
         let mut server = Server::new(Config::default(),[0,0,1]);
         if duo { server.enable_duo(); } else { server.enable_trio(); }
         server.ambient.offer(1,true);
@@ -1085,7 +1140,9 @@ fn restarting_a_wanted_host_releases_traffic_in_duo_and_trio() {
             key: 12, model: 3, ..Default::default()
         }],1,1));
         assert_eq!(server.ambient.stored(),1);
+        if story { server.ambient.story.insert(1); }
         server.reset_street_peer(1);
+        assert!(!server.ambient.story.contains(&1));
         assert!(server.trio.as_ref().unwrap().wanted.is_empty());
         assert_eq!(server.ambient.stored(),0);
         assert_eq!(server.ambient.source_of(1),2);
@@ -1168,4 +1225,60 @@ fn irregular_heartbeats_do_not_refresh_unchanged_player_positions() {
     }
     assert_eq!(snapshot_age(42,1001),0);
     assert_eq!(snapshot_age(100_000_000,0),u16::MAX);
+}
+
+#[test]
+fn silent_area_handover_keeps_slots_and_recovers_without_reusing_old_traffic() {
+    use senchmp_net::proto::AmbientEntity;
+    for count in [2u8, 3] {
+        let version = [0, 0, 100];
+        let mut srv = Server::new(Config::default(), version);
+        if count == 2 { srv.enable_duo(); } else { srv.enable_trio(); }
+        let mut ids = Vec::new();
+        for n in 1..=count {
+            let addr = SocketAddr::from(([127, 0, 0, 1], 9100 + n as u16));
+            srv.hello(addr, &format!("area{n}"), &[0;32], version, &[0;32], 0, &mut Vec::new());
+            let id = srv.by_addr[&addr];
+            ids.push(id);
+            let changes = srv.ambient.offer(id, true);
+            srv.tell_sources(&changes);
+        }
+        let (first, backup) = (ids[0], ids[1]);
+        let frame = |srv: &mut Server, now: u64, active: &[u8]| {
+            for id in active {
+                let p = srv.players.get_mut(id).unwrap();
+                p.last_heard_us = now;
+                p.state = Some((now, PlayerState { health: 100, ..Default::default() }));
+            }
+            srv.tick(now);
+        };
+        let car = |model| AmbientEntity { key: 7, model, ..Default::default() };
+        frame(&mut srv, 0, &ids);
+        let t = WORLD_SILENCE_US;
+        frame(&mut srv, t - 1, &ids[1..]);
+        assert_eq!(srv.ambient.host(), first);
+        assert!(srv.ambient.report(first, &[car(11)], 1, t-1));
+        frame(&mut srv, t, &ids[1..]);
+        assert_eq!(srv.players.len(), count as usize);
+        assert_eq!(srv.weather_authority(t), backup);
+        assert_eq!(srv.ambient.host(), backup);
+        assert_eq!(srv.ambient.stored(), 0);
+        assert!(!srv.ambient.report(first, &[car(11)], 2, t));
+        assert!(srv.ambient.report(backup, &[car(22)], 1, t));
+        srv.players.get_mut(&first).unwrap().last_heard_us = t+1;
+        frame(&mut srv, t+1, &ids[1..]);
+        assert!(srv.ambient.suspended.contains(&first));
+        frame(&mut srv, t+2, &ids);
+        assert!(srv.ambient.suspended.is_empty());
+        assert_eq!(srv.ambient.source_of(first), backup);
+        assert_eq!(srv.ambient.near(first, [0.;3])[0].model, 22);
+        frame(&mut srv, 2*t+2, &[]);
+        assert_eq!(srv.ambient.host(), 0);
+        assert_eq!(srv.weather_authority(2*t+2), 0);
+        assert_eq!(srv.ambient.stored(), 0);
+        frame(&mut srv, 2*t+3, &[first]);
+        assert_eq!(srv.ambient.host(), first);
+        assert_eq!(srv.weather_authority(2*t+3), first);
+        assert_eq!(srv.players.len(), count as usize);
+    }
 }

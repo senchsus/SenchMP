@@ -10,6 +10,7 @@ pub(super) struct World {
     pub(super) wanted: std::collections::BTreeMap<u8,(u8,u64)>,
     pub(super) clear_since: Option<u64>,
     pub(super) signals: std::collections::BTreeMap<u8,(u64,super::Event)>,
+    pending_signals: std::collections::BTreeMap<u8,(u64,super::Event)>,
     duo: bool,
     pub(super) colors: std::collections::BTreeMap<u8,u32>,
     watching: usize,
@@ -43,6 +44,45 @@ fn distance(a:[f64;3],b:[f64;3])->f64 {
 }
 
 impl World {
+    // Coalesce rapid GPS changes, but never delay scene or mission transitions.
+    pub(super) fn signal(&mut self, id:u8, event:super::Event, now:u64) -> Option<super::Event> {
+        self.pending_signals.remove(&id);
+        if let Some((at, previous)) = self.signals.get(&id) {
+            if now.saturating_sub(*at) < 200_000 &&
+                matches!((previous, &event),
+                    (super::Event::Mission {active:a, scene:b, ..},
+                     super::Event::Mission {active:c, scene:d, ..}) if a == c && b == d) {
+                if previous != &event {
+                    self.pending_signals.insert(id, (now, event));
+                }
+                return None;
+            }
+        }
+        self.signals.insert(id, (now, event.clone()));
+        Some(event)
+    }
+
+    pub(super) fn forget_signal(&mut self, id:u8) {
+        self.pending_signals.remove(&id);
+        self.signals.remove(&id);
+    }
+
+    fn flush_signals(&mut self, now:u64) -> Vec<(u8,super::Event)> {
+        let mut due = Vec::new();
+        let signals = &mut self.signals;
+        self.pending_signals.retain(|&id, (at, event)| {
+            let Some((last, previous)) = signals.get_mut(&id) else { return false };
+            if now.saturating_sub(*last) < 200_000 { return true; }
+            if now.saturating_sub(*at) < 6_000_000 {
+                *last = *at;
+                *previous = event.clone();
+                due.push((id, event.clone()));
+            }
+            false
+        });
+        due
+    }
+
     fn size(&self)->usize { if self.duo {2} else {3} }
 
     fn viewers(&self,now:u64)->usize {
@@ -114,9 +154,15 @@ impl World {
 }
 
 impl Server {
-    pub(super) fn on_loot(&mut self,id:u8,pos:[f32;3],now:u64){
+    pub(super) fn can_loot(&self, id:u8, pos:[f32;3], now:u64) -> bool {
+        self.players.get(&id).and_then(|p|p.state).is_some_and(|(t,p)|
+            now.saturating_sub(t)<2_000_000 && p.health>0 &&
+            p.flags & senchmp_net::proto::flags::DEAD == 0 &&
+            distance(p.pos,pos.map(f64::from))<30.)
+    }
+
+    pub(super) fn on_loot(&mut self,pos:[f32;3],now:u64){
         let at=pos.map(f64::from);
-        if !self.players.get(&id).and_then(|p|p.state).is_some_and(|(t,p)|now.saturating_sub(t)<2_000_000 && distance(p.pos,at)<30.) {return;}
         if let Some(text)=self.trio.as_mut().and_then(|w|w.loot_object(at,now)){
             self.broadcast(super::Event::Chat{id:0,text},None);
         }
@@ -124,6 +170,9 @@ impl Server {
 
     pub(super) fn mission_tick(&mut self,states:&[(u8,u64,PlayerState)],now:u64){
         let Some(world)=self.trio.as_mut() else {return;};
+        let due = world.flush_signals(now);
+        for (id, event) in due { self.broadcast(event, Some(id)); }
+        let world = self.trio.as_mut().unwrap();
         let allowed=world.rest_allowed(states,now);
         let roster_cancelled=std::mem::take(&mut world.rest_interrupted);
         let cancelled=world.rest.poll(allowed,now);
@@ -816,4 +865,24 @@ fn insufficient_wallet_room_never_commits_partial_reward(){
     assert!(!w.vote(&party,2,1,20));
     assert!(w.progress.is_empty() && w.votes.is_empty());
     assert_eq!(w.wallets.len(),127);
+}
+
+#[test]
+fn queued_goal_cannot_outlive_a_scene_change_or_reconnect() {
+    let mut w = World::default();
+    let goal = |x| super::Event::Mission { id:2, active:true, scene:false, points:vec![[x,0.,0.]] };
+    let end = super::Event::Mission { id:2, active:false, scene:false, points:vec![] };
+    assert!(w.signal(2, goal(1.), 0).is_some());
+    assert!(w.signal(2, goal(2.), 50_000).is_none());
+    assert!(w.signal(2, goal(3.), 100_000).is_none());
+    assert!(w.flush_signals(199_999).is_empty());
+    assert_eq!(w.flush_signals(200_000), vec![(2,goal(3.))]);
+    assert!(w.signal(2, goal(4.), 210_000).is_none());
+    assert_eq!(w.signal(2, end.clone(), 220_000), Some(end));
+    assert!(w.flush_signals(500_000).is_empty());
+    assert!(w.signal(2, goal(5.), 600_000).is_some());
+    assert!(w.signal(2, goal(6.), 610_000).is_none());
+    w.forget_signal(2);
+    assert!(w.flush_signals(900_000).is_empty());
+    assert!(w.signals.is_empty());
 }
