@@ -1396,3 +1396,107 @@ fn fast_waypoint_change_reaches_peers_and_late_joiners() {
         assert_eq!(last, Some(&goal(3.)));
     }
 }
+
+#[test]
+fn trio_one_simulated_hour_of_rides_splits_outages_and_rejoins() {
+    use senchmp_net::proto::VehicleState;
+    let mut w = World::new(Config::default());
+    w.server.enable_trio();
+    let names = ["north", "south", "west"];
+    for name in names { w.add(cfg(name,"")); }
+    let home = |_:usize, _:u64| Some(PlayerState { health:100, pos:[0.,0.,10.], ..Default::default() });
+    for _ in 0..15 { w.step(home); }
+    for client in &mut w.clients {
+        client.link.send_event(Event::AmbientOffer { on:true });
+    }
+    for _ in 0..15 { w.step(home); }
+    let start = w.now;
+    w.loss = 0.1;
+    for minute in 0..60usize {
+        let driver = minute % 3;
+        let driver_id = w.clients[driver].link.player_id().unwrap();
+        let mut rides = [0usize;3];
+        let mut traffic = [0usize;3];
+        let mut clocks = [0usize;3];
+        for frame in 0..1200 {
+            if frame % 4 == 0 && frame < 360 {
+                let host = w.server.ambient.host();
+                let c = w.clients.iter_mut().find(|c|c.link.player_id()==Some(host)).unwrap();
+                let addr = c.addr;
+                let car = senchmp_net::proto::AmbientEntity {
+                    key: 12, model: 200 + minute as u32, pos:[frame as f64 * 0.25,2.,10.],
+                    rot:[0.,0.,0.,1.], ..Default::default()
+                };
+                for packet in c.link.send_ambient(&[car], w.now) {
+                    w.put(None, addr, packet);
+                }
+            }
+            if frame == 700 {
+                let host = w.server.ambient.host();
+                assert_ne!(host, 0);
+                let index = w.clients.iter().position(|c| c.link.player_id()==Some(host)).unwrap();
+                w.clients[index].cut = true;
+            }
+            if frame == 755 {
+                let silent = w.clients.iter().find(|c| c.cut).unwrap();
+                assert_ne!(w.server.ambient.host(), 0);
+                assert_ne!(Some(w.server.ambient.host()), silent.link.player_id());
+                for c in &mut w.clients { c.cut = false; }
+            }
+            if frame == 900 && minute % 5 == 4 {
+                let index = (driver+1)%3;
+                w.clients[index].link = ClientLink::new(cfg(names[index],""));
+            }
+            if frame == 1000 && minute % 5 == 4 {
+                w.clients[(driver+1)%3].link.send_event(Event::AmbientOffer { on:true });
+            }
+            w.step(|i,_| {
+                let mut p = home(i,0).unwrap();
+                if frame < 360 {
+                    p.pos[0] = frame as f64 * 0.25;
+                    p.set_vehicle(Some(VehicleState {
+                        model:77, pos:p.pos, vel:[5.,0.,0.],
+                        seat: if i==driver {0} else {2}, ..Default::default()
+                    }));
+                    if i != driver { p.bind_driver(driver_id); }
+                } else if frame < 620 && i == driver {
+                    p.pos[0] = 550.;
+                }
+                Some(p)
+            });
+            if frame == 580 { assert_eq!(w.server.ambient.hosts(),2,"split at {minute}"); }
+            for (i,c) in w.clients.iter_mut().enumerate() {
+                for e in c.events.drain(..) {
+                    if let LinkEvent::Event(Event::Clock{..}) = &e { clocks[i]+=1; }
+                    if let LinkEvent::Ambient {entities,..} = &e {
+                        if (100..340).contains(&frame) {
+                            assert_eq!(entities.len(),1);
+                            assert_eq!(entities[0].model,200 + minute as u32);
+                            traffic[i]+=1;
+                        }
+                    }
+                    if let LinkEvent::Snapshot{players,..} = e {
+                        let me = c.link.player_id().unwrap();
+                        let mut seen = std::collections::BTreeSet::new();
+                        for p in &players {
+                            assert_ne!(p.id,me);
+                            assert!(seen.insert(p.id),"duplicate player at {minute}:{frame}");
+                        }
+                        if i==driver && (100..340).contains(&frame) && players.len()==2 {
+                            let seats:Vec<_> = players.iter().filter(|p|p.state.driver()==driver_id)
+                                .filter_map(|p|p.state.vehicle.map(|v|v.seat)).collect();
+                            if seats.contains(&2) && seats.contains(&3) { rides[i]+=1; }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(traffic.iter().filter(|n|**n>30).count(),2,"traffic at {minute}: {traffic:?}");
+        assert!(rides[driver]>100,"seat assignment at minute {minute}: {rides:?}");
+        assert!(clocks.iter().all(|n|*n>0),"clock at minute {minute}: {clocks:?}");
+        assert_eq!(w.server.player_count(),3);
+        assert_eq!(w.server.ambient.hosts(),1,"reunion at {minute}");
+        assert!(w.clients.iter().all(|c|c.link.player_id().is_some()));
+    }
+    assert_eq!(w.now-start,3_600_000_000);
+}
