@@ -39,6 +39,8 @@ pub const TICK_RATE: u8 = 20;
 pub const TICK_US: u64 = 1_000_000 / TICK_RATE as u64;
 /// A player silent this long is dropped with Leave.
 pub const PLAYER_TIMEOUT_US: u64 = 10_000_000;
+/// Keep the session slot longer than the responsibility for streaming a street.
+const WORLD_SILENCE_US: u64 = 2_000_000;
 /// B106: a Hello under a joined player's name, from that player's IP, replaces that player once it has
 /// been silent this long (a restarted client); a live player's name stays taken.
 pub const TAKEOVER_SILENT_US: u64 = 1_000_000;
@@ -435,8 +437,7 @@ impl Server {
                 // A113: the weather. Every client reports its own; only the authority's counts (the ambient
                 // host, else the lowest player id) and goes to everyone else.
                 Event::WorldWeather { prev, next, blend } => {
-                    let host = self.ambient.host();
-                    let authority = if host != 0 { host } else { self.players.keys().copied().min().unwrap_or(0) };
+                    let authority = self.weather_authority(now_us);
                     if id == authority && blend.is_finite() {
                         let blend = blend.clamp(0.0, 1.0);
                         self.weather_now = Some((prev, next, blend));
@@ -465,6 +466,16 @@ impl Server {
             }
         }
         out
+    }
+
+    fn weather_authority(&self, now_us: u64) -> u8 {
+        let host = self.ambient.host();
+        self.players.values()
+            .filter(|p| self.trio.is_none() ||
+                (now_us.saturating_sub(p.last_heard_us) < WORLD_SILENCE_US &&
+                 !self.ambient.suspended.contains(&p.id)))
+            .min_by_key(|p| (p.id != host, p.id))
+            .map_or(0, |p| p.id)
     }
 
     // A replacement connection has lost the same environment as a fresh join.
@@ -926,6 +937,15 @@ impl Server {
         if self.cfg.ambient {
             let places: Vec<(u8, [f64; 3])> = states.iter().map(|(id, _, s)| (*id, s.pos)).collect();
             if let Some(world)=&self.trio {
+                // Change eligibility in one batch before assigning areas. A delayed
+                // ping alone must not put a silent host back in charge.
+                for p in self.players.values() {
+                    if now_us.saturating_sub(p.last_heard_us) >= WORLD_SILENCE_US {
+                        self.ambient.suspended.insert(p.id);
+                    } else if p.state.is_some_and(|(t, _)| now_us.saturating_sub(t) < WORLD_SILENCE_US) {
+                        self.ambient.suspended.remove(&p.id);
+                    }
+                }
                 self.ambient.story.clear();
                 for (&id,(when,event)) in &world.signals {
                     if now_us.saturating_sub(*when)<6_000_000
@@ -1199,4 +1219,60 @@ fn irregular_heartbeats_do_not_refresh_unchanged_player_positions() {
     }
     assert_eq!(snapshot_age(42,1001),0);
     assert_eq!(snapshot_age(100_000_000,0),u16::MAX);
+}
+
+#[test]
+fn silent_area_handover_keeps_slots_and_recovers_without_reusing_old_traffic() {
+    use senchmp_net::proto::AmbientEntity;
+    for count in [2u8, 3] {
+        let version = [0, 0, 100];
+        let mut srv = Server::new(Config::default(), version);
+        if count == 2 { srv.enable_duo(); } else { srv.enable_trio(); }
+        let mut ids = Vec::new();
+        for n in 1..=count {
+            let addr = SocketAddr::from(([127, 0, 0, 1], 9100 + n as u16));
+            srv.hello(addr, &format!("area{n}"), &[0;32], version, &[0;32], 0, &mut Vec::new());
+            let id = srv.by_addr[&addr];
+            ids.push(id);
+            let changes = srv.ambient.offer(id, true);
+            srv.tell_sources(&changes);
+        }
+        let (first, backup) = (ids[0], ids[1]);
+        let frame = |srv: &mut Server, now: u64, active: &[u8]| {
+            for id in active {
+                let p = srv.players.get_mut(id).unwrap();
+                p.last_heard_us = now;
+                p.state = Some((now, PlayerState { health: 100, ..Default::default() }));
+            }
+            srv.tick(now);
+        };
+        let car = |model| AmbientEntity { key: 7, model, ..Default::default() };
+        frame(&mut srv, 0, &ids);
+        let t = WORLD_SILENCE_US;
+        frame(&mut srv, t - 1, &ids[1..]);
+        assert_eq!(srv.ambient.host(), first);
+        assert!(srv.ambient.report(first, &[car(11)], 1, t-1));
+        frame(&mut srv, t, &ids[1..]);
+        assert_eq!(srv.players.len(), count as usize);
+        assert_eq!(srv.weather_authority(t), backup);
+        assert_eq!(srv.ambient.host(), backup);
+        assert_eq!(srv.ambient.stored(), 0);
+        assert!(!srv.ambient.report(first, &[car(11)], 2, t));
+        assert!(srv.ambient.report(backup, &[car(22)], 1, t));
+        srv.players.get_mut(&first).unwrap().last_heard_us = t+1;
+        frame(&mut srv, t+1, &ids[1..]);
+        assert!(srv.ambient.suspended.contains(&first));
+        frame(&mut srv, t+2, &ids);
+        assert!(srv.ambient.suspended.is_empty());
+        assert_eq!(srv.ambient.source_of(first), backup);
+        assert_eq!(srv.ambient.near(first, [0.;3])[0].model, 22);
+        frame(&mut srv, 2*t+2, &[]);
+        assert_eq!(srv.ambient.host(), 0);
+        assert_eq!(srv.weather_authority(2*t+2), 0);
+        assert_eq!(srv.ambient.stored(), 0);
+        frame(&mut srv, 2*t+3, &[first]);
+        assert_eq!(srv.ambient.host(), first);
+        assert_eq!(srv.weather_authority(2*t+3), first);
+        assert_eq!(srv.players.len(), count as usize);
+    }
 }

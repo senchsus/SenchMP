@@ -117,6 +117,8 @@ pub struct Ambient {
     /// The first host (sticky): the weather authority, and where players without a known place get their world.
     host: u8,
     offers: BTreeSet<u8>,
+    // Keep the offer while a client is silent, but never elect it.
+    pub(super) suspended: BTreeSet<u8>,
     /// Prefer the game actually simulating a nearby story scene.
     pub(crate) story: BTreeSet<u8>,
     /// A118: every known player -> who it gets the ambient world from: itself (it hosts its own area) or a
@@ -220,7 +222,7 @@ impl Ambient {
     /// changed; nothing for a host, a player that can't host, or one asked within the last 2 s.
     pub fn rob(&mut self, id: u8, now_us: u64) -> Vec<(u8, u8)> {
         let host = self.source_of(id);
-        if id == 0 || host == 0 || host == id || !self.offers.contains(&id) {
+        if id == 0 || host == 0 || host == id || !self.offers.contains(&id) || self.suspended.contains(&id) {
             return Vec::new();
         }
         if self.robbing.get(&id).is_some_and(|t| now_us.saturating_sub(*t) < 2_000_000) {
@@ -234,6 +236,7 @@ impl Ambient {
     /// Player `id` left. Returns (player, its new source) for everyone whose source changed.
     pub fn remove(&mut self, id: u8) -> Vec<(u8, u8)> {
         self.offers.remove(&id);
+        self.suspended.remove(&id);
         self.story.remove(&id);
         self.wanted.remove(&id);
         self.robbing.remove(&id);
@@ -288,7 +291,9 @@ impl Ambient {
         // Hosts that stopped offering. Players who can't host (never offered: ambient sync is off there, or a
         // bot) are placed anew every time: the nearest host, however far.
         let offers = &self.offers;
-        self.source.retain(|id, _| offers.contains(id));
+        let suspended = &self.suspended;
+        let eligible = |id: &u8| offers.contains(id) && !suspended.contains(id);
+        self.source.retain(|id, _| eligible(id));
         // A116: a wanted follower of a host that is not wanted takes the area over (the most wanted, then the
         // lowest id); everyone who followed that host follows it, if in reach (checked below).
         let hosts: Vec<u8> = self.source.iter().filter(|(p, s)| p == s).map(|(p, _)| *p).collect();
@@ -297,7 +302,7 @@ impl Ambient {
         for h in hosts {
             if self.story.contains(&h) {continue;}
             if let Some(next)=self.source.iter().find_map(|(&p,&source)| {
-                if source!=h || !self.story.contains(&p) || !self.offers.contains(&p) {return None;}
+                if source!=h || !self.story.contains(&p) || !eligible(&p) {return None;}
                 (dist(self.pos(p)?, self.pos(h)?) < AREA_JOIN_M).then_some(p)
             }) {
                 for s in self.source.values_mut().filter(|s| **s==h) {*s=next;}
@@ -311,7 +316,7 @@ impl Ambient {
             let next = self
                 .source
                 .iter()
-                .filter(|(p, s)| **s == h && **p != h && self.offers.contains(p) && (real(**p) != 0 || self.rob_time(**p) > h_rob))
+                .filter(|(p, s)| **s == h && **p != h && eligible(p) && (real(**p) != 0 || self.rob_time(**p) > h_rob))
                 .map(|(p, _)| *p)
                 .max_by_key(|p| (real(*p), self.rob_time(*p), std::cmp::Reverse(*p)));
             if let Some(next) = next {
@@ -372,7 +377,7 @@ impl Ambient {
         // The rest: a host in reach, else host an area themselves (those who offered first, lowest id first).
         let ids: Vec<u8> = self.track.keys().copied().collect();
         for can_host in [true, false] {
-            for p in ids.iter().filter(|p| self.offers.contains(p) == can_host) {
+            for p in ids.iter().filter(|p| eligible(p) == can_host) {
                 if self.source.contains_key(p) {
                     continue;
                 }
