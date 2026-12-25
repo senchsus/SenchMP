@@ -708,9 +708,21 @@ fn ambient_ped_outfits_reach_others_and_late_joiners() {
     w.run(10);
     w.clients[a].link.send_event(Event::AmbientOffer { on: true });
     w.run(3);
-    host_report(&mut w, a); // keys 0..50 held
+    use senchmp_net::proto::{AmbientEntity, AmbientKind};
+    host_report(&mut w, a); // vehicles 0..50, including key 3
+    let ped = AmbientEntity {
+        key: 3, kind: AmbientKind::Ped, pos: [31., 0., 10.],
+        rot: [0., 0., 0., 1.], ..Default::default()
+    };
+    let car = AmbientEntity { key: 900, kind: AmbientKind::Vehicle, ..ped };
+    let addr = w.clients[a].addr;
+    let now = w.now;
+    for packet in w.clients[a].link.send_ambient(&[ped, car], now) {
+        w.put(None, addr, packet);
+    }
+    w.deliver();
     w.clients[a].link.send_event(Event::AmbientOutfit { key: 3, items: vec![[0xAA, 1]; 50] });
-    w.clients[a].link.send_event(Event::AmbientOutfit { key: 900, items: vec![[0xBB, 0]] }); // not held
+    w.clients[a].link.send_event(Event::AmbientOutfit { key: 900, items: vec![[0xBB, 0]] }); // only a vehicle holds this key
     w.clients[b].link.send_event(Event::AmbientOutfit { key: 4, items: vec![] }); // not the host
     w.run(5);
     assert_eq!(ambient_outfits(&w.clients[b]), vec![3, 900]);
