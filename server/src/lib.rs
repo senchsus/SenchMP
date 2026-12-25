@@ -954,14 +954,8 @@ impl Server {
             // B121: the join backlog, a few events at a time.
             while p.conn.unacked_events() < BACKLOG_IN_FLIGHT {
                 let Some(ev) = p.backlog.pop_front() else { break };
-                // A vehicle can disappear while join data waits behind object updates.
-                if let Event::VehicleStatus { id: 0, key, .. } = &ev {
-                    let host = self.ambient.source_of(p.id);
-                    if let Some(parts) = self.ambient.vehicle_damage(host, *key) {
-                        p.conn.send_event(damage_event(*key, parts));
-                    }
-                } else {
-                    p.conn.send_event(ev);
+                if let Some(current) = pending_world_event(ev, &self.objects, &self.ambient, p.id) {
+                    p.conn.send_event(current);
                 }
             }
             let players: Vec<_> = states
@@ -1017,6 +1011,39 @@ type ObjectMap = BTreeMap<ObjectKey, ([f32; 3], u8, u64)>;
 struct Surroundings {
     next_us: u64,
     inside: std::collections::BTreeSet<ObjectKey>,
+}
+
+// A join queue can take seconds to drain. Never replay a superseded state
+// or dress a replacement entity with data from the previous model.
+fn pending_world_event(ev: Event, objects: &ObjectMap, street: &ambient::Ambient, player: u8) -> Option<Event> {
+    let source = || street.source_of(player);
+    Some(match ev {
+        Event::WorldObject { id, model, pos, .. } => {
+            let &(pos, state, _) = objects.get(&(model, pos.map(f32::to_bits)))?;
+            Event::WorldObject { id, model, pos, state }
+        }
+        Event::VehicleStatus { id: 0, key, .. } =>
+            damage_event(key, street.vehicle_damage(source(), key)?),
+        Event::AmbientOutfit { key, .. } =>
+            Event::AmbientOutfit { key, items: street.current_outfit(source(), key)?.to_vec() },
+        Event::VehicleLook { id: 0, key, .. } =>
+            Event::VehicleLook { id: 0, key, items: street.current_look(source(), key)?.to_vec() },
+        other => other,
+    })
+}
+
+#[test]
+fn queued_loot_cannot_revert_or_resurrect_objects() {
+    let street = ambient::Ambient::default();
+    let mut objects = ObjectMap::new();
+    let pos = [2.0_f32, 1., 0.];
+    let queued = || Event::WorldObject { id: 0, model: 17, pos, state: 1 };
+    objects.insert((17, pos.map(f32::to_bits)), (pos, 3, 5));
+    assert!(matches!(pending_world_event(queued(), &objects, &street, 2),
+        Some(Event::WorldObject { state: 3, .. })));
+    objects.clear();
+    objects.insert((18, pos.map(f32::to_bits)), (pos, 1, 6));
+    assert!(pending_world_event(queued(), &objects, &street, 2).is_none());
 }
 
 impl Surroundings {
