@@ -11,12 +11,12 @@ function Start-TrioProcess($name,$file,$options) {
 try {
     $server=Start-TrioProcess server senchmp-server.exe '--trio --bind 127.0.0.1 --port 21777 --password loopback'
     Start-Sleep -Milliseconds 800
-    $common='--server 127.0.0.1:21777 --password loopback --seconds 10'
-    $driver=Start-TrioProcess driver senchmp-bot.exe "$common --name Driver --vehicle 1234 --speed 5 --drive-to 7"
-    $a=Start-TrioProcess a senchmp-bot.exe "$common --name A --ride-with Driver --ride-seat 2 --ride-lag-ms 100"
+    $common='--server 127.0.0.1:21777 --password loopback --seconds 30'
+    $driver=Start-TrioProcess driver senchmp-bot.exe "$common --name Driver --vehicle 1234 --speed 5 --drive-to 26"
+    $a=Start-TrioProcess a senchmp-bot.exe "$common --name A --ride-with Driver --ride-seat 2 --ride-lag-ms 100 --vanish-at 5 --return-after 13"
     $b=Start-TrioProcess b senchmp-bot.exe "$common --name B --ride-with Driver --ride-seat 2 --loss 0.1"
     foreach($p in @($driver,$a,$b)){
-        if(!$p.WaitForExit(20000) -or $p.ExitCode -ne 0){throw "client failed"}
+        if(!$p.WaitForExit(42000) -or $p.ExitCode -ne 0){throw "client failed"}
     }
     if($server.HasExited){throw "server stopped"}
     foreach($n in 'a','b'){
@@ -24,6 +24,18 @@ try {
         if($lines -notmatch 'riding in #' -or $lines -notmatch 'out of the car'){throw "failed to board or leave: $n"}
     }
     if(!(Select-String -Quiet -SimpleMatch 'both passengers bound' -Path (Join-Path $dir.FullName 'driver.log'))){throw 'seat assignment failed'}
+    # A returns after the server's 10 s timeout. Require a fresh ride in the
+    # second session and a separate confirmation from the driver's snapshots.
+    $passenger=Get-Content (Join-Path $dir.FullName 'a.log') -Raw
+    $observer=Get-Content (Join-Path $dir.FullName 'driver.log') -Raw
+    if($passenger -match "can't open a new udp socket" -or
+       $passenger -notmatch '(?s)joined as #\d+.*?riding in #\d+.*?vanished \(--vanish-at\).*?back \(--return-after\).*?joined as #\d+.*?riding in #\d+.*?out of the car'){
+        throw 'A did not rejoin on a new socket, board again and disembark'
+    }
+    if($observer -notmatch '(?s)both passengers bound.*?event: Leave \{ id: \d+ \}.*?event: Join \{ id: \d+, name: "A" \}.*?both passengers bound'){
+        throw 'Driver did not observe departure, return and restored distinct seats'
+    }
+    Write-Output 'PASS: Trio passenger timeout, reconnect and fresh seat assignment'
     Write-Output 'PASS: driver, two passengers, simultaneous seat conflict, disembark, packet loss'
 } finally {
     foreach($p in $processes){if(!$p.HasExited){$p.Kill();$p.WaitForExit()}}
